@@ -962,7 +962,8 @@ class PoController extends Controller
         $pos = $query->orderBy('order_no', $sort)->limit(100)->get();
         // Frontend lama mengharapkan property remark; kosongkan tanpa SQL SELECT.
         $pos->each(function ($po) {
-            $po->setAttribute('remark', ''); });
+            $po->setAttribute('remark', '');
+        });
         return response()->json($pos);
     }
 

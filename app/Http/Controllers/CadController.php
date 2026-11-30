@@ -11,60 +11,60 @@ use Illuminate\Support\Facades\DB;
 class CadController extends Controller
 {
     //
-public function all()
-{
-    $latestIds = CadModel::select(
+    public function all()
+    {
+        $latestIds = CadModel::select(
             DB::raw('MAX(version) as version'),
             'article_code'
         )
-        ->groupBy('article_code')
-        ->get();
+            ->groupBy('article_code')
+            ->get();
 
-    // Mapping Article Code => Nama Item
-    $detailMap = DetailPo::all()
-        ->mapWithKeys(function ($row) {
+        // Mapping Article Code => Nama Item
+        $detailMap = DetailPo::all()
+            ->mapWithKeys(function ($row) {
 
-            $detail = $row->detail ?? [];
+                $detail = $row->detail ?? [];
 
-            $article =
-                $detail['article_nr_']
-                ?? $detail['article_nr_nw']
-                ?? null;
+                $article =
+                    $detail['article_nr_']
+                    ?? $detail['article_nr_nw']
+                    ?? null;
 
-            $name =
-                $detail['description']
-                ?? '-';
+                $name =
+                    $detail['description']
+                    ?? '-';
 
-            return $article
-                ? [$article => $name]
-                : [];
+                return $article
+                    ? [$article => $name]
+                    : [];
 
-        });
+            });
 
-    $cads = CadModel::with('user')
-        ->get()
-        ->groupBy('article_code')
-        ->map(function ($items) use ($detailMap) {
+        $cads = CadModel::with('user')
+            ->get()
+            ->groupBy('article_code')
+            ->map(function ($items) use ($detailMap) {
 
-            $cad = $items
-                ->sortByDesc('version')
-                ->first();
+                $cad = $items
+                    ->sortByDesc('version')
+                    ->first();
 
-            // Tambahkan nama item
-            $cad->item_name =
-                $detailMap[$cad->article_code]
-                ?? '-';
+                // Tambahkan nama item
+                $cad->item_name =
+                    $detailMap[$cad->article_code]
+                    ?? '-';
 
-            return $cad;
+                return $cad;
 
-        })
-        ->values();
+            })
+            ->values();
 
-    return view(
-        'pages.rnd.cad.index',
-        compact('cads', 'latestIds')
-    );
-}
+        return view(
+            'pages.rnd.cad.index',
+            compact('cads', 'latestIds')
+        );
+    }
     public function history($article)
     {
         $histories = CadModel::with('user')
@@ -73,13 +73,13 @@ public function all()
             ->get()
             ->map(function ($item) {
                 return [
-                    'id'            => $item->id,
-                    'version'       => $item->version,
-                    'status'        => $item->status,
-                    'file_path'     => $item->file_path,
+                    'id' => $item->id,
+                    'version' => $item->version,
+                    'status' => $item->status,
+                    'file_path' => $item->file_path,
                     'master_sample' => $item->master_sample,
-                    'uploaded_by'   => $item->user->name ?? '-',
-                    'created_at'    => $item->created_at?->format('d M Y H:i'),
+                    'uploaded_by' => $item->user->name ?? '-',
+                    'created_at' => $item->created_at?->format('d M Y H:i'),
                 ];
             });
 
@@ -87,31 +87,131 @@ public function all()
     }
     public function index($id)
     {
-        $find = DetailPo::where(function ($q) use ($id) {
+        /*
+        |--------------------------------------------------------------------------
+        | NORMALISASI ARTICLE CODE
+        |--------------------------------------------------------------------------
+        */
+
+        $normalizedId = trim(
+            preg_replace('/\s+/u', ' ', $id)
+        );
+
+        // Normalisasi whitespace pada MySQL
+        $normalizeSql = function ($column) {
+            return "TRIM(
+            REPLACE(
+                REPLACE(
+                    REPLACE(
+                        REPLACE($column, CHAR(13, 10), ' '),
+                        CHAR(13), ' '
+                    ),
+                    CHAR(10), ' '
+                ),
+                CHAR(9), ' '
+            )
+        )";
+        };
+
+        /*
+        |--------------------------------------------------------------------------
+        | CARI DETAIL PO
+        |--------------------------------------------------------------------------
+        */
+
+        $find = DetailPo::where(function ($q) use ($id, $normalizedId, $normalizeSql) {
+
             $q->where('detail->article_nr_', $id)
                 ->orWhere('detail->article_nr_nw', $id)
                 ->orWhere('detail->nw_code', $id);
+
+            foreach ([
+                'article_nr_',
+                'article_nr_nw',
+                'nw_code'
+            ] as $key) {
+
+                $column = "JSON_UNQUOTE(
+                JSON_EXTRACT(detail, '$.$key')
+            )";
+
+                $q->orWhereRaw(
+                    $normalizeSql($column) . ' = ?',
+                    [$normalizedId]
+                );
+            }
+
         })
             ->latest()
             ->first();
-        // dd($find);
+
+        /*
+        |--------------------------------------------------------------------------
+        | CARI CAD FILES
+        |--------------------------------------------------------------------------
+        */
+
         $cads = CadModel::with('user')
-            ->where('article_code', $id)
+            ->where(function ($q) use ($id, $normalizedId, $normalizeSql) {
+
+                $q->where('article_code', $id)
+                    ->orWhereRaw(
+                        $normalizeSql('article_code') . ' = ?',
+                        [$normalizedId]
+                    );
+
+            })
             ->orderByDesc('version')
             ->get();
 
-        // 🔥 AMBIL BOM + GROUP + ITEM
+        /*
+        |--------------------------------------------------------------------------
+        | AMBIL BOM + GROUP + ITEM
+        |--------------------------------------------------------------------------
+        */
+
         $bom = Bom::with('groups.items')
-            ->where('article_number', $id)
+            ->where(function ($q) use ($id, $normalizedId, $normalizeSql) {
+
+                $q->where('article_number', $id)
+                    ->orWhereRaw(
+                        $normalizeSql('article_number') . ' = ?',
+                        [$normalizedId]
+                    );
+
+            })
             ->latest()
             ->first();
-// dd($id, $bom);
-        return view('pages.rnd.index', compact('find', 'cads', 'id', 'bom'));
+
+        /*
+        |--------------------------------------------------------------------------
+        | FALLBACK DESCRIPTION
+        |--------------------------------------------------------------------------
+        */
+
+        if ($find) {
+
+            $detail = $find->detail ?? [];
+
+            if (empty($detail['description'])) {
+                $detail['description'] =
+                    $detail['nw_description'] ?? '-';
+            }
+
+            $find->detail = $detail;
+        }
+
+        return view('pages.rnd.index', compact(
+            'find',
+            'cads',
+            'id',
+            'bom'
+        ));
     }
     public function upload(Request $request)
     {
         $request->validate([
-            'file'         => 'required|file|max:10240',
+            'file' => 'required|file|max:10240',
             'article_code' => 'required',
         ]);
 
@@ -125,11 +225,11 @@ public function all()
         $version = $latest ? $latest + 1 : 1;
         // dd($request->all());
         CadModel::create([
-            'article_code'  => $request->article_code,
-            'file_path'     => $path,
-            'version'       => $version,
-            'uploaded_by'   => auth()->id(),
-            'status'        => 'draft',
+            'article_code' => $request->article_code,
+            'file_path' => $path,
+            'version' => $version,
+            'uploaded_by' => auth()->id(),
+            'status' => 'draft',
             'master_sample' => $request->master_sample,
 
         ]);
@@ -142,8 +242,8 @@ public function all()
     {
         $msg = ChatMessage::create([
             'chat_room_id' => $request->room_id,
-            'user_id'      => auth()->id(),
-            'message'      => $request->message,
+            'user_id' => auth()->id(),
+            'message' => $request->message,
         ]);
 
         return response()->json($msg);
