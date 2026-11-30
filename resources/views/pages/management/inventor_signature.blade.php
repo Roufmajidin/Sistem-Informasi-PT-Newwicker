@@ -2112,7 +2112,7 @@
 
                                     </td>
 
-                                    <td>{{ is_scalar($item['catatan'] ?? null) ? $item['catatan'] : '-' }}</td>
+                                    <td>{{ is_array($item['catatan'] ?? null) ? ($item['catatan']['remark'] ?? '-') : (is_scalar($item['catatan'] ?? null) ? $item['catatan'] : '-') }}</td>
 
                                 </tr>
 
@@ -2137,7 +2137,7 @@
                                         <td>{{ $customQty }}</td>
                                         <td>{{ $rupiah($customRow['harga'] ?? 0) }}</td>
                                         <td>{{ $rupiah($customRowTotal($customRow)) }}</td>
-                                        <td>{{ is_scalar($customRow['catatan'] ?? null) ? $customRow['catatan'] : '-' }}
+                                        <td>{{ is_array($customRow['catatan'] ?? null) ? ($customRow['catatan']['remark'] ?? '-') : (is_scalar($customRow['catatan'] ?? null) ? $customRow['catatan'] : '-') }}
                                         </td>
                                     </tr>
                                 @endforeach

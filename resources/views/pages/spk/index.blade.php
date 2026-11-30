@@ -3237,12 +3237,18 @@
                                                 <small>{{ strtoupper($sign->checkedBy?->karyawan?->divisi?->nama ?? '-') }}</small><br>
                                                 <small
                                                     style="color:#64748b;">{{ $sign->checked_at ? $sign->checked_at->format('d/m/Y H:i') : 'Pending' }}</small>
+                                                @if ($sign->checked_at && trim((string) ($sign->checked_remark ?? '')) !== '')
+                                                    <div style="margin:4px auto 0;width:0;min-width:100%;box-sizing:border-box;font-size:10px;line-height:1.4;color:#475569;white-space:pre-line;overflow-wrap:anywhere;word-break:break-word;text-align:center;"><b>Catatan:</b> {{ $sign->checked_remark }}</div>
+                                                @endif
                                             </div>
                                             <div>
                                                 <b>{{ $sign->checkedBy2->name ?? '-' }}</b><br>
                                                 <small>{{ strtoupper($sign->checkedBy2?->karyawan?->divisi?->nama ?? '-') }}</small><br>
                                                 <small
                                                     style="color:#64748b;">{{ $sign->checked_at_2 ? $sign->checked_at_2->format('d/m/Y H:i') : 'Pending' }}</small>
+                                                @if ($sign->checked_at_2 && trim((string) ($sign->checked_2_remark ?? '')) !== '')
+                                                    <div style="margin:4px auto 0;width:0;min-width:100%;box-sizing:border-box;font-size:10px;line-height:1.4;color:#475569;white-space:pre-line;overflow-wrap:anywhere;word-break:break-word;text-align:center;"><b>Catatan:</b> {{ $sign->checked_2_remark }}</div>
+                                                @endif
                                             </div>
                                         </div>
                                     </td>
@@ -3254,6 +3260,9 @@
                                                 ? $sign->approved_at->format('d/m/Y
                                                                                                                                                                                                                                                                                                                                             H:i')
                                                 : 'Pending' }}</small>
+                                        @if ($sign->approved_at && trim((string) ($sign->approved_remark ?? '')) !== '')
+                                            <div style="margin:4px auto 0;width:0;min-width:100%;box-sizing:border-box;font-size:10px;line-height:1.4;color:#475569;white-space:pre-line;overflow-wrap:anywhere;word-break:break-word;text-align:center;"><b>Catatan:</b> {{ $sign->approved_remark }}</div>
+                                        @endif
                                     </td>
                                     <td>
                                         {{ $sign->supplier->name ?? '-' }}
@@ -7140,7 +7149,7 @@
             .header div{
                 margin-bottom:4px;
             }
-        
+
         /* BAHAN BAKU TABLE */
         .bahan-baku-row td {
             white-space: nowrap;
@@ -9699,7 +9708,7 @@
             if (window.refreshPpnState) window.refreshPpnState();
             updatePaymentSummary();
         }, 200);
-        // pusher 
+        // pusher
         /* =========================================================
            REALTIME MOUSE CURSOR - PUSHER
            ========================================================= */
