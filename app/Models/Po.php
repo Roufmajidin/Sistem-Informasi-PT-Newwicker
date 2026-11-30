@@ -60,4 +60,11 @@ public function pengajuanHargaPekerjaans()
         'po_id'
     );
 }
+    public function packingEntries()
+    {
+        return $this->hasMany(
+            PackingEntry::class,
+            'po_id'
+        );
+    }
 }

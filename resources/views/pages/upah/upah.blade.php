@@ -603,7 +603,7 @@
             width:28px;
             height:28px;
             object-fit:cover;
-            border-radius:50%;
+
         ">
 
                                 <div>

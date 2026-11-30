@@ -55,18 +55,46 @@ use App\Http\Controllers\ArController2026;
 use App\Http\Controllers\TomoController;
 use App\Http\Controllers\ProgressReportController;
 use App\Http\Controllers\SignatureController;
+use App\Http\Controllers\UpahActiveController;
+use App\Http\Controllers\PackingController;
+Route::prefix('produksi/packing')->group(function(){
+ Route::get('/',[PackingController::class,'index'])->name('produksi.packing');
+ Route::post('/unlock',[PackingController::class,'unlock'])->middleware('throttle:5,1')->name('produksi.packing.unlock');
+ Route::post('/lock',[PackingController::class,'lock'])->name('produksi.packing.lock');
+ Route::get('/masters',[PackingController::class,'masters'])->middleware('throttle:60,1')->name('produksi.packing.masters');
+ Route::post('/worker',[PackingController::class,'worker'])->middleware('throttle:15,1')->name('produksi.packing.worker');
+ Route::get('/history',[PackingController::class,'history'])->middleware('throttle:60,1')->name('produksi.packing.history');
+ Route::post('/store',[PackingController::class,'store'])->middleware('throttle:15,1')->name('produksi.packing.store');
+});
+
+
+Route::middleware('auth')->prefix('upah/active')->name('upah.active.')->group(function () {
+    Route::get('/', [UpahActiveController::class, 'index'])->name('index');
+    Route::post('/', [UpahActiveController::class, 'store'])->name('store');
+    Route::put('/category/{category}', [UpahActiveController::class, 'update'])->name('update');
+    Route::delete('/category/{category}', [UpahActiveController::class, 'destroy'])->name('destroy');
+    Route::post('/category/{category}/sub', [UpahActiveController::class, 'storeSub'])->name('sub.store');
+    Route::put('/sub/{sub}', [UpahActiveController::class, 'updateSub'])->name('sub.update');
+    Route::delete('/sub/{sub}', [UpahActiveController::class, 'destroySub'])->name('sub.destroy');
+    Route::get('/workers', [UpahActiveController::class, 'workers'])->name('workers.index');
+    Route::post('/workers', [UpahActiveController::class, 'storeWorker'])->name('workers.store');
+    Route::put('/workers/{worker}', [UpahActiveController::class, 'updateWorker'])->name('workers.update');
+    Route::delete('/workers/{worker}', [UpahActiveController::class, 'destroyWorker'])->name('workers.destroy');
+});
+
+
 Route::middleware('auth')->prefix('signature')->name('signature.')->group(function () {
-    Route::get('/', [SignatureController::class,'index'])->name('index');
-    Route::post('/', [SignatureController::class,'store'])->name('store');
-    Route::put('/{signature}', [SignatureController::class,'update'])->name('update');
-    Route::get('/{signature}/image', [SignatureController::class,'image'])->name('image');
+    Route::get('/', [SignatureController::class, 'index'])->name('index');
+    Route::post('/', [SignatureController::class, 'store'])->name('store');
+    Route::put('/{signature}', [SignatureController::class, 'update'])->name('update');
+    Route::get('/{signature}/image', [SignatureController::class, 'image'])->name('image');
 });
 
 //
 Route::middleware('auth')->group(function () {
-    Route::post('progress-report/{progress_report}/publish', [ProgressReportController::class,'publish'])->name('progress-report.publish');
-    Route::get('progress-report/{progress_report}/pdf', [ProgressReportController::class,'pdf'])->name('progress-report.pdf');
-    Route::resource('progress-report', ProgressReportController::class)->parameters(['progress-report'=>'progress_report']);
+    Route::post('progress-report/{progress_report}/publish', [ProgressReportController::class, 'publish'])->name('progress-report.publish');
+    Route::get('progress-report/{progress_report}/pdf', [ProgressReportController::class, 'pdf'])->name('progress-report.pdf');
+    Route::resource('progress-report', ProgressReportController::class)->parameters(['progress-report' => 'progress_report']);
 });
 
 Route::get('/produksi/tomo', [TomoController::class, 'index'])
@@ -1266,13 +1294,13 @@ Route::middleware('auth')->group(function () {
         Route::post('/pengajuan/approve-all/{id}', [PengajuanController::class, 'approveAll']);
         Route::get('/dashboard/pending-approval', [PengajuanController::class, 'pendingMyApproval']);
         Route::delete('/pengajuan/{id}/finance-detail/{detailId}', [PengajuanController::class, 'destroyFinanceDetail']);
-        Route::get('/pengajuan/vendor-list',[PengajuanController::class,'vendorList']);
-        Route::post('/pengajuan/vendor-queue/{id}',[PengajuanController::class,'vendorQueue']);
-        Route::post('/pengajuan/vendor-pay/{id}',[PengajuanController::class,'vendorPay']);
-        Route::get('/pengajuan/director-image/{id}/{fileId}',[PengajuanController::class,'directorImage']);
-        Route::get('/pengajuan/director-print/{id}',[PengajuanController::class,'directorPrint']);
+        Route::get('/pengajuan/vendor-list', [PengajuanController::class, 'vendorList']);
+        Route::post('/pengajuan/vendor-queue/{id}', [PengajuanController::class, 'vendorQueue']);
+        Route::post('/pengajuan/vendor-pay/{id}', [PengajuanController::class, 'vendorPay']);
+        Route::get('/pengajuan/director-image/{id}/{fileId}', [PengajuanController::class, 'directorImage']);
+        Route::get('/pengajuan/director-print/{id}', [PengajuanController::class, 'directorPrint']);
     });
-        // cad
+    // cad
 
     Route::get('/cad/{id}', [CadController::class, 'index'])->name('cad.index');
     Route::post('/cad/upload', [CadController::class, 'upload']);
@@ -1373,44 +1401,50 @@ Route::middleware('auth')->group(function () {
     Route::get('/all-spk', [SpkController::class, 'allspk'])->name('spk.all');
     Route::get('/semua-spk', [SpkController::class, 'spk'])->name('spk.semua');
 
-// ==========================================
+    // ==========================================
 // PENGAJUAN TOMO
 // ==========================================
 
-// Halaman utama
-Route::get('/pengajuan-tomo',
-    [SpkController::class, 'pengajuanTomo']
-)->name('png.tomo');
+    // Halaman utama
+    Route::get(
+        '/pengajuan-tomo',
+        [SpkController::class, 'pengajuanTomo']
+    )->name('png.tomo');
 
-// Data pengajuan
-Route::get('/pengajuan-tomo/data',
-    [SpkController::class, 'pengajuanTomoData']
-)->name('png.tomo.data');
+    // Data pengajuan
+    Route::get(
+        '/pengajuan-tomo/data',
+        [SpkController::class, 'pengajuanTomoData']
+    )->name('png.tomo.data');
 
-// Update status pengajuan
-Route::patch('/pengajuan-tomo/status/{id}',
-    [SpkController::class, 'pengajuanTomoStatus']
-)->name('png.tomo.status');
+    // Update status pengajuan
+    Route::patch(
+        '/pengajuan-tomo/status/{id}',
+        [SpkController::class, 'pengajuanTomoStatus']
+    )->name('png.tomo.status');
 
-// ==========================================
+    // ==========================================
 // MASTER POINTS FINISHING
 // Controller: TomoController
 // ==========================================
 
-// Ambil daftar master points
-Route::get('/pengajuan-tomo/points',
-    [TomoController::class, 'masterPoints']
-)->name('png.tomo.points');
+    // Ambil daftar master points
+    Route::get(
+        '/pengajuan-tomo/points',
+        [TomoController::class, 'masterPoints']
+    )->name('png.tomo.points');
 
-// Simpan master point baru
-Route::post('/pengajuan-tomo/points',
-    [TomoController::class, 'pointStore']
-)->name('png.tomo.points.store');
+    // Simpan master point baru
+    Route::post(
+        '/pengajuan-tomo/points',
+        [TomoController::class, 'pointStore']
+    )->name('png.tomo.points.store');
 
-// Update master point
-Route::put('/pengajuan-tomo/points/{id}',
-    [TomoController::class, 'pointUpdate']
-)->name('png.tomo.points.update');
+    // Update master point
+    Route::put(
+        '/pengajuan-tomo/points/{id}',
+        [TomoController::class, 'pointUpdate']
+    )->name('png.tomo.points.update');
 
     Route::post('/spk/update/{spk}', [SpkController::class, 'save'])->name('spk.update');
     Route::post('/spk/create/{po}', [SpkController::class, 'save'])->name('spk.create');
@@ -1694,11 +1728,6 @@ Route::put('/pengajuan-tomo/points/{id}',
         [MonitoringInvoiceController::class, 'storeInvoiceLama']
     )->name('monitoring-finishing.invoice-lama.store');
 
-
-
-
-
-    // UPAH
     // UPAH
     Route::prefix('upah')
         ->name('upah.')

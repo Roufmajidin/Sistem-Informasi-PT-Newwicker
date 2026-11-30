@@ -407,6 +407,8 @@
             </div>
 
 
+            <button type="button" id="btnActiveUpah" class="btn btn-outline-success btn-tambah-upah">Active Upah</button>
+
             <button type="button"
                     class="btn btn-primary btn-tambah-upah"
                     id="btnTambahUpah">
@@ -896,5 +898,7 @@
 
     @include('pages.upah.style')
     @include('pages.upah.script')
+    @include('pages.upah.active-modal')
+    @include('pages.upah.active-script')
 
 @endsection
