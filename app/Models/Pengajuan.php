@@ -18,6 +18,10 @@ class Pengajuan extends Model
         'urgent',
         'is_draft',
         'need_date',
+        'vendor_name',
+        'bank_account',
+        'account_name',
+        'request_date',
 
     ];
     public function divisi()
@@ -57,5 +61,14 @@ class Pengajuan extends Model
             PengajuanDivisi::class,
             'pengajuan_id'
         );
+    }
+    public function vendorPayments()
+    {
+        return $this->hasMany(PengajuanVendor::class, 'pengajuan_id');
+    }
+
+    public function postedVendorPayments()
+    {
+        return $this->vendorPayments()->where('status', 'posted');
     }
 }

@@ -2,6 +2,62 @@
 @section('title', 'Pengajuan')
 
 @section('content')
+    <style>
+        .pg-toolbar {
+            position: sticky;
+            top: 0;
+            z-index: 5;
+            background: #fff;
+            flex-wrap: wrap;
+            gap: 10px;
+            align-items: flex-end !important
+        }
+
+        .pg-tabs {
+            margin-left: auto;
+            display: flex;
+            gap: 4px;
+            flex-wrap: wrap;
+            align-self: flex-end;
+            margin-bottom: 6px
+        }
+
+        .pg-scroll {
+            overflow: auto;
+            max-height: calc(100dvh - 245px);
+            min-height: 150px
+        }
+
+        .pg-scroll table {
+            margin-bottom: 0;
+            border-collapse: separate;
+            border-spacing: 0
+        }
+
+        .pg-scroll thead th {
+            position: sticky;
+            top: 0;
+            z-index: 2;
+            white-space: nowrap
+        }
+
+        .pg-loading {
+            text-align: center;
+            font-size: 12px;
+            color: #667085;
+            padding: 6px
+        }
+
+        @media(max-width:600px) {
+            .pg-tabs {
+                margin-left: 0
+            }
+
+            .pg-scroll {
+                max-height: calc(100dvh - 290px)
+            }
+        }
+    </style>
     @if (session('error'))
         <div class="alert alert-danger">
             {{ session('error') }}
@@ -16,7 +72,7 @@
     <div class="box">
 
         {{-- ====== HEADER ====== --}}
-        <div class="box-header d-flex justify-content-between align-items-center">
+        <div class="box-header d-flex justify-content-between align-items-center pg-toolbar">
             <div>
                 <h2>Pengajuan</h2>
 
@@ -25,7 +81,7 @@
                     <!-- FILTER TYPE -->
                     {{-- <select id="filter-type" class="form-control" style="width:180px;">
                         <option value="">-- Semua --</option>
-                      
+
                         <option value="All Divisi">All Divisi</option>
                         <option value="Finance">Finance</option>
                         <option value="Spk">Pengajuan SPK</option>
@@ -36,6 +92,9 @@
 
                         @if (auth()->user()?->hasAccess('pengajuan_all_divisi'))
                             <option value="All Divisi">All Divisi</option>
+                        @endif
+                        @if(auth()->user()?->hasAccess('pengajuan_director'))
+                            <option value="Director">Director</option>
                         @endif
 
                         @if (auth()->user()?->hasAccess('pengajuan_finance'))
@@ -49,18 +108,17 @@
                     </select>
 
                     <!-- QR BUTTON -->
-                    <div id="btn-qr"
-                        style="
-        width:40px;
-        height:40px;
-        display:flex;
-        align-items:center;
-        justify-content:center;
-        background:#007bff;
-        color:#fff;
-        border-radius:8px;
-        cursor:pointer;
-    ">
+                    <div id="btn-qr" style="
+                    width:40px;
+                    height:40px;
+                    display:flex;
+                    align-items:center;
+                    justify-content:center;
+                    background:#007bff;
+                    color:#fff;
+                    border-radius:8px;
+                    cursor:pointer;
+                ">
                         <i class="fa fa-qrcode"></i>
                     </div>
 
@@ -73,6 +131,10 @@
             </div>
 
 
+            @if(in_array(strtolower(trim((string) auth()->user()->role)), ['fin', 'finance', 'finance acc'], true))
+                <div class="pg-tabs"><button type="button" class="btn btn-primary btn-sm" id="vp-main">Pengajuan</button>
+                    <button type="button" class="btn btn-outline-primary btn-sm" id="vp-tab">Vendor Payment List</button></div>
+            @endif
         </div>
         <div id="modal-qr" class="modal-qr">
 
@@ -81,14 +143,13 @@
                 <h4 style="color:#fff;">Scan QR Pengajuan</h4>
 
                 <!-- KOTAK SCANNER -->
-                <div id="qr-reader"
-                    style="
-            width:300px;
-            height:300px;
-            margin:auto;
-            border-radius:10px;
-            overflow:hidden;
-        ">
+                <div id="qr-reader" style="
+                        width:300px;
+                        height:300px;
+                        margin:auto;
+                        border-radius:10px;
+                        overflow:hidden;
+                    ">
                 </div>
 
                 <br>
@@ -101,8 +162,35 @@
 
 
     </div>
+    @if(in_array(strtolower(trim((string) auth()->user()->role)), ['fin', 'finance', 'finance acc'], true))
+        <div id="vp-panel" class="box" style="display:none;padding:12px">
+            <h4>Vendor Payment List</h4>
+            <div class="d-flex" style="gap:8px;margin-bottom:12px"><input id="vp-filter" class="form-control"
+                    placeholder="Filter Pengajuan ID" style="max-width:240px"><button id="vp-refresh"
+                    class="btn btn-primary">Filter / Refresh</button></div>
+            <div id="vp-scroll" class="pg-scroll">
+                <table class="table table-bordered">
+                    <thead>
+                        <tr>
+                            <th>No</th>
+                            <th>Pengajuan ID</th>
+                            <th>Type</th>
+                            <th>Total</th>
+                            <th>Payment</th>
+                            <th>Jenis</th>
+                            <th>Keterangan</th>
+                            <th>Status / Sisa</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="vp-body"></tbody>
+                </table>
+            </div>
+            <div id="vp-loading" class="pg-loading"></div>
+        </div>
+    @endif
     {{-- ====== BODY (DUMMY TABLE) ====== --}}
-    <div class="box-body">
+    <div class="box-body" id="vp-original">
         @php
             $dummy = [
                 ['no' => 'A-001', 'user' => 'Admin', 'status' => 'approved', 'date' => now()],
@@ -110,7 +198,7 @@
             ];
         @endphp
 
-        <div class="table-responsive">
+        <div class="table-responsive pg-scroll" id="pg-scroll">
             <table class="table table-bordered table-striped">
                 <thead style="background:#f5f5f5">
                     <tr>
@@ -131,24 +219,25 @@
                         <th>Keterangan</th>
                         <th>status</th>
                         <th>Created At</th>
+                        <th class="director-pay-col" style="display:none">Added List Pay</th>
                         <th>Qr</th>
                         <th>#</th>
                     </tr>
                 </thead>
-                <tbody id="table-body">
-                    <div id="not-allowed-msg"
-                        style="
-    display:none;
-    margin-bottom:10px;
-    padding:10px;
-    background:#fff1f0;
-    color:#cf1322;
-    border:1px solid #ffa39e;
-    border-radius:6px;
-">
-                    </div>
+                <tbody id="table-body"></tbody>
+                <div id="not-allowed-msg" style="
+                display:none;
+                margin-bottom:10px;
+                padding:10px;
+                background:#fff1f0;
+                color:#cf1322;
+                border:1px solid #ffa39e;
+                border-radius:6px;
+            ">
+                </div>
             </table>
         </div>
+        <div id="pg-loading" class="pg-loading"></div>
     </div>
 
     </div>
@@ -190,6 +279,8 @@
                         <small>Buat pengajuan baru dengan data yang lengkap</small>
                     </div>
                 </div>
+                <button type="button" class="btn btn-success director-header-save" id="director-header-save">✓
+                    Simpan</button>
                 <button type="button" class="btn-close close-modal nw-pengajuan-close" aria-label="Tutup">✕</button>
             </div>
 
@@ -217,6 +308,9 @@
                                 <option value="">-- pilih --</option>
                                 <option value="All Divisi">All Divisi</option>
                                 <option value="Finance">Finance</option>
+                                @if(auth()->user()?->hasAccess('pengajuan_director'))
+                                    <option value="Director">Director</option>
+                                @endif
                             </select>
                         </div>
                     </div>
@@ -239,8 +333,7 @@
                                     <strong>Pilih file Excel</strong>
                                     <small>Format .xlsx atau .xls</small>
                                 </div>
-                                <input type="file" id="excelInput" accept=".xlsx,.xls"
-                                    class="form-control nw-file-input">
+                                <input type="file" id="excelInput" accept=".xlsx,.xls" class="form-control nw-file-input">
                             </div>
                         </div>
 
@@ -268,6 +361,403 @@
                         </div>
                     </div>
 
+                    <div id="director-section" class="nw-form-card" style="display:none">
+                        <style>
+                            #modal-pengajuan.director-active .nw-form-card {
+                                max-width: none;
+                                width: 100%;
+                            }
+
+                            #modal-pengajuan.director-active .nw-pengajuan-modal-content {
+                                width: 100%;
+                                max-width: 100%;
+                                margin: 0;
+                            }
+
+                            #modal-pengajuan.director-active .nw-pengajuan-body {
+                                padding: 16px !important;
+                            }
+
+                            #modal-pengajuan .director-header-save {
+                                display: none;
+                            }
+
+                            #modal-pengajuan.director-active .nw-pengajuan-header {
+                                display: flex !important;
+                                align-items: center;
+                                justify-content: flex-start;
+                                gap: 12px;
+                                position: sticky;
+                                top: 0;
+                                z-index: 30;
+                                padding: 12px 20px !important;
+                            }
+
+                            #modal-pengajuan.director-active .director-header-save {
+                                display: inline-flex !important;
+                                align-items: center;
+                                margin: 0 0 0 auto !important;
+                                position: static !important;
+                                flex-shrink: 0;
+                                padding: 10px 20px;
+                                white-space: nowrap;
+                            }
+
+                            #modal-pengajuan.director-active .nw-pengajuan-close {
+                                position: static !important;
+                                inset: auto !important;
+                                transform: none !important;
+                                margin: 0 !important;
+                                flex: 0 0 38px;
+                            }
+
+                            #modal-pengajuan.director-active .nw-submit-area {
+                                display: none;
+                            }
+
+                            #modal-pengajuan #director-section {
+                                padding: 20px !important;
+                                color: #243449;
+                            }
+
+                            #director-section .director-heading {
+                                display: flex;
+                                align-items: center;
+                                justify-content: space-between;
+                                gap: 12px;
+                                margin-bottom: 18px;
+                            }
+
+                            #director-section .director-heading h4 {
+                                font-size: 20px;
+                                font-weight: 700;
+                                margin: 0 0 4px;
+                            }
+
+                            #director-section .director-heading small {
+                                color: #64748b;
+                            }
+
+                            #director-section .director-dept {
+                                background: #eaf2ff;
+                                color: #174c94;
+                                border: 1px solid #c7d9f5;
+                                padding: 8px 14px;
+                                border-radius: 6px;
+                                font-weight: 700;
+                                white-space: nowrap;
+                            }
+
+                            #director-section .director-meta {
+                                display: grid;
+                                grid-template-columns: repeat(5, minmax(0, 1fr));
+                                gap: 12px;
+                                margin-bottom: 20px;
+                            }
+
+                            #director-section .director-meta label {
+                                display: block;
+                                font-size: 12px;
+                                font-weight: 600;
+                                margin-bottom: 6px;
+                            }
+
+                            #director-section .director-meta input {
+                                height: 38px;
+                                border: 1px solid #cbd5e1;
+                                border-radius: 5px;
+                                font-size: 13px;
+                            }
+
+                            #director-section .director-table-wrap {
+                                overflow-x: auto;
+                                border: 1px solid #94a3b8;
+                                border-radius: 5px;
+                            }
+
+                            #modal-pengajuan #director-section table.director-grid {
+                                border-collapse: collapse !important;
+                                table-layout: fixed;
+                                width: 100%;
+                                min-width: 1150px !important;
+                                margin: 0 !important;
+                            }
+
+                            #modal-pengajuan #director-section table.director-grid th,
+                            #modal-pengajuan #director-section table.director-grid td {
+                                border: 1px solid #94a3b8 !important;
+                                box-shadow: none !important;
+                            }
+
+                            #modal-pengajuan #director-section table.director-grid th {
+                                background: #25384d !important;
+                                color: white !important;
+                                padding: 10px 7px !important;
+                                font-size: 12px;
+                                font-weight: 600;
+                                white-space: normal;
+                                text-align: left;
+                            }
+
+                            #modal-pengajuan #director-section table.director-grid td {
+                                padding: 5px !important;
+                                vertical-align: middle;
+                                background: #fff;
+                            }
+
+                            #modal-pengajuan #director-section table.director-grid tr:nth-child(even) td {
+                                background: #f4f7fb;
+                            }
+
+                            #director-section .director-grid input,
+                            #director-section .director-grid textarea {
+                                width: 100%;
+                                min-width: 0 !important;
+                                box-sizing: border-box;
+                                border: 1px solid transparent !important;
+                                background: transparent !important;
+                                border-radius: 4px;
+                                font-size: 13px;
+                                padding: 7px 5px !important;
+                                box-shadow: none !important;
+                            }
+
+                            #director-section .director-grid input:focus,
+                            #director-section .director-grid textarea:focus {
+                                background: white !important;
+                                border-color: #3b82f6 !important;
+                                outline: none;
+                            }
+
+                            #director-section .director-grid textarea {
+                                min-height: 48px;
+                                resize: vertical;
+                                white-space: pre-wrap;
+                                overflow-wrap: anywhere;
+                                overflow-y: hidden;
+                            }
+
+                            #director-section .director-grid input[type=number] {
+                                text-align: right;
+                                appearance: textfield;
+                            }
+
+                            #director-section .director-grid input::-webkit-inner-spin-button {
+                                appearance: none;
+                            }
+
+                            #director-section .director-grid .director-no {
+                                text-align: center;
+                                color: #64748b;
+                            }
+
+                            #director-section .director-grid .director-line-total {
+                                text-align: right;
+                                font-weight: 600;
+                                font-variant-numeric: tabular-nums;
+                                overflow-wrap: anywhere;
+                            }
+
+                            #director-section .director-remove {
+                                background: #fff1f2 !important;
+                                color: #be123c !important;
+                                border: 1px solid #fecdd3 !important;
+                                padding: 3px 8px !important;
+                            }
+
+                            #director-section .director-summary {
+                                display: flex;
+                                align-items: center;
+                                justify-content: space-between;
+                                gap: 12px;
+                                padding: 12px 0 18px;
+                            }
+
+                            #director-section .director-grand {
+                                background: #eaf2ff;
+                                border: 1px solid #c7d9f5;
+                                padding: 10px 18px;
+                                border-radius: 5px;
+                                display: flex;
+                                gap: 18px;
+                                align-items: center;
+                            }
+
+                            #director-section .director-grand strong {
+                                font-size: 18px;
+                                color: #174c94;
+                            }
+
+                            #director-section .director-signatures {
+                                display: grid;
+                                grid-template-columns: repeat(4, minmax(0, 1fr));
+                                gap: 12px;
+                                margin: 8px 0 20px;
+                            }
+
+                            #director-section .director-sign {
+                                border: 1px solid #cbd5e1;
+                                border-radius: 5px;
+                                text-align: center;
+                                overflow: hidden;
+                            }
+
+                            #director-section .director-sign b {
+                                display: block;
+                                background: #f1f5f9;
+                                padding: 9px;
+                                border-bottom: 1px solid #cbd5e1;
+                            }
+
+                            #director-section .director-sign-name {
+                                border-top: 1px solid #e2e8f0;
+                                padding: 9px;
+                                font-weight: 600;
+                            }
+
+                            #director-section .director-sign-name small {
+                                display: block;
+                                color: #64748b;
+                                font-weight: 400;
+                            }
+
+                            #director-section .director-money {
+                                display: flex;
+                                align-items: center;
+                                gap: 3px;
+                                white-space: nowrap;
+                            }
+
+                            #director-section .director-money input {
+                                text-align: right;
+                                flex: 1;
+                                min-width: 0;
+                            }
+
+                            #director-section .director-money span:last-child {
+                                margin-left: auto;
+                            }
+
+                            #director-section .director-attachments {
+                                border: 1px dashed #a8b9cc;
+                                border-radius: 6px;
+                                background: #f8fafc;
+                                padding: 16px;
+                            }
+
+                            @media(max-width:768px) {
+                                #modal-pengajuan.director-active .nw-pengajuan-body {
+                                    padding: 8px !important;
+                                }
+
+                                #modal-pengajuan #director-section {
+                                    padding: 12px !important;
+                                }
+
+                                #director-section .director-meta {
+                                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                                }
+
+                                #director-section .director-signatures {
+                                    gap: 5px;
+                                    grid-template-columns: repeat(2, minmax(0, 1fr));
+                                }
+
+                                #director-section .director-sign-name {
+                                    font-size: 11px;
+                                    padding: 5px;
+                                }
+
+                                #modal-pengajuan.director-active .nw-pengajuan-header {
+                                    padding: 10px !important;
+                                    gap: 6px;
+                                }
+
+                                #modal-pengajuan.director-active .nw-pengajuan-title-wrap small {
+                                    display: none;
+                                }
+
+                                #modal-pengajuan.director-active .director-header-save {
+                                    padding: 8px 10px;
+                                }
+                            }
+                        </style>
+                        <div class="director-heading">
+                            <div>
+                                <h4>Director Purchase Request</h4><small>Lengkapi informasi dan rincian pembelian.</small>
+                            </div><span class="director-dept">Divisi: CEO</span>
+                        </div>
+                        <div class="director-meta">
+                            <div class="director-field"><label>Request Date</label><input class="form-control" type="date"
+                                    name="director_date" value="{{ now()->format('Y-m-d') }}"></div>
+                            <div class="director-field"><label>Need by Date</label><input class="form-control" type="date"
+                                    name="director_need"></div>
+                            <div class="director-field"><label>Vendor Name</label><input class="form-control"
+                                    name="director_vendor" placeholder="Isi di sini / kosongkan jika tidak ada"></div>
+                            <div class="director-field"><label>No. Rek</label><input class="form-control"
+                                    name="director_account" placeholder="Isi di sini / kosongkan jika tidak ada"></div>
+                            <div class="director-field"><label>A/N</label><input class="form-control"
+                                    name="director_account_name" placeholder="Isi di sini / kosongkan jika tidak ada"></div>
+                        </div>
+                        <div class="director-table-wrap">
+                            <table class="table table-bordered director-grid">
+                                <colgroup>
+                                    <col style="width:3%">
+                                    <col style="width:7%">
+                                    <col style="width:9%">
+                                    <col style="width:8%">
+                                    <col style="width:24%">
+                                    <col style="width:5%">
+                                    <col style="width:5%">
+                                    <col style="width:9%">
+                                    <col style="width:8%">
+                                    <col style="width:19%">
+                                    <col style="width:3%">
+                                </colgroup>
+                                <thead>
+                                    <tr>
+                                        <th>No</th>
+                                        <th>PO</th>
+                                        <th>Supplier</th>
+                                        <th>Category</th>
+                                        <th>Description</th>
+                                        <th>Qty</th>
+                                        <th>Sat</th>
+                                        <th>Unit Price</th>
+                                        <th>Total</th>
+                                        <th>Keterangan</th>
+                                        <th>#</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="director-rows"></tbody>
+                            </table>
+                        </div>
+                        <div class="director-summary"><button type="button" class="btn btn-outline-primary"
+                                id="director-add">+ Add Row</button>
+                            <div class="director-grand"><span>Grand Total</span><strong>Rp <span
+                                        id="director-total">0</span></strong></div>
+                        </div>
+
+
+                        <div class="director-signatures">
+                            @foreach([['Made By', auth()->user()], ['Knowing By', \App\Models\User::find(133)], ['Checked By', \App\Models\User::find(215)], ['Approved By', \App\Models\User::find(190)]] as $sign)
+                                @php $emp = $sign[1] ? \App\Models\Karyawan::find($sign[1]->karyawan_id) : null; @endphp
+                                <div class="director-sign"><b>{{ $sign[0] }}</b>
+                                    <div style="height:65px"></div>
+                                    <div class="director-sign-name">
+                                        {{ $sign[1]?->name ?? '-' }}<small>{{ $emp ? (\App\Models\Divisi::find($emp->divisi_id)?->nama ?? '-') : '-' }}</small>
+                                    </div>
+                                </div>
+                            @endforeach
+                        </div>
+                        <div class="director-attachments"><label class="nw-label">Attachment Image (optional)</label>
+                            <div class="nw-photo-actions"><label class="nw-photo-btn">Pilih dari Galeri<input
+                                        id="director-gallery" type="file" accept="image/*" multiple></label><label
+                                    class="nw-photo-btn nw-photo-camera">Ambil dari Kamera<input id="director-camera"
+                                        type="file" accept="image/*" capture="environment"></label></div>
+                            <div id="director-preview" class="nw-image-preview"></div>
+                        </div>
+                    </div>
                     <div class="nw-form-card" id="normal-information-card">
                         <div class="nw-card-heading">
                             <span class="nw-heading-number">03</span>
@@ -309,10 +799,13 @@
 
                         <div id="preview-container" class="nw-image-preview"></div>
 
-                        <div class="form-group mb-3" id="keterangan-section">
-                            <label class="nw-label">Keterangan</label>
-                            <textarea name="keterangan" class="form-control nw-control" rows="3"
-                                placeholder="Tambahkan keterangan jika diperlukan..."></textarea>
+                        <div id="normal-keterangan-slot">
+                            <div class="form-group mb-3" id="keterangan-section">
+                                <label class="nw-label">Keterangan</label>
+                                <textarea name="keterangan" class="form-control nw-control" rows="3"
+                                    placeholder="Tambahkan keterangan jika diperlukan..."></textarea>
+                            </div>
+
                         </div>
 
                         <div class="form-group mb-0" id="urgent-section">
@@ -357,64 +850,59 @@
 
     </div>
 
-    <div id="chat-panel"
-        style="
-    position:fixed;
-    right:0;
-    top:0;
-    width:350px;
-    height:100%;
-    background:#fff;
-    border-left:1px solid #ddd;
-    display:none;
-    flex-direction:column;
-    z-index:9999;
-">
-        <div
-            style="
-    padding:10px;
-    border-bottom:1px solid #eee;
-    display:flex;
-    justify-content:space-between;
-    align-items:center;
-">
+    <div id="chat-panel" style="
+                position:fixed;
+                right:0;
+                top:0;
+                width:350px;
+                height:100%;
+                background:#fff;
+                border-left:1px solid #ddd;
+                display:none;
+                flex-direction:column;
+                z-index:9999;
+            ">
+        <div style="
+                padding:10px;
+                border-bottom:1px solid #eee;
+                display:flex;
+                justify-content:space-between;
+                align-items:center;
+            ">
             <b>Discussion</b>
 
-            <span id="btn-close-chat"
-                style="
-        cursor:pointer;
-        font-size:18px;
-        color:#999;
-    ">✕</span>
+            <span id="btn-close-chat" style="
+                    cursor:pointer;
+                    font-size:18px;
+                    color:#999;
+                ">✕</span>
         </div>
 
         <div id="chat-body" style="
-    flex:1;
-    overflow:auto;
-    padding:10px;
-    background:#f9f9f9;
-"></div>
+                flex:1;
+                overflow:auto;
+                padding:10px;
+                background:#f9f9f9;
+            "></div>
         <div style="padding:10px; border-top:1px solid #eee; display:flex; gap:8px; background:#fafafa;">
 
-            <input id="chat-input" placeholder="Tulis pesan..."
-                style="
-            flex:1;
-            border-radius:20px;
-            border:1px solid #ddd;
-            padding:8px 12px;
-            outline:none;
-        ">
+            <input id="chat-input" placeholder="Tulis pesan..." style="
+                        flex:1;
+                        border-radius:20px;
+                        border:1px solid #ddd;
+                        padding:8px 12px;
+                        outline:none;
+                    ">
 
-            <button id="btn-send-chat-p"
-                style="
-            background:#25D366;
-            color:#fff;
-            border:none;
-            border-radius:50%;
-            width:40px;
-            height:40px;
-            cursor:pointer;
-        ">
+            <button id="btn-send-chat-p" style="
+                        background:#25D366;
+                        color:#fff;
+                        border:none;
+                        border-radius:50%;
+                        width:40px;
+                        height:40px;
+                        cursor:pointer;
+                    ">
                 ➤
             </button>
 
@@ -879,38 +1367,80 @@
             let grandTotalValue = 0;
 
             // ===== TYPE PENGAJUAN =====
-            $(document).on('change', '[name="type_pengajuan"]', function() {
+            $(document).on('change', '[name="type_pengajuan"]', function () {
                 let val = $(this).val();
-                if (val === 'Finance') {
+                $('#modal-pengajuan').toggleClass('director-active', val === 'Director');
+                $('#director-section').toggle(val === 'Director');
+                $('#keterangan-section').appendTo('#normal-keterangan-slot');
+                $('#keterangan-section textarea').attr('placeholder', val === 'Director' ? 'Isi di sini / kosongkan jika tidak ada' : 'Tambahkan keterangan jika diperlukan...');
+                $('#director-section :input').prop('disabled', val !== 'Director');
+                if (val === 'Director') {
+                    $('#finance-section,#no-spk-section,#camera-section,#urgent-section').hide();
+                    $('#normal-information-card').hide(); $('#divisi-section select').prop('disabled', true); $('#keterangan-section').hide();
+                    if (!$('#director-rows tr').length) $('#director-add').trigger('click');
+                } else if (val === 'Finance') {
+                    $('#normal-information-card').show(); $('#divisi-section select').prop('disabled', false);
                     $('#finance-section').show();
                     $('#divisi-section, #no-spk-section, #camera-section, #keterangan-section, #urgent-section').hide();
                 } else {
+                    $('#normal-information-card').show(); $('#divisi-section select').prop('disabled', false);
                     $('#finance-section').hide();
                     $('#divisi-section, #no-spk-section, #camera-section, #keterangan-section, #urgent-section').show();
                 }
             });
 
+            let directorFiles = [];
+            function directorPreview() {
+                const target = $('#director-preview').empty();
+                directorFiles.forEach((file, i) => {
+                    const box = $('<div>').css({ position: 'relative', width: '120px' }).appendTo(target);
+                    const img = $('<img>').css({ width: '120px', height: '120px', objectFit: 'cover' }).appendTo(box);
+                    const reader = new FileReader(); reader.onload = e => img.attr('src', e.target.result); reader.readAsDataURL(file);
+                    $('<button type="button" class="btn btn-danger btn-sm">×</button>').css({ position: 'absolute', right: 0, top: 0 }).on('click', () => { directorFiles.splice(i, 1); directorPreview(); }).appendTo(box);
+                });
+            }
+            $(document).on('change', '#director-gallery,#director-camera', function () {
+                for (const file of this.files) { if (file.type.startsWith('image/') && file.size <= 10485760 && directorFiles.length < 20) directorFiles.push(file); else Swal.fire('Attachment', 'Maksimal 20 foto, 10 MB per foto.', 'warning'); }
+                this.value = ''; directorPreview();
+            });
+            $(document).on('input', '.director-description, .director-remark', function () {
+                this.style.height = 'auto';
+                this.style.height = Math.max(48, this.scrollHeight + 2) + 'px';
+            });
+            $(document).on('click', '#director-header-save', function () {
+                if (!$('#btn-submit').prop('disabled')) $('#btn-submit').trigger('click');
+            });
+            let directorIndex = 0;
+            $(document).on('click', '#director-add', function () {
+                const i = directorIndex++;
+                const fields = ['po', 'supplier', 'category', 'description', 'qty', 'unit', 'price'];
+                $('#director-rows').append(`<tr><td class="director-no"></td>${fields.map(f => f === 'price' ? `<td><div class="director-money"><span>Rp</span><input class="form-control director-price" inputmode="numeric" name="director_items[${i}][price]" placeholder="0"></div></td>` : f === 'description' ? `<td><textarea class="form-control director-description" rows="2" name="director_items[${i}][${f}]" placeholder="Isi deskripsi di sini"></textarea></td>` : `<td><input class="form-control" name="director_items[${i}][${f}]" ${['qty', 'price'].includes(f) ? 'type="number" min="0" step="any" placeholder="0"' : 'type="text" placeholder="Isi di sini" title="Kosongkan jika tidak ada"'}></td>`).join('')}<td><div class="director-money"><span>Rp</span><span class="director-line-total">0</span></div></td><td><textarea class="form-control director-remark" rows="2" style="width:100%;white-space:pre-wrap;overflow-wrap:anywhere;resize:vertical" name="director_items[${i}][keterangan]" placeholder="Isi di sini / kosongkan jika tidak ada"></textarea></td><td><button type="button" class="btn btn-danger btn-sm director-remove">×</button></td></tr>`);
+                directorTotals();
+            });
+            function directorTotals() { let total = 0; $('#director-rows tr').each(function (i) { const r = $(this); r.find('.director-no').text(i + 1); const n = (Number(r.find('[name$="[qty]"]').val()) || 0) * (Number(String(r.find('[name$="[price]"]').val()).replace(/\./g, '')) || 0); r.find('.director-line-total').text(n.toLocaleString('id-ID')); total += n; }); $('#director-total').text(total.toLocaleString('id-ID')); }
+            $(document).on('input', '#director-rows input', function () { if ($(this).hasClass('director-price')) { const digits = this.value.replace(/[^0-9]/g, ''); this.value = digits.replace(/\B(?=(\d{3})+(?!\d))/g, '.'); } directorTotals(); });
+            $(document).on('click', '.director-remove', function () { $(this).closest('tr').remove(); directorTotals(); });
             // ===== OPEN / CLOSE MODAL =====
-            $(document).on('click', '#btn-add', function(e) {
+            $(document).on('click', '#btn-add', function (e) {
                 e.preventDefault();
                 e.stopPropagation();
                 $('#modal-pengajuan').addClass('active');
                 $('[name="type_pengajuan"]').trigger('change');
             });
 
-            $(document).on('click', '#modal-pengajuan .close-modal', function(e) {
+            $(document).on('click', '#modal-pengajuan .close-modal', function (e) {
                 e.preventDefault();
                 e.stopPropagation();
                 $('#modal-pengajuan').removeClass('active');
             });
 
             // ===== EXCEL PREVIEW + PARSING =====
-            $(document).on('change', '#excelInput', function(e) {
+            $(document).on('change', '#excelInput', function (e) {
                 let file = e.target.files[0];
                 if (!file) return;
 
                 let reader = new FileReader();
-                reader.onload = function(e) {
+                reader.onload = function (e) {
                     try {
                         let data = new Uint8Array(e.target.result);
                         let workbook = XLSX.read(data, {
@@ -1000,7 +1530,7 @@
             let lastTap = 0;
 
             let lastData = [];
-            $(document).on('click', '.btn-delete', function() {
+            $(document).on('click', '.btn-delete', function () {
 
                 let id = $(this).data('id');
 
@@ -1024,7 +1554,7 @@
                             'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
                         },
 
-                        success: function(res) {
+                        success: function (res) {
 
                             Swal.fire({
                                 icon: 'success',
@@ -1038,7 +1568,7 @@
 
                         },
 
-                        error: function(err) {
+                        error: function (err) {
 
                             Swal.fire({
                                 icon: 'error',
@@ -1053,7 +1583,7 @@
 
             });
             // downloads
-            $(document).on('click', '.btn-download-qr', function() {
+            $(document).on('click', '.btn-download-qr', function () {
 
                 let id = $(this).data('id');
                 let type = $(this).data('type');
@@ -1067,7 +1597,7 @@
                 let img = new Image();
                 img.crossOrigin = "anonymous";
 
-                img.onload = function() {
+                img.onload = function () {
 
                     let canvas = document.createElement('canvas');
                     let ctx = canvas.getContext('2d');
@@ -1139,10 +1669,10 @@
             function fixImageOrientation(file, callback) {
                 let reader = new FileReader();
 
-                reader.onload = function(e) {
+                reader.onload = function (e) {
                     let img = new Image();
 
-                    img.onload = function() {
+                    img.onload = function () {
 
                         let canvas = document.createElement('canvas');
                         let ctx = canvas.getContext('2d');
@@ -1169,7 +1699,7 @@
 
                         }
 
-                        canvas.toBlob(function(blob) {
+                        canvas.toBlob(function (blob) {
                             callback(blob);
                         }, 'image/jpeg', 0.9);
                     };
@@ -1187,7 +1717,7 @@
             // =========================
 
 
-            $('#btn-qr').on('click', function() {
+            $('#btn-qr').on('click', function () {
 
                 $('#modal-qr').addClass('active');
                 startScanner();
@@ -1201,18 +1731,18 @@
 
                 scanner = new Html5QrcodeScanner(
                     "qr-reader", {
-                        fps: 15, // lebih banyak frame → peluang decode naik
-                        qrbox: {
-                            width: 260,
-                            height: 260
-                        }
-                    },
+                    fps: 15, // lebih banyak frame → peluang decode naik
+                    qrbox: {
+                        width: 260,
+                        height: 260
+                    }
+                },
                     false
                 );
 
-                scanner.render(onScanSuccess, () => {});
+                scanner.render(onScanSuccess, () => { });
             }
-            $(document).on('click', '#close-qr', function() {
+            $(document).on('click', '#close-qr', function () {
 
                 stopScanner();
                 $('#modal-qr').removeClass('active');
@@ -1228,7 +1758,7 @@
 
                 console.log("✅ DETECTED:", decodedText);
                 beep.currentTime = 0;
-                beep.play().catch(() => {});
+                beep.play().catch(() => { });
                 stopScanner();
                 $('#modal-qr').removeClass('active');
 
@@ -1243,26 +1773,33 @@
 
             function stopScanner() {
                 if (scanner) {
-                    scanner.clear().catch(() => {});
+                    scanner.clear().catch(() => { });
                     scanner = null;
                 }
             }
-            $('#filter-type').on('change', function() {
-
-                let type = $(this).val();
+            let pgPage = 1, pgBusy = false, pgMore = true, pgVersion = 0, pgRequest;
+            function pgLoad(reset = false) {
+                if (reset) { pgVersion++; if (pgRequest) pgRequest.abort(); pgPage = 1; pgBusy = false; pgMore = true; lastData = []; $('#table-body').empty(); $('#pg-scroll').scrollTop(0); }
+                if (pgBusy || !pgMore) return;
+                let type = $('#filter-type').val();
+                $('.director-pay-col').toggle(type === 'Director');
+                if (type === 'Spk') return;
                 // jumping to the purchasing tab
                 if (type === 'Purchasing') {
                     window.location.href = '/pengajuan_purchasing?published=true';
                     return;
                 }
-                $.ajax({
+                pgBusy = true; const version = pgVersion;
+                pgRequest = $.ajax({
                     url: '/pengajuan/list',
                     data: {
-                        type: type
+                        type: type, page: pgPage, status: $('#filter-status').val()
                     },
-                    success: function(res) {
+                    success: function (res) {
+                        if (version !== pgVersion) return;
+                        pgMore = res.length === 10; pgPage++;
                         $('#not-allowed-msg').hide();
-                        lastData = res; // 🔥 simpan
+                        lastData = lastData.concat(res); // 🔥 simpan
 
                         let html = '';
 
@@ -1280,19 +1817,19 @@
                             let btnExport = '';
                             if (item.user_id == window.authUserIdd) {
                                 btnDelete = `
-        <button class="btn btn-sm btn-danger btn-delete"
-            data-id="${item.id}">
-            Delete
-        </button>
-    `;
+                    <button class="btn btn-sm btn-danger btn-delete"
+                        data-id="${item.id}">
+                        Delete
+                    </button>
+                `;
                                 if (allApproved) {
                                     btnExport = `
-        <button class="btn btn-sm btn-primary btn-export-excel" data-id="${item.id}">
-            Export
-        </button>
-            ${btnDelete}
+                    <button class="btn btn-sm btn-primary btn-export-excel" data-id="${item.id}">
+                        Export
+                    </button>
+                        ${btnDelete}
 
-    `;
+                `;
                                 }
 
                             }
@@ -1312,17 +1849,27 @@
                                         formatDateTime(item.approved_date) :
                                         '-';
                                     statusHtml = `
-            <span class="badge badge-success">
-                Approved<br>
-                <small>on ${tanggal} </small>
-            </span>
-        `;
+                        <span class="badge badge-success">
+                            Approved<br>
+                            <small>on ${tanggal} </small>
+                        </span>
+                    `;
                                 } else {
                                     statusHtml = '<span class="badge badge-warning">Pending</span>';
                                 }
 
 
 
+                            } else if (item.type_pengajuan === 'Director') {
+                                const names = (item.waiting_approvers || []).join(', ');
+                                const safeNames = $('<div>').text(names).html();
+                                if (item.status === 'approved') {
+                                    statusHtml = '<span class="badge badge-success">Approved</span>';
+                                } else if (item.status === 'rejected') {
+                                    statusHtml = '<span class="badge badge-danger">Rejected</span>';
+                                } else {
+                                    statusHtml = `<span class="badge badge-warning" style="white-space:normal;text-align:left;line-height:1.4">Waiting${names ? ' [' + safeNames + ']' : ''}</span>`;
+                                }
                             } else if (item.type_pengajuan === 'Finance') {
 
                                 if (item.status === 'approved') {
@@ -1336,10 +1883,10 @@
 
                                     if (pendingStep) {
                                         statusHtml = `
-                                <span class="badge badge-warning">
-                                    ⏳ ${pendingStep.step_name} - ${pendingStep.user_name ?? '-' } - ${pendingStep.status ?? '-' }
-                                </span>
-                            `;
+                                            <span class="badge badge-warning">
+                                                ⏳ ${pendingStep.step_name} - ${pendingStep.user_name ?? '-'} - ${pendingStep.status ?? '-'}
+                                            </span>
+                                        `;
                                     }
                                 }
 
@@ -1351,46 +1898,47 @@
                             // 🔥 BUTTON VIEW
                             // =========================
                             let btnView = `
-                    <button class="btn btn-sm btn-info btn-view-pengajuan" data-id="${item.id}">
-                        View
-                    </button>
+                                <button class="btn btn-sm btn-info btn-view-pengajuan" data-id="${item.id}">
+                                    View
+                                </button>
 
-                    <button
-                        class="btn btn-sm btn-success btn-download-qr"
-                        data-id="${item.id}"
-                        data-type="${item.type_pengajuan}"
-                        data-user="${item.user ? item.user.name : '-'}"
-                        data-date="${item.created_at}"
-                    > QR</button>
-                 ${btnExport}
+                                <button
+                                    class="btn btn-sm btn-success btn-download-qr"
+                                    data-id="${item.id}"
+                                    data-type="${item.type_pengajuan}"
+                                    data-user="${item.user ? item.user.name : '-'}"
+                                    data-date="${item.created_at}"
+                                > QR</button>
+                             ${btnExport}
 
 
-                `;
+                            `;
 
                             html += `
-                    <tr data-pengajuan-status="${item.status === 'approved' ? 'approved' : 'pending'}">
-                        <td>${i+1}</td>
-                        <td><b>A-${item.id}</b></td>
-                        <td>${item.user ? item.user.name : '-'}</td>
-                        <td>${statusHtml}</td>
-                        <td style="min-width:120px;max-width:260px;white-space:normal;overflow-wrap:anywhere;">${$('<div>').text(item.keterangan || '-').html()}</td>
-                          <td>
-        ${item.urgent == 1
-            ? '<span class="badge bg-danger">Urgent</span>'
-            : '<span class="badge bg-secondary">Normal</span>'}
-    </td>
+                                <tr data-pengajuan-status="${item.status === 'approved' ? 'approved' : 'pending'}">
+                                    <td>${lastData.length - res.length + i + 1}</td>
+                                    <td><b>A-${item.id}</b></td>
+                                    <td>${item.user ? item.user.name : '-'}</td>
+                                    <td>${statusHtml}</td>
+                                    <td style="min-width:120px;max-width:260px;white-space:normal;overflow-wrap:anywhere;">${$('<div>').text(item.keterangan || '-').html()}</td>
+                                      <td>
+                    ${item.urgent == 1
+                                    ? '<span class="badge bg-danger">Urgent</span>'
+                                    : '<span class="badge bg-secondary">Normal</span>'}
+                </td>
 
-                        <td>${formatDate(item.created_at)}</td>
-                        <td colspan="2">${btnView}</td>
-                    </tr>
-                `;
+                                    <td>${formatDate(item.created_at)}</td>
+                                    ${type === 'Director' ? `<td class="director-pay-col" data-pay-id="${item.id}" style="text-align:center;white-space:nowrap">${item.added_list_pay ? '<span style="color:#198754;font-weight:bold">&#10003; Sudah</span>' : '<span style="color:#777">Belum</span>'}</td>` : ''}
+                                    <td colspan="2">${btnView}</td>
+                                </tr>
+                            `;
                         });
 
-                        $('#table-body').html(html);
+                        $('#table-body').append(html);
                         applyPengajuanStatusFilter();
                     },
-                    error: function(err) {
-
+                    error: function (err) {
+                        if (version !== pgVersion || err.statusText === 'abort') return;
                         if (err.status === 403) {
 
                             let msg = err.responseJSON?.message || 'You are not allowed';
@@ -1399,22 +1947,25 @@
 
                             // 🔥 kosongkan tabel biar gak misleading
                             $('#table-body').html(`
-                <tr>
-                    <td colspan="9" style="text-align:center; padding:20px; color:#999;">
-                        Tidak ada data
-                    </td>
-                </tr>
-            `);
+                            <tr>
+                                <td colspan="${type === 'Director' ? 10 : 9}" style="text-align:center; padding:20px; color:#999;">
+                                    Tidak ada data
+                                </td>
+                            </tr>
+                        `);
                         }
-                    }
+                    }, complete: function () { if (version === pgVersion) { pgBusy = false; $('#pg-loading').text(pgMore ? 'Scroll untuk data berikutnya' : 'Semua data ditampilkan'); } }
                 });
-
-            });
+                $('#pg-loading').text('Loading...');
+            }
+            $('#filter-type').on('change', () => pgLoad(true));
+            $('#pg-scroll').on('scroll', function () { if (this.scrollTop + this.clientHeight >= this.scrollHeight - 100) pgLoad(); });
+            $(function () { pgLoad(true); });
 
             // =========================
             // 🔥 CLICK VIEW (EXPAND)
             // =========================
-            $(document).on('click', '.btn-view-pengajuan', function() {
+            $(document).on('click', '.btn-view-pengajuan', function () {
                 let id = $(this).data('id');
                 openPengajuanDetail(id);
             });
@@ -1424,7 +1975,7 @@
                 return urlParams.get(param);
             }
             //    open MOdal
-            window.deleteFinanceRowAction = function(button) {
+            window.deleteFinanceRowAction = function (button) {
                 if (button.dataset.allowed !== '1') {
                     Swal.fire('Tidak dapat menghapus', 'Hanya role Finance / Finance ACC yang dapat menghapus item Finance.', 'warning');
                     return;
@@ -1443,7 +1994,7 @@
                     if (!result.isConfirmed) return;
                     const res = await $.ajax({
                         url: '/pengajuan/' + parentId + '/finance-detail/' + detailId,
-                        method: 'DELETE', headers: {'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')}
+                        method: 'DELETE', headers: { 'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content') }
                     });
                     if (!res.status) throw new Error(res.message);
                     if (String(currentPengajuanId) === String(parentId) && $('#modal-view').hasClass('active')) {
@@ -1455,11 +2006,25 @@
                 } finally { button.disabled = false; }
             }
 
+            const vpMoney = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+            const vpEsc = v => $('<div>').text(v ?? '-').html();
+            let vpRows = [];
+            function vpError(e) { Swal.fire('Gagal', e.responseJSON?.message || e.message || 'Request gagal', 'error'); }
+            let vpPage = 1, vpBusy = false, vpMore = true, vpVersion = 0, vpRequest;
+            function vpLoad(reset = true) { if (reset) { vpVersion++; if (vpRequest) vpRequest.abort(); vpPage = 1; vpBusy = false; vpMore = true; vpRows = []; $('#vp-body').empty(); $('#vp-scroll').scrollTop(0); } if (vpBusy || !vpMore) return; vpBusy = true; const version = vpVersion; $('#vp-loading').text('Loading...'); return vpRequest = $.get('/pengajuan/vendor-list', { pengajuan_id: $('#vp-filter').val(), page: vpPage }).done(rows => { if (version !== vpVersion) return; vpMore = rows.length === 10; const offset = vpRows.length; vpRows = vpRows.concat(rows); vpPage++; $('#vp-body').append(rows.map((r, i) => { const ps = r.payments.length ? r.payments : [{}]; return ps.map((p, j) => `<tr style="background:${r.status === 'Lunas' ? '#dcfce7' : '#fff3cd'}">${j === 0 ? `<td rowspan="${ps.length}">${offset + i + 1}</td><td rowspan="${ps.length}">${r.id}</td><td rowspan="${ps.length}">${vpEsc(r.type)}</td><td rowspan="${ps.length}">${vpMoney(r.total)}</td>` : ''}<td>${p.amount == null ? '-' : vpMoney(p.amount)}</td><td>${vpEsc(p.payment_type)}</td><td>${vpEsc(p.note)}</td>${j === 0 ? `<td rowspan="${ps.length}">${vpEsc(r.status)}<br>Sisa ${vpMoney(r.remaining)}</td><td rowspan="${ps.length}"><button class="btn btn-sm btn-outline-primary vp-detail" data-id="${r.id}">Detail</button> ${r.remaining > 0 ? `<button class="btn btn-sm btn-primary vp-pay" data-id="${r.id}">Add Payment</button>` : ''}</td>` : ''}</tr>`).join('') }).join('') || (offset === 0 ? '<tr><td colspan="9">Belum ada pengajuan.</td></tr>' : '')); }).fail(e => { if (version === vpVersion && e.statusText !== 'abort') vpError(e); }).always(() => { if (version === vpVersion) { vpBusy = false; $('#vp-loading').text(vpMore ? 'Scroll untuk data berikutnya' : 'Semua data ditampilkan'); } }); }
+            $(document).on('click', '#vp-tab', () => { $('#vp-original').hide(); $('#vp-panel').show(); $('#vp-tab').addClass('btn-primary').removeClass('btn-outline-primary'); $('#vp-main').removeClass('btn-primary').addClass('btn-outline-primary'); vpLoad(); });
+            $(document).on('click', '#vp-main', () => { $('#vp-panel').hide(); $('#vp-original').show(); $('#vp-main').addClass('btn-primary').removeClass('btn-outline-primary'); $('#vp-tab').removeClass('btn-primary').addClass('btn-outline-primary'); });
+            $(document).on('click', '#vp-refresh', () => vpLoad(true));
+            $('#vp-scroll').on('scroll', function () { if (this.scrollTop + this.clientHeight >= this.scrollHeight - 100) vpLoad(false); });
+            $(document).on('click', '.vp-detail', function () { openPengajuanDetail($(this).data('id')); });
+            $(document).on('click', '.vp-queue', async function () { const id = $(this).data('id'); this.disabled = true; try { await $.post('/pengajuan/vendor-queue/' + id, { _token: $('meta[name="csrf-token"]').attr('content') }); $('.director-pay-col[data-pay-id="' + id + '"]').html('<span style="color:#198754;font-weight:bold">&#10003; Sudah</span>'); openPengajuanDetail(id); Swal.fire('Berhasil', 'Masuk Payment List', 'success'); } catch (e) { vpError(e); } finally { this.disabled = false; } });
+            $(document).on('click', '.vp-pay', async function () { const r = vpRows.find(x => x.id == $(this).data('id')); if (!r) return; const result = await Swal.fire({ title: 'Add Payment #' + r.id, html: `<div style="text-align:left">Total: ${vpMoney(r.total)}<br>Paid: ${vpMoney(r.paid)}<br>Sisa: ${vpMoney(r.remaining)}<br><label>Tanggal</label><input id="vp-date" type="date" class="form-control" value="${new Date().toLocaleDateString('en-CA')}"><label>Jenis</label><select id="vp-kind" class="form-control"><option>DP</option><option>Cicilan</option><option>Pelunasan</option></select><label>Nominal (Rp)</label><input id="vp-amount" class="form-control" inputmode="decimal"><div style="margin:8px 0">${[25, 50, 75].map(n => `<button type="button" class="btn btn-sm btn-outline-secondary vp-preset" data-amount="${Math.min(r.remaining, Math.round(r.total * n) / 100)}">${n}%</button>`).join(' ')} <button type="button" class="btn btn-sm btn-outline-secondary vp-preset" data-amount="${r.remaining}">Bayar Sisa</button></div><label>Keterangan</label><textarea id="vp-note" class="form-control"></textarea></div>`, showCancelButton: true, confirmButtonText: 'Save Payment', preConfirm: () => { const amount = Number($('#vp-amount').val()); if (!$('#vp-date').val() || !Number.isFinite(amount) || amount <= 0 || amount > r.remaining) { Swal.showValidationMessage('Tanggal dan nominal valid diperlukan'); return false; } return { amount, payment_type: $('#vp-kind').val(), payment_date: $('#vp-date').val(), note: $('#vp-note').val() }; } }); if (!result.isConfirmed) return; try { await $.post('/pengajuan/vendor-pay/' + r.id, { ...result.value, _token: $('meta[name="csrf-token"]').attr('content') }); vpLoad(); Swal.fire('Berhasil', 'Payment tersimpan', 'success'); } catch (e) { vpError(e); } });
+            $(document).on('click', '.vp-preset', function () { $('#vp-amount').val($(this).data('amount')); });
             function openPengajuanDetail(id) {
 
                 $.ajax({
                     url: '/pengajuan/detail/' + id,
-                    success: function(res) {
+                    success: function (res) {
                         currentPengajuanId = id;
 
                         console.log(res);
@@ -1474,72 +2039,81 @@
 
                         if (res.meta) {
                             metaHtml = `
-                    <div style="display:flex; gap:30px; margin-bottom:10px;">
-                        <div><b>Tanggal:</b> ${res.meta.tanggal ?? '-'}</div>
-                        <div><b>Nomor:</b> ${res.meta.nomor ?? '-'}</div>
-                        <div><b>Type:</b> ${res.meta.type_pembayaran ?? '-'}</div>
-                    </div>
-                        <div id="btn-chat" style="
-                        width:35px;
-                        height:35px;
-                        background:#ffc107;
-                        border-radius:8px;
-                        display:flex;
-                        align-items:center;
-                        justify-content:center;
-                        cursor:pointer;
-                    ">
-                        💬
-                    </div>
-                `;
+                                <div style="display:flex; gap:30px; margin-bottom:10px;">
+                                    <div><b>Tanggal:</b> ${res.meta.tanggal ?? '-'}</div>
+                                    <div><b>Nomor:</b> ${res.meta.nomor ?? '-'}</div>
+                                    <div><b>Type:</b> ${res.meta.type_pembayaran ?? '-'}</div>
+                                </div>
+                                    <div id="btn-chat" style="
+                                    width:35px;
+                                    height:35px;
+                                    background:#ffc107;
+                                    border-radius:8px;
+                                    display:flex;
+                                    align-items:center;
+                                    justify-content:center;
+                                    cursor:pointer;
+                                ">
+                                    💬
+                                </div>
+                            `;
                         }
 
                         $('#view-meta').html(metaHtml);
 
                         let contentHtml = '';
-                        if (res.user_id == window.authUserIdd) {
+                        if (res.user_id == window.authUserIdd && res.type_pengajuan !== 'Director') {
 
                             contentHtml += `
-        <div style="margin-bottom:15px;">
-            <button
-                class="btn btn-primary btn-add-image"
-                data-id="${res.id}">
-                📷 Tambah Gambar
-            </button>
+                    <div style="margin-bottom:15px;">
+                        <button
+                            class="btn btn-primary btn-add-image"
+                            data-id="${res.id}">
+                            📷 Tambah Gambar
+                        </button>
 
-            <input
-                type="file"
-                id="addImageInput"
-                multiple
-                accept="image/*"
-                style="display:none;">
-        </div>
-    `;
+                        <input
+                            type="file"
+                            id="addImageInput"
+                            multiple
+                            accept="image/*"
+                            style="display:none;">
+                    </div>
+                `;
                         }
                         // =========================
                         // 🔥 FINANCE → TABLE
                         // =========================
-                        if (res.type_pengajuan === 'Finance') {
+                        if (res.type_pengajuan === 'Director') {
+                            const d = res.director_payload || {};
+                            const esc = v => $('<div>').text(v ?? '-').html();
+                            const rows = d.items || [];
+                            const m = res.vendor_summary || {}; const money = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
+                            contentHtml += `<div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:8px"><div><a class="btn btn-outline-primary" target="_blank" href="/pengajuan/director-print/${res.id}">Print PDF</a> ${res.can_vendor_finance && res.status === 'approved' && !m.queued ? `<button class="btn btn-primary vp-queue" data-id="${res.id}">Add to Payment List</button>` : ''}</div></div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;gap:8px;color:#111"><div><img src="{{ asset('/assets/images/NEWWICKER WHITE.png') }}" height="80" alt="NewWicker" style="max-width:100%;object-fit:contain"></div><h4 style="text-align:center;margin:0;font-weight:bold">Purchase Request</h4><div style="justify-self:end;border:1px solid #222;padding:6px 16px;text-align:center"><small>Need by Date</small><br><b>${esc(d.need)}</b></div></div><div style="display:grid;grid-template-columns:1fr 1fr;border:1px solid #222;font-size:12px;margin-top:8px"><div style="padding:6px;border-right:1px solid #222;border-bottom:1px solid #222">Requisition No: A-${res.id} | Date: ${esc(d.date)}</div><div style="padding:6px;border-bottom:1px solid #222">Department: ${esc(res.divisi?.nama)}</div><div style="padding:6px;border-right:1px solid #222">Vendor: ${esc(d.vendor)}</div><div style="padding:6px">No. Rek: ${esc(d.account)} | A/N: ${esc(d.account_name)}</div><div style="grid-column:1/-1;border-top:1px solid #222;padding:6px;white-space:pre-wrap;overflow-wrap:anywhere">Keterangan: ${esc(res.keterangan)}</div></div><div style="overflow-x:auto;margin:12px 0"><table style="width:100%;min-width:950px;border-collapse:collapse;font-size:12px"><thead><tr style="background:#fff;color:#111">${['No', 'PO', 'Supplier', 'Category', 'Description', 'Qty', 'Sat', 'Unit Price', 'Total', 'Keterangan'].map(h => `<th style="border:1px solid #333;padding:9px;text-align:left">${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr style="background:#fff">${[i + 1, esc(r.po), esc(r.supplier), esc(r.category), esc(r.description), esc(r.qty), esc(r.unit), money(r.price), money(r.total), esc(r.keterangan)].map((v, j) => `<td style="border:1px solid #333;padding:8px;vertical-align:top;text-align:${[5, 7, 8].includes(j) ? 'right' : j === 0 ? 'center' : 'left'};${[5, 7, 8].includes(j) ? 'white-space:nowrap' : 'white-space:pre-wrap;overflow-wrap:anywhere'}">${v}</td>`).join('')}</tr>`).join('')}</tbody><tfoot><tr style="background:#fff"><td colspan="8" style="border:1px solid #333;padding:9px;text-align:right"><b>Grand Total</b></td><td style="border:1px solid #333;padding:9px;text-align:right;white-space:nowrap"><b>${money(rows.reduce((a, r) => a + Number(r.total || 0), 0))}</b></td><td style="border:1px solid #333"></td></tr></tfoot></table></div><div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:15px"><div style="flex:0 1 390px;min-width:0;max-width:100%;margin-left:auto;overflow-x:auto;font-size:12px"><table style="width:100%;border-collapse:collapse;margin:0;color:#111;background:#fff"><thead><tr><th colspan="2" style="background:#2c3e50;color:#fff;border:1px solid #cbd5e1;padding:7px;text-align:center">Payment Summary</th></tr></thead><tbody>${[['Total', money(m.total)], ['Paid', money(m.paid)], ['Outstanding', money(m.remaining)], ['Status', esc(m.status)]].map(([label, value], i) => `<tr style="background:${i === 3 ? (m.status === 'Lunas' ? '#dcfce7' : '#fff3cd') : '#fff'}"><td style="border:1px solid #cbd5e1;padding:6px 8px;text-align:left">${label}</td><td style="border:1px solid #cbd5e1;padding:6px 8px;text-align:right;white-space:nowrap;font-weight:${i === 3 ? 'bold' : 'normal'}">${value}</td></tr>`).join('')}</tbody></table>${(m.payments || []).length ? `<table style="width:100%;border-collapse:collapse;margin:8px 0 0;color:#111;background:#fff"><thead><tr><th colspan="4" style="background:#eef2f6;color:#111;border:1px solid #cbd5e1;padding:6px;text-align:left">Payment History</th></tr><tr>${['No', 'Jenis', 'Nominal', 'Keterangan'].map(h => `<th style="background:#f8fafc;color:#111;border:1px solid #cbd5e1;padding:6px;text-align:left">${h}</th>`).join('')}</tr></thead><tbody>${(m.payments || []).map((p, i) => `<tr style="background:${i % 2 ? '#f8fafc' : '#fff'}">${[i + 1, esc(p.payment_type), money(p.amount), esc(p.note)].map((v, j) => `<td style="border:1px solid #cbd5e1;padding:6px;vertical-align:top;text-align:${j === 2 ? 'right' : j === 0 ? 'center' : 'left'};${j === 2 ? 'white-space:nowrap' : 'white-space:pre-wrap;overflow-wrap:anywhere'}">${v}</td>`).join('')}</tr>`).join('')}</tbody></table>` : ''}</div></div>`;
+                            contentHtml += '<h5 class="mt-3">Attachment Images</h5><div style="display:flex;flex-wrap:wrap;gap:10px">';
+                            (res.files || []).filter(f => f.type === 'image').forEach(f => { const url = esc(f.director_url); contentHtml += `<a href="${url}" target="_blank" rel="noopener"><img src="${url}" style="width:140px;height:140px;object-fit:cover" alt="Attachment" onerror="this.alt='File tidak ditemukan'"></a>`; });
+                            contentHtml += '</div>';
+                        } else if (res.type_pengajuan === 'Finance') {
                             const canDeleteRow = res.can_delete_finance_detail === true;
 
                             contentHtml += `
-                    <div class="excel-wrapper">
-                        <table class="table table-bordered">
-                            <thead>
-                                <tr style="background:#007bff;color:#fff;">
-                                    <th>No</th>
-                                    <th>Date</th>
-                                    <th>NO PO</th>
-                                    <th>NO. INV / NO. SPK</th>
-                                    <th>TYPE BIAYA</th>
-                                    <th>Nama Barang/Item/Jasa</th>
-                                    <th>QTY</th>
-                                    <th>Estimasi Harga Satuan</th>
-                                    <th>Total Harga</th>
-                                </tr>
-                            </thead>
-                            <tbody>
-                `;
+                                <div class="excel-wrapper">
+                                    <table class="table table-bordered">
+                                        <thead>
+                                            <tr style="background:#007bff;color:#fff;">
+                                                <th>No</th>
+                                                <th>Date</th>
+                                                <th>NO PO</th>
+                                                <th>NO. INV / NO. SPK</th>
+                                                <th>TYPE BIAYA</th>
+                                                <th>Nama Barang/Item/Jasa</th>
+                                                <th>QTY</th>
+                                                <th>Estimasi Harga Satuan</th>
+                                                <th>Total Harga</th>
+                                            </tr>
+                                        </thead>
+                                        <tbody>
+                            `;
 
                             // isi finance
                             // =========================
@@ -1585,29 +2159,29 @@
 
                                 let isUpah =
                                     (d.type_biaya || '')
-                                    .toLowerCase()
-                                    .includes('upah harian');
+                                        .toLowerCase()
+                                        .includes('upah harian');
 
                                 if (isUpah) {
                                     totalUpahHarian += harga;
                                 }
 
                                 contentHtml += `
-        <tr class="row-inv"
-            onclick="handleTap(${d.id}, this)">
+                    <tr class="row-inv"
+                        onclick="handleTap(${d.id}, this)">
 
-            <td>${d.no}</td>
-            <td>${d.date}</td>
-            <td>${d.no_po}</td>
-            <td>${d.no_inv}</td>
-            <td>${d.type_biaya}</td>
-            <td><div style="display:flex;align-items:center;gap:8px">${canDeleteRow ? `<button type="button" class="btn-delete-finance-row" style="flex:0 0 auto;display:inline-block;background:#fff;color:#b91c1c;border:1px solid #b91c1c;padding:4px 7px;cursor:pointer;font-size:12px" title="Hapus item" aria-label="Hapus item" data-parent="${res.id}" data-detail="${d.id}" data-allowed="${canDeleteRow ? '1' : '0'}" onclick="event.stopPropagation(); window.deleteFinanceRowAction(this)" ondblclick="event.stopPropagation()">Hapus</button>` : ''}<span>${d.nama_barang}</span></div></td>
-            <td>${d.qty}</td>
-            <td>${formatRupiah(d.harga_satuan)}</td>
-            <td>${formatRupiah(harga)}</td>
+                        <td>${d.no}</td>
+                        <td>${d.date}</td>
+                        <td>${d.no_po}</td>
+                        <td>${d.no_inv}</td>
+                        <td>${d.type_biaya}</td>
+                        <td><div style="display:flex;align-items:center;gap:8px">${canDeleteRow ? `<button type="button" class="btn-delete-finance-row" style="flex:0 0 auto;display:inline-block;background:#fff;color:#b91c1c;border:1px solid #b91c1c;padding:4px 7px;cursor:pointer;font-size:12px" title="Hapus item" aria-label="Hapus item" data-parent="${res.id}" data-detail="${d.id}" data-allowed="${canDeleteRow ? '1' : '0'}" onclick="event.stopPropagation(); window.deleteFinanceRowAction(this)" ondblclick="event.stopPropagation()">Hapus</button>` : ''}<span>${d.nama_barang}</span></div></td>
+                        <td>${d.qty}</td>
+                        <td>${formatRupiah(d.harga_satuan)}</td>
+                        <td>${formatRupiah(harga)}</td>
 
-        </tr>
-    `;
+                    </tr>
+                `;
 
                                 // =========================
                                 // 🔥 FOOTER SETELAH BLOCK UPAH HARIAN
@@ -1618,36 +2192,36 @@
                                 ) {
 
                                     contentHtml += `
-            <tr style="
-                background:#000;
-                color:#fff;
-                font-weight:bold;
-            ">
+                        <tr style="
+                            background:#000;
+                            color:#fff;
+                            font-weight:bold;
+                        ">
 
-                <td colspan="7"
-                    style="
-                        text-align:right;
-                        padding:18px;
-                        font-size:18px;
-                    ">
+                            <td colspan="7"
+                                style="
+                                    text-align:right;
+                                    padding:18px;
+                                    font-size:18px;
+                                ">
 
-                    TOTAL UPAH HARIAN
+                                TOTAL UPAH HARIAN
 
-                </td>
+                            </td>
 
-                <td colspan="2"
-                    style="
-                        text-align:right;
-                        padding:18px;
-                        font-size:24px;
-                    ">
+                            <td colspan="2"
+                                style="
+                                    text-align:right;
+                                    padding:18px;
+                                    font-size:24px;
+                                ">
 
-                    ${formatRupiah(totalUpahHarian)}
+                                ${formatRupiah(totalUpahHarian)}
 
-                </td>
+                            </td>
 
-            </tr>
-        `;
+                        </tr>
+                    `;
                                 }
                             });
 
@@ -1658,38 +2232,38 @@
                             let onHold = finalDetails.reduce((sum, d) => sum + (Number(d.qty) === 0 ? Number(d.total_harga || 0) : 0), 0);
 
                             contentHtml += `
-<tr style="background:#111; color:#fff;">
-    <td colspan="9"
-        style="
-            text-align:right;
-            padding:25px 20px;
-        ">
+            <tr style="background:#111; color:#fff;">
+                <td colspan="9"
+                    style="
+                        text-align:right;
+                        padding:25px 20px;
+                    ">
 
-        <div style="
-            font-size:32px;
-            font-weight:bold;
-        ">
-            ${formatRupiah(grandTotal)}
-        </div>
+                    <div style="
+                        font-size:32px;
+                        font-weight:bold;
+                    ">
+                        ${formatRupiah(grandTotal)}
+                    </div>
 
-        <div style="
-            font-size:12px;
-            color:#aaa;
-            margin-top:5px;
-        ">
-            yang dihold
-        </div>
+                    <div style="
+                        font-size:12px;
+                        color:#aaa;
+                        margin-top:5px;
+                    ">
+                        yang dihold
+                    </div>
 
-        <div style="
-            font-size:18px;
-            color:#ccc;
-        ">
-            ${formatRupiah(onHold)}
-        </div>
+                    <div style="
+                        font-size:18px;
+                        color:#ccc;
+                    ">
+                        ${formatRupiah(onHold)}
+                    </div>
 
-    </td>
-</tr>
-`;
+                </td>
+            </tr>
+            `;
 
                             contentHtml += `</tbody></table></div>`;
                         }
@@ -1704,32 +2278,32 @@
                             if (res.type_pengajuan === 'All Divisi') {
 
                                 contentHtml += `
-                                <div style="margin-bottom:15px;width:100%">
-                                    <button class="btn btn-success w-100 btn-approve-all"
-                                        data-id="${res.id}">
-                                        ✅ Approve This Pengajuan
-                                    </button>
-                                </div>
-                                <p>hover image to rotate, scroll in/o to zoom</p>
-                            `;
+                                            <div style="margin-bottom:15px;width:100%">
+                                                <button class="btn btn-success w-100 btn-approve-all"
+                                                    data-id="${res.id}">
+                                                    ✅ Approve This Pengajuan
+                                                </button>
+                                            </div>
+                                            <p>hover image to rotate, scroll in/o to zoom</p>
+                                        `;
 
                                 contentHtml += `<div class="pdf-container">`;
 
                                 res.files?.forEach((f, i) => {
                                     contentHtml += `
-                                    <div class="page">
+                                                <div class="page">
 
-                                        <div class="page-header">
-                                            Halaman ${i + 1}
-                                        </div>
+                                                    <div class="page-header">
+                                                        Halaman ${i + 1}
+                                                    </div>
 
-                                        <div class="image-wrapper">
-                                            <img src="/storage/${f.file_path}" class="zoomable">
-                                            <button class="btn-rotate">⟳</button>
-                                        </div>
+                                                    <div class="image-wrapper">
+                                                        <img src="/storage/${f.file_path}" class="zoomable">
+                                                        <button class="btn-rotate">⟳</button>
+                                                    </div>
 
-                                    </div>
-                                `;
+                                                </div>
+                                            `;
                                 });
 
                                 contentHtml += `</div>`;
@@ -1746,10 +2320,10 @@
                         }
 
                         let approvalHtml = `
-                        <div style="margin-top:25px;">
-                            <h5>Approval</h5>
-                            <div style="display:flex; gap:80px; flex-wrap:wrap;">
-                    `;
+                                    <div style="margin-top:25px;">
+                                        <h5>Approval</h5>
+                                        <div style="display:flex; gap:80px; flex-wrap:wrap;">
+                                `;
 
                         res.approval_steps.forEach((step, index) => {
 
@@ -1770,7 +2344,9 @@
                             // =========================
                             // FALLBACK USER NAME
                             // =========================
+                            if (res.type_pengajuan === 'Director') canApprove = Number(step.director_user_id) === Number(window.authUserIdd) && res.approval_steps.slice(0, index).every(s => s.status === 'approved');
                             let userName = step.user?.name ?? step.user_name ?? '-';
+                            if (res.type_pengajuan === 'Director') userName = $('<div>').text(userName + ' — ' + (step.director_divisi || '-')).html();
 
                             // =========================
                             // IMAGE STEP
@@ -1785,7 +2361,7 @@
                             // Hanya pakai ID apabila nama pada step memang cocok dengan user terkait.
                             const mappedApprovalId = approvalUsernameToId[approvalNameKey] ?? null;
                             const relatedApprovalId = step.user?.id ?? null;
-                            const approvalUserId = mappedApprovalId ?? relatedApprovalId;
+                            const approvalUserId = res.type_pengajuan === 'Director' ? step.director_user_id : (mappedApprovalId ?? relatedApprovalId);
                             const hasUserImage = approvalUserId !== null &&
                                 Object.prototype.hasOwnProperty.call(approvalImageVersions, String(
                                     approvalUserId));
@@ -1812,12 +2388,12 @@
                             if (isApproved) {
 
                                 block = `
-                        <div style="text-align:center;">
-                            <small>${step.step_name}</small><br>
-                            ${stepImage ? `<img src="${stepImage}" width="100" height="80"><br>` : ''}
-                            <small>${userName}</small>
-                        </div>
-                    `;
+                                    <div style="text-align:center;">
+                                        <small>${step.step_name}</small><br>
+                                        ${stepImage ? `<img src="${stepImage}" width="100" height="80"><br>` : ''}
+                                        <small>${userName}</small>
+                                    </div>
+                                `;
 
                             }
 
@@ -1829,29 +2405,38 @@
                                 if (canApprove) {
 
                                     block = `
-                                <div style="text-align:center;">
-                                    <button class="btn btn-success btn-approve"
-                                        data-id="${step.id}"
-                                        style="padding:10px 16px; cursor:pointer;">
-                                        TAP APPROVE
-                                    </button><br>
-                                    <small>${step.step_name}</small><br>
-                                    <small>${userName}</small>
-                                </div>
-                            `;
+                                            <div style="text-align:center;">
+                                                <button class="btn btn-success btn-approve"
+                                                    data-id="${step.id}"
+                                                    style="padding:10px 16px; cursor:pointer;">
+                                                    TAP APPROVE
+                                                </button><br>
+                                                <small>${step.step_name}</small><br>
+                                                <small>${userName}</small>
+                                            </div>
+                                        `;
 
                                 } else {
 
                                     block = `
-                            <div style="text-align:center;">
-                                <span class="badge badge-secondary">Waiting</span><br>
-                                <small>${step.step_name}</small><br>
-                                <small>${userName}</small>
-                            </div>
-                        `;
+                                        <div style="text-align:center;">
+                                            <span class="badge badge-secondary">Waiting</span><br>
+                                            <small>${step.step_name}</small><br>
+                                            <small>${userName}</small>
+                                        </div>
+                                    `;
                                 }
                             }
 
+                            if (res.type_pengajuan === 'Director') {
+                                const note = $('<div>').text(step.director_note || '').html();
+                                const noteUI = isApproved ? (note ? `<div style="white-space:pre-wrap;overflow-wrap:anywhere;text-align:left;margin-top:8px"><b>Note:</b> ${note}</div>` : '') : canApprove ? `<button type="button" class="btn btn-outline-secondary btn-sm director-note-toggle" style="margin-top:8px">+ Note</button><textarea class="form-control director-approval-note" data-step="${step.id}" maxlength="2000" rows="3" style="display:none;margin-top:6px" placeholder="Isi di sini / kosongkan jika tidak ada"></textarea>` : '';
+                                const directorTitle = $('<div>').text(step.step_name || '-').html();
+                                const directorDept = $('<div>').text(step.director_divisi || '-').html();
+                                const directorName = $('<div>').text(step.user?.name ?? step.user_name ?? '-').html();
+                                const signature = isApproved ? (step.director_signature ? `<img src="${step.director_signature}" width="100" height="80" style="object-fit:contain">` : '') : canApprove ? `<button class="btn btn-success btn-approve" data-id="${step.id}" style="padding:10px 16px;cursor:pointer">TAP APPROVE</button>` : `<span class="badge badge-secondary">Waiting</span>`;
+                                block = `<div style="min-width:0;flex:1;border:1px solid #cbd5e1;padding:12px;text-align:center"><div><b>${directorTitle}</b></div><div>${directorDept}</div><div style="min-height:80px;display:flex;align-items:center;justify-content:center">${signature}</div><div>${directorName}</div>${noteUI || '<div style="text-align:left;margin-top:8px"><b>Note:</b> -</div>'}</div>`;
+                            }
                             approvalHtml += block;
                         });
 
@@ -1859,9 +2444,9 @@
                         // CLOSE WRAPPER
                         // =========================
                         approvalHtml += `
-                            </div>
-                        </div>
-                    `;
+                                        </div>
+                                    </div>
+                                `;
 
                         // =========================
                         // RENDER FINAL
@@ -2063,7 +2648,7 @@
                 if (!angka) return '0';
                 return Number(angka).toLocaleString('id-ID');
             }
-            $(document).ready(function() {
+            $(document).ready(function () {
 
                 let pengajuanId = getQueryParam('pengajuan_id');
 
@@ -2081,7 +2666,8 @@
             // =========================
             // 🔥 CLICK APPROVE
             // =========================
-            $(document).on('click', '.btn-approve', function() {
+            $(document).on('click', '.director-note-toggle', function () { $(this).next('textarea').toggle().filter(':visible').focus(); });
+            $(document).on('click', '.btn-approve', function () {
 
                 let id = $(this).data('id');
 
@@ -2097,15 +2683,16 @@
                     if (result.isConfirmed) {
 
                         $.post('/pengajuan/approve/' + id, {
-                                _token: $('meta[name="csrf-token"]').attr('content')
-                            })
-                            .done(function(res) {
+                            director_note: $('.director-approval-note[data-step="' + id + '"]').val() || '',
+                            _token: $('meta[name="csrf-token"]').attr('content')
+                        })
+                            .done(function (res) {
 
                                 Swal.fire('Berhasil!', 'Data sudah di-approve', 'success')
                                     .then(() => location.reload());
 
                             })
-                            .fail(function(xhr) {
+                            .fail(function (xhr) {
 
                                 let res = xhr.responseJSON;
 
@@ -2123,7 +2710,7 @@
 
             });
 
-            $('#btn-qr').on('click', function() {
+            $('#btn-qr').on('click', function () {
                 alert('Open QR Scanner'); // nanti bisa arahkan ke scanner
             });
             // Filter lokal: tidak mengubah data, API, atau approval.
@@ -2131,7 +2718,7 @@
                 const status = $('#filter-status').val() || '';
                 const keyword = String($('#search-pengajuan').val() || '').toLowerCase();
                 let visibleNo = 0;
-                $('#table-body tr[data-pengajuan-status]').each(function() {
+                $('#table-body tr[data-pengajuan-status]').each(function () {
                     const row = $(this);
                     const visible = (!status || row.attr('data-pengajuan-status') === status) &&
                         row.text().toLowerCase().includes(keyword);
@@ -2139,7 +2726,7 @@
                     if (visible) row.children('td').first().text(++visibleNo);
                 });
             }
-            $(document).on('change', '#filter-status', applyPengajuanStatusFilter);
+            $(document).on('change', '#filter-status', () => pgLoad(true));
             $('#search-pengajuan').on('keyup', applyPengajuanStatusFilter);
 
 
@@ -2183,12 +2770,12 @@
             }
         </script>
         <script>
-            $(document).ready(function() {
+            $(document).ready(function () {
                 @if (session('error') || session('success'))
                     $('#modal-pengajuan').addClass('active');
                     $('.modal-body').scrollTop(0);
                 @endif
-            });
+                        });
             // =========================
             // STORAGE FILE
             // =========================
@@ -2200,7 +2787,7 @@
             // =========================
             // PILIH DARI GALERI
             // =========================
-            $('#galleryInput').on('change', function(e) {
+            $('#galleryInput').on('change', function (e) {
 
                 let files = Array.from(e.target.files);
 
@@ -2215,7 +2802,7 @@
             // =========================
             // OPEN CAMERA
             // =========================
-            $('#btn-camera').on('click', function() {
+            $('#btn-camera').on('click', function () {
 
                 $('#cameraInput').trigger('click');
 
@@ -2224,7 +2811,7 @@
             // =========================
             // HASIL FOTO KAMERA
             // =========================
-            $('#cameraInput').on('change', function(e) {
+            $('#cameraInput').on('change', function (e) {
 
                 let files = Array.from(e.target.files);
 
@@ -2253,51 +2840,51 @@
 
                         let reader = new FileReader();
 
-                        reader.onload = function(e) {
+                        reader.onload = function (e) {
 
                             let html = `
-                    <div style="
-                        width:120px;
-                        position:relative;
-                    ">
+                                <div style="
+                                    width:120px;
+                                    position:relative;
+                                ">
 
-                        <img
-                            src="${e.target.result}"
-                            loading="lazy"
-                            style="
-                                width:120px;
-                                height:120px;
-                                object-fit:cover;
-                                border-radius:10px;
-                                border:1px solid #ddd;
-                                cursor:pointer;
-                            "
-                            onclick="openZoom('${e.target.result}')"
-                        >
+                                    <img
+                                        src="${e.target.result}"
+                                        loading="lazy"
+                                        style="
+                                            width:120px;
+                                            height:120px;
+                                            object-fit:cover;
+                                            border-radius:10px;
+                                            border:1px solid #ddd;
+                                            cursor:pointer;
+                                        "
+                                        onclick="openZoom('${e.target.result}')"
+                                    >
 
-                        <button
-                            type="button"
-                            class="remove-image"
-                            data-index="${index}"
-                            style="
-                                position:absolute;
-                                top:-8px;
-                                right:-8px;
-                                width:25px;
-                                height:25px;
-                                border:none;
-                                border-radius:50%;
-                                background:red;
-                                color:white;
-                                font-weight:bold;
-                                cursor:pointer;
-                            "
-                        >
-                            ×
-                        </button>
+                                    <button
+                                        type="button"
+                                        class="remove-image"
+                                        data-index="${index}"
+                                        style="
+                                            position:absolute;
+                                            top:-8px;
+                                            right:-8px;
+                                            width:25px;
+                                            height:25px;
+                                            border:none;
+                                            border-radius:50%;
+                                            background:red;
+                                            color:white;
+                                            font-weight:bold;
+                                            cursor:pointer;
+                                        "
+                                    >
+                                        ×
+                                    </button>
 
-                    </div>
-                `;
+                                </div>
+                            `;
 
                             container.append(html);
 
@@ -2315,7 +2902,7 @@
             // =========================
             // REMOVE IMAGE
             // =========================
-            $(document).on('click', '.remove-image', function() {
+            $(document).on('click', '.remove-image', function () {
 
                 let index = $(this).data('index');
 
@@ -2350,50 +2937,50 @@
 
                     let reader = new FileReader();
 
-                    reader.onload = function(e) {
+                    reader.onload = function (e) {
 
                         let html = `
-                <div style="
-                    width:120px;
-                    position:relative;
-                ">
+                            <div style="
+                                width:120px;
+                                position:relative;
+                            ">
 
-                    <img
-                        src="${e.target.result}"
-                        style="
-                            width:120px;
-                            height:120px;
-                            object-fit:cover;
-                            border-radius:10px;
-                            border:1px solid #ddd;
-                            cursor:pointer;
-                        "
-                        onclick="openZoom('${e.target.result}')"
-                    >
+                                <img
+                                    src="${e.target.result}"
+                                    style="
+                                        width:120px;
+                                        height:120px;
+                                        object-fit:cover;
+                                        border-radius:10px;
+                                        border:1px solid #ddd;
+                                        cursor:pointer;
+                                    "
+                                    onclick="openZoom('${e.target.result}')"
+                                >
 
-                    <button
-                        type="button"
-                        class="remove-image"
-                        data-index="${index}"
-                        style="
-                            position:absolute;
-                            top:-8px;
-                            right:-8px;
-                            width:25px;
-                            height:25px;
-                            border:none;
-                            border-radius:50%;
-                            background:red;
-                            color:white;
-                            font-weight:bold;
-                            cursor:pointer;
-                        "
-                    >
-                        ×
-                    </button>
+                                <button
+                                    type="button"
+                                    class="remove-image"
+                                    data-index="${index}"
+                                    style="
+                                        position:absolute;
+                                        top:-8px;
+                                        right:-8px;
+                                        width:25px;
+                                        height:25px;
+                                        border:none;
+                                        border-radius:50%;
+                                        background:red;
+                                        color:white;
+                                        font-weight:bold;
+                                        cursor:pointer;
+                                    "
+                                >
+                                    ×
+                                </button>
 
-                </div>
-            `;
+                            </div>
+                        `;
 
                         $('#preview-container').append(html);
 
@@ -2408,7 +2995,7 @@
             // =========================
             // REMOVE IMAGE
             // =========================
-            $(document).on('click', '.remove-image', function() {
+            $(document).on('click', '.remove-image', function () {
 
                 let index = $(this).data('index');
 
@@ -2427,7 +3014,7 @@
             function closeZoom() {
                 document.getElementById('imageModal').style.display = 'none';
             }
-            $(document).on('click', '.btn-approve-all', function() {
+            $(document).on('click', '.btn-approve-all', function () {
 
                 let id = $(this).data('id');
 
@@ -2449,13 +3036,13 @@
                             'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
                         },
 
-                        success: function(res) {
+                        success: function (res) {
 
                             Swal.fire('Berhasil!', res.message || 'Approved', 'success')
                                 .then(() => location.reload());
                         },
 
-                        error: function(xhr) {
+                        error: function (xhr) {
 
                             console.log(xhr);
 
@@ -2473,11 +3060,11 @@
 
             });
             // submit pengajuan
-            $(document).ready(function() {
+            $(document).ready(function () {
 
-                $(document).ready(function() {
+                $(document).ready(function () {
 
-                    $('#btn-submit').off('click').on('click', function(e) {
+                    $('#btn-submit').off('click').on('click', function (e) {
 
                         e.preventDefault();
 
@@ -2501,6 +3088,7 @@
                         // =========================
                         // ALL DIVISI
                         // =========================
+                        if (type === 'Director') { $('#director-rows .director-price').each(function () { formData.set(this.name, this.value.replace(/\./g, '')); }); directorFiles.forEach(file => formData.append('images[]', file)); sendAjax('/pengajuan/store', formData); return; }
                         if (type === 'All Divisi') {
 
                             sendChunkAjax('/pengajuan/store-all-divisi', formData);
@@ -2521,7 +3109,7 @@
 
                 });
             });
-            $(document).on('click', '.btn-add-image', function() {
+            $(document).on('click', '.btn-add-image', function () {
 
                 let id = $(this).data('id');
 
@@ -2529,7 +3117,7 @@
                     .data('id', id)
                     .trigger('click');
             });
-            $(document).on('change', '#addImageInput', function() {
+            $(document).on('change', '#addImageInput', function () {
 
                 let pengajuanId = $(this).data('id');
 
@@ -2553,7 +3141,7 @@
                         'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
                     },
 
-                    success: function(res) {
+                    success: function (res) {
 
                         Swal.fire(
                             'Berhasil',
@@ -2567,7 +3155,7 @@
 
                     },
 
-                    error: function(xhr) {
+                    error: function (xhr) {
 
                         Swal.fire(
                             'Gagal',
@@ -2596,7 +3184,7 @@
                         return;
                     }
 
-                    $('#btn-submit').prop('disabled', true);
+                    $('#btn-submit,#director-header-save').prop('disabled', true);
 
                     Swal.fire({
                         title: 'Mengirim...',
@@ -2694,7 +3282,7 @@
 
                 } finally {
 
-                    $('#btn-submit').prop('disabled', false);
+                    $('#btn-submit,#director-header-save').prop('disabled', false);
                 }
             }
 
@@ -2711,9 +3299,9 @@
                         'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
                     },
 
-                    beforeSend: function() {
+                    beforeSend: function () {
 
-                        $('#btn-submit').prop('disabled', true);
+                        $('#btn-submit,#director-header-save').prop('disabled', true);
 
                         Swal.fire({
                             title: 'Mengirim...',
@@ -2728,7 +3316,7 @@
                         });
                     },
 
-                    success: function(res) {
+                    success: function (res) {
 
                         console.log(res);
 
@@ -2745,7 +3333,7 @@
                         }, 2000);
                     },
 
-                    error: function(xhr) {
+                    error: function (xhr) {
 
                         console.log(xhr);
 
@@ -2756,8 +3344,8 @@
                         });
                     },
 
-                    complete: function() {
-                        $('#btn-submit').prop('disabled', false);
+                    complete: function () {
+                        $('#btn-submit,#director-header-save').prop('disabled', false);
                     }
                 });
             }
@@ -2768,7 +3356,7 @@
                 // trigger camera
                 document.getElementById('cameraUpload').click();
             }
-            $('#cameraUpload').on('change', function() {
+            $('#cameraUpload').on('change', function () {
 
                 let files = this.files;
 
@@ -2784,7 +3372,7 @@
 
                     promises.push(new Promise(resolve => {
 
-                        fixImageOrientation(file, function(blob) {
+                        fixImageOrientation(file, function (blob) {
                             let fixedFile = new File([blob], file.name, {
                                 type: 'image/jpeg'
                             });
@@ -2822,10 +3410,10 @@
                         headers: {
                             'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
                         },
-                        success: function(res) {
+                        success: function (res) {
                             Swal.fire('Berhasil!', 'Foto berhasil diupload', 'success');
                         },
-                        error: function(xhr) {
+                        error: function (xhr) {
                             Swal.fire({
                                 icon: 'error',
                                 title: 'Gagal',
@@ -2903,7 +3491,7 @@
             }
             let currentPengajuanId = getQueryParam('pengajuan_id');
 
-            $(document).on('click', '#btn-chat', function() {
+            $(document).on('click', '#btn-chat', function () {
                 console.log('CHAT CLICKED', currentPengajuanId);
 
                 $('#chat-panel').show();
@@ -2917,7 +3505,7 @@
 
             function loadMessages() {
 
-                $.get('/pengajuan/messages/' + currentPengajuanId, function(res) {
+                $.get('/pengajuan/messages/' + currentPengajuanId, function (res) {
 
                     let html = '';
                     let currentUser = (window.authUserName || '').toLowerCase().trim();
@@ -2932,18 +3520,18 @@
                             time.getMinutes().toString().padStart(2, '0');
 
                         html += `
-                <div class="chat-row ${isMe ? 'chat-me' : 'chat-other'}">
-                    <div class="chat-bubble">
+                            <div class="chat-row ${isMe ? 'chat-me' : 'chat-other'}">
+                                <div class="chat-bubble">
 
-                        ${!isMe ? `<div class="chat-name">${m.user.name}</div>` : ''}
+                                    ${!isMe ? `<div class="chat-name">${m.user.name}</div>` : ''}
 
-                        <div>${m.message}</div>
+                                    <div>${m.message}</div>
 
-                        <div class="chat-time">${jam}</div>
+                                    <div class="chat-time">${jam}</div>
 
-                    </div>
-                </div>
-            `;
+                                </div>
+                            </div>
+                        `;
                     });
 
                     $('#chat-body').html(html);
@@ -2957,15 +3545,15 @@
                     }, 50);
                 });
             }
-            $(document).on('keypress', '#chat-input', function(e) {
+            $(document).on('keypress', '#chat-input', function (e) {
                 if (e.which === 13) {
                     $('#btn-send-chat-p').click();
                 }
             });
-            $(document).on('click', '#btn-close-chat', function() {
+            $(document).on('click', '#btn-close-chat', function () {
                 $('#chat-panel').hide();
             });
-            $(document).on('click', '#btn-send-chat-p', function() {
+            $(document).on('click', '#btn-send-chat-p', function () {
 
                 let text = $('#chat-input').val().trim();
 
@@ -2983,18 +3571,18 @@
                     pengajuan_id: currentPengajuanId,
                     message: text,
                     _token: $('meta[name="csrf-token"]').attr('content')
-                }, function() {
+                }, function () {
 
                     $('#chat-input').val('');
                     loadMessages();
 
-                }).fail(function(xhr) {
+                }).fail(function (xhr) {
                     console.log(xhr.responseText);
                     alert('Gagal kirim pesan');
                 });
 
             });
-            $(document).on('click', '.btn-export-excel', function() {
+            $(document).on('click', '.btn-export-excel', function () {
 
                 let id = $(this).data('id');
 
@@ -3024,7 +3612,7 @@
             }
         </script>
         <script>
-            $('#filter-type').change(function() {
+            $('#filter-type').change(function () {
 
                 if ($(this).val() == 'Spk') {
                     window.location.href = '/spk/request-r';
@@ -3034,11 +3622,11 @@
             // =====================================================
             // CLOSE MODAL DETAIL PENGAJUAN
             // =====================================================
-            $(document).on('click', '#btn-close-detail', function(e) {
+            $(document).on('click', '#btn-close-detail', function (e) {
                 e.preventDefault();
                 e.stopPropagation();
 
                 $('#modal-view').removeClass('active');
             });
         </script>
-    @endsection
+@endsection

@@ -54,6 +54,13 @@ use App\Http\Controllers\IncomingWarehouseController;
 use App\Http\Controllers\ArController2026;
 use App\Http\Controllers\TomoController;
 use App\Http\Controllers\ProgressReportController;
+use App\Http\Controllers\SignatureController;
+Route::middleware('auth')->prefix('signature')->name('signature.')->group(function () {
+    Route::get('/', [SignatureController::class,'index'])->name('index');
+    Route::post('/', [SignatureController::class,'store'])->name('store');
+    Route::put('/{signature}', [SignatureController::class,'update'])->name('update');
+    Route::get('/{signature}/image', [SignatureController::class,'image'])->name('image');
+});
 
 //
 Route::middleware('auth')->group(function () {
@@ -1259,6 +1266,11 @@ Route::middleware('auth')->group(function () {
         Route::post('/pengajuan/approve-all/{id}', [PengajuanController::class, 'approveAll']);
         Route::get('/dashboard/pending-approval', [PengajuanController::class, 'pendingMyApproval']);
         Route::delete('/pengajuan/{id}/finance-detail/{detailId}', [PengajuanController::class, 'destroyFinanceDetail']);
+        Route::get('/pengajuan/vendor-list',[PengajuanController::class,'vendorList']);
+        Route::post('/pengajuan/vendor-queue/{id}',[PengajuanController::class,'vendorQueue']);
+        Route::post('/pengajuan/vendor-pay/{id}',[PengajuanController::class,'vendorPay']);
+        Route::get('/pengajuan/director-image/{id}/{fileId}',[PengajuanController::class,'directorImage']);
+        Route::get('/pengajuan/director-print/{id}',[PengajuanController::class,'directorPrint']);
     });
         // cad
 
