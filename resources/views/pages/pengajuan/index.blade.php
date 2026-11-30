@@ -699,6 +699,7 @@
                             <div class="director-field"><label>A/N</label><input class="form-control"
                                     name="director_account_name" placeholder="Isi di sini / kosongkan jika tidak ada"></div>
                         </div>
+                        <div id="director-keterangan-slot"></div>
                         <div class="director-table-wrap">
                             <table class="table table-bordered director-grid">
                                 <colgroup>
@@ -1371,12 +1372,12 @@
                 let val = $(this).val();
                 $('#modal-pengajuan').toggleClass('director-active', val === 'Director');
                 $('#director-section').toggle(val === 'Director');
-                $('#keterangan-section').appendTo('#normal-keterangan-slot');
+                $('#keterangan-section').appendTo(val === 'Director' ? '#director-keterangan-slot' : '#normal-keterangan-slot');
                 $('#keterangan-section textarea').attr('placeholder', val === 'Director' ? 'Isi di sini / kosongkan jika tidak ada' : 'Tambahkan keterangan jika diperlukan...');
                 $('#director-section :input').prop('disabled', val !== 'Director');
                 if (val === 'Director') {
                     $('#finance-section,#no-spk-section,#camera-section,#urgent-section').hide();
-                    $('#normal-information-card').hide(); $('#divisi-section select').prop('disabled', true); $('#keterangan-section').hide();
+                    $('#normal-information-card').hide(); $('#divisi-section select').prop('disabled', true); $('#keterangan-section').show();
                     if (!$('#director-rows tr').length) $('#director-add').trigger('click');
                 } else if (val === 'Finance') {
                     $('#normal-information-card').show(); $('#divisi-section select').prop('disabled', false);
