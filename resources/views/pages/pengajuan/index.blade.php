@@ -1816,8 +1816,9 @@
                             // 🔥 BUTTON EXPORT (CONDITIONAL)
                             // =========================
                             let btnExport = '';
+                            let btnDelete = '';
                             if (item.user_id == window.authUserIdd) {
-                                btnDelete = `
+                                if (item.type_pengajuan !== 'Director' || !item.added_list_pay) btnDelete = `
                     <button class="btn btn-sm btn-danger btn-delete"
                         data-id="${item.id}">
                         Delete
@@ -1828,7 +1829,7 @@
                     <button class="btn btn-sm btn-primary btn-export-excel" data-id="${item.id}">
                         Export
                     </button>
-                        ${btnDelete}
+
 
                 `;
                                 }
@@ -1911,6 +1912,7 @@
                                     data-date="${item.created_at}"
                                 > QR</button>
                              ${btnExport}
+                             ${btnDelete}
 
 
                             `;
