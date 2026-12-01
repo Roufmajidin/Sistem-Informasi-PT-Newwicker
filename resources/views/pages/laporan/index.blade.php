@@ -124,8 +124,7 @@
 
 
 
-                            <a href="#"
-                                class="btn btn-success" id="btnExportExcel" style="white-space: nowrap;">
+                            <a href="#" class="btn btn-success" id="btnExportExcel" style="white-space: nowrap;">
 
                                 <i class="fa fa-file-excel-o"></i>
 
@@ -133,8 +132,8 @@
 
                             </a>
 
-                            <a href="{{ route('laporan.export-opname') }}" id="btnExportOpname"
-                                class="btn btn-success" style="white-space:nowrap;{{ request('opname') === 'has_opname' ? '' : 'display:none;' }}">
+                            <a href="{{ route('laporan.export-opname') }}" id="btnExportOpname" class="btn btn-success"
+                                style="white-space:nowrap;{{ request('opname') === 'has_opname' ? '' : 'display:none;' }}">
                                 <i class="fa fa-download"></i> Download Report Opname
                             </a>
 
@@ -142,7 +141,8 @@
                             <select id="filterOpname" class="form-control" aria-label="Filter status stock opname"
                                 style="width:auto;min-width:155px;max-width:190px;">
                                 <option value=""
-                                    {{ request('opname') === null || request('opname') === '' ? 'selected' : '' }}>Filter</option>
+                                    {{ request('opname') === null || request('opname') === '' ? 'selected' : '' }}>Filter
+                                </option>
                                 <option value="has_opname" {{ request('opname') === 'has_opname' ? 'selected' : '' }}>Has
                                     Opname</option>
                             </select>
@@ -163,7 +163,7 @@
 
                             <i class="fa fa-plus"></i>
 
-                           add bahan baku
+                            add bahan baku
 
                         </button>
 
@@ -1653,6 +1653,15 @@
             // ============================================================
             // EDIT BARIS + OPSI STOCK OPNAME
             // ============================================================
+            function hasStockOpname($row) {
+                const status = String($row.attr('data-is-opname') || '').toLowerCase();
+                if (status === '1' || status === 'true') return true;
+                // Partial rows existing menampilkan label Opname di kolom kode barang.
+                const $codeCell = $row.children('td').eq(1).clone();
+                $codeCell.find('input, select, button, script, style').remove();
+                return /\bopname\b/i.test($codeCell.text());
+            }
+
             function setEditMode($row, enabled) {
                 if ($row.hasClass('row-new')) return;
                 $row.find('.kode_barang, .nama_barang, .satuan, .harga, .tanggal')
@@ -1660,7 +1669,7 @@
                 $row.find('select.jenis').prop('disabled', !enabled);
                 $row.toggleClass('stok-edit-active', enabled);
                 $row.find('.btn-edit-row').toggle(enabled);
-                $row.find('.btn-opname').toggle(enabled);
+                $row.find('.btn-opname').toggle(enabled && !hasStockOpname($row));
             }
 
             $(document).on('click', '#tableBody tr[data-id]', function(e) {
@@ -1686,6 +1695,12 @@
                 e.preventDefault();
                 e.stopPropagation();
                 $selectedOpnameRow = $(this).closest('tr');
+                if (hasStockOpname($selectedOpnameRow)) {
+                    $selectedOpnameRow.find('.btn-opname').hide();
+                    $selectedOpnameRow = null;
+                    toastr.warning('Barang ini sudah opname.');
+                    return;
+                }
                 $('#opnameNamaBarang').text(
                     $selectedOpnameRow.find('.kode_barang').val() + ' — ' +
                     $selectedOpnameRow.find('.nama_barang').val()
@@ -1703,6 +1718,10 @@
 
             $('#btnSubmitOpname').on('click', function() {
                 if (!$selectedOpnameRow) return;
+                if (hasStockOpname($selectedOpnameRow)) {
+                    toastr.warning('Barang ini sudah opname.');
+                    return;
+                }
                 const qty = $('#opnameQty').val();
                 const opnameAt = $('#opnameAt').val();
                 if (qty === '' || Number(qty) < 0 || !opnameAt) {
@@ -1726,9 +1745,11 @@
                         if (!res || res.is_opname !== true) {
                             toastr.warning(
                                 'Endpoint update belum mengonfirmasi penyimpanan cut-off opname. Perlu update controller terlebih dahulu.'
-                                );
+                            );
                             return;
                         }
+                        $selectedOpnameRow.attr('data-is-opname', '1');
+                        $selectedOpnameRow.find('.btn-opname').hide();
                         $('#modalOpnameStok').modal('hide');
                         toastr.success(res.message || 'Opname berhasil disimpan.');
                         loadStok(Number(new URLSearchParams(window.location.search).get(
