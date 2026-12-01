@@ -4,8 +4,6 @@
 
 @section('content')
 
-<div id="bom-edit-finish" role="status" style="position:fixed;inset:0;z-index:999999;background:#fff;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:700;color:#475569;pointer-events:auto"><div style="width:600px;max-width:95%;text-align:center"><canvas width="600" height="150" style="width:100%;height:auto" aria-hidden="true"></canvas><div class="bom-edit-dino-status">Loading BOM...</div></div></div>
-
 <div class="padding">
 
     @include('pages.bom2.partials.c_create_bom')
@@ -87,53 +85,4 @@ $(document).ready(function(){
 });
 </script>
 
-{{-- Complete the existing loading overlay after the page loads. --}}
-
-<script>
-(function () {
-    // Sprite artwork from supplied Chromium T-Rex reference.
-    function start(canvas){
-        const ctx=canvas.getContext('2d'); if(!ctx)return;
-        const sources={"trex": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAQgAAAAvAgMAAABiRrxWAAAADFBMVEX///9TU1P39/f///+TS9URAAAAAXRSTlMAQObYZgAAAPpJREFUeF7d0jFKRkEMhdGLMM307itNLALyVmHvJuzTDMjdn72E95PGFEZSmeoU4YMMgxhskvQec8YSVFX1NhGcS5ywtbmC8khcZeKq+ZWJ4F8Sr2+ZCErjkJFEfcjAc/6/BMlfcz6xHdhRthYzIZhIHMcTVY1scUUiAphK8CMSPUbieTBhvD9Lj0vyV4wklEGzHpciKGOJoBp7XDcFs4kWxxM7Ey3iZ8JbzASAvMS7XLOJHTTvEkEZSeQl7DMuwVyCasqK5+XzQRYLUJlMbPXjFcn3m8eKBSjWZMJwvGIOvViAzCbUj1VEDoqFOEQGE3SyInJQLOQMJL4B7enP1UbLXJQAAAAASUVORK5CYII=", "obstacle-small": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAGYAAAAjCAMAAABRlI+PAAAADFBMVEX////////39/dTU1PhglcSAAAAAXRSTlMAQObYZgAAAPNJREFUeF7tlkEKwzAMBLXr//+5iQhU7gRRQkyhZI+DhwH74jhmO+oIJBVwURljuAXagG5QqkSgBLqg3JnxJ1Cb8SmQ3o6gpO85owGlOB4m2BNKJ11BSd01owGlOHkcIAuHkz6UNpPKgozPM54dADHjJuNhZiJxdQCQgZJeBczgCAAy3yhPJvcnmdC9mZwBIsQMFV5AkzHBNknFgcKM+oyDIFcfCAoy03m+jSMIcmoVZkKqSjr1fghyahRmoKRUHYLiSI1SMlCq5CDgX6BXmKkfn+oQ0KEyyrzoy8GbXJ9xrM/YjhUZgl9nnsyTCe9rgSRdV15CwRcIEu8GGQAAAABJRU5ErkJggg==", "cloud": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAC4AAAAOCAQAAAD6HOaKAAAAU0lEQVR4XrWSsQkAQAgD3X9El/ELixQpJHCfdApnUCtXz7o49cgagaGPaq4rIwAP9s/C7R7UX3inJ0BDb6qWDC7ScOR/QWjRlFizuPwLtTLj+qkH6DjD2wLtikUAAAAASUVORK5CYII=", "horizon": "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAABLAAAAAMAgMAAAAPCKxBAAAABlBMVEX///9TU1NYzE1OAAAAAXRSTlMAQObYZgAAALJJREFUeF7t1EEKAyEMhtEvMNm7sPfJEVyY+1+ltLgYAsrQCtWhbxEhQvgxIJtSZypxa/WGshgzKdbq/UihMFMlt3o/CspEYoihIMaAb6mCvM6C+BTAeyo+wN4yykV/6pVfkdLpVyI1hh7GJ6QunUoLEQlQglNP2nkQkeF8+ei9cLxMue1qxVRfk1Ej0s6AEGWfVOk0QUtnK5Xo0Lac6wpdtnQqB6VxomPaz+dgF1PaqqmeWJlz1jYUaSIAAAAASUVORK5CYII="};
-        const imgs={};
-        Object.keys(sources).forEach(k=>{imgs[k]=new Image();imgs[k].src=sources[k];});
-        let elapsed=0,last=null;
-        function sprite(k,...args){const im=imgs[k];if(im.complete && im.naturalWidth)ctx.drawImage(im,...args);}
-        function draw(t){
-            if(!canvas.isConnected || canvas.dataset.finished)return;
-            if(last!==null && canvas.getClientRects().length)elapsed+=Math.min(t-last,50);
-            last=t;
-            ctx.clearRect(0,0,600,150);
-            const x=600-(elapsed*.28)%650;
-            const jump=x<180&&x>0?Math.sin((180-x)/180*Math.PI)*85:0;
-            const frame=jump>0?0:(Math.floor(elapsed/83)%2?88:132);
-            sprite('trex',frame,0,44,47,50,93-jump,44,47);
-            sprite('obstacle-small',0,0,17,35,x,105,17,35);
-            sprite('cloud',0,0,46,14,600-(elapsed*.025)%650,35,46,14);
-            sprite('cloud',0,0,46,14,600-(elapsed*.025+300)%650,55,46,14);
-            const offset=Math.floor(elapsed*.28)%600;
-            sprite('horizon',offset,0,600-offset,12,0,127,600-offset,12);
-            if(offset)sprite('horizon',0,0,offset,12,600-offset,127,offset,12);
-            ctx.fillStyle='#535353';ctx.font='bold 14px monospace';ctx.textAlign='right';
-            ctx.fillText(String(Math.floor(elapsed/100)).padStart(5,'0'),585,20);
-            requestAnimationFrame(draw);
-        }
-        requestAnimationFrame(draw);
-    }
-    const canvas = document.querySelector('#bom-edit-finish canvas');
-    if(canvas)start(canvas);
-    function finish() {
-        const el = document.getElementById('bom-edit-finish');
-        if (!el) return;
-        el.querySelector('canvas').dataset.finished = '1';
-        el.querySelector('.bom-edit-dino-status').textContent = 'FINISH ✓';
-        el.style.color = '#16a34a';
-        setTimeout(function () { el.remove(); }, 500);
-    }
-    $(function () {
-        if (document.readyState === 'complete') finish();
-        else window.addEventListener('load', finish, {once:true});
-    });
-})();
-</script>
 @endsection

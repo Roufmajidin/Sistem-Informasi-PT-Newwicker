@@ -916,16 +916,7 @@ $(document).ready(function () {
 
                     );
 
-                    const dino = document.querySelector('#create-bom .bom-dino-loader');
-                    if (dino) {
-                        dino.querySelector('canvas').dataset.finished = '1';
-                        const status = dino.querySelector('.bom-dino-status');
-                        status.textContent = 'FINISH ✓';
-                        status.style.color = '#16a34a';
-                        status.style.fontWeight = '700';
-                    }
-                    setTimeout(function () {
-                        $('#create-bom').html(html);
+                    $('#create-bom').html(html);
 
                     /*
 
@@ -940,7 +931,6 @@ $(document).ready(function () {
                         typeof updateDimensionCalculation
 
                     );
-                    }, 500);
 
                 },
 
