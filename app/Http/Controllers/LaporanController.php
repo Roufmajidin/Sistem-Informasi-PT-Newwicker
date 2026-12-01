@@ -29,18 +29,22 @@ class LaporanController extends Controller
             'opname' => ['nullable', 'in:has_opname'],
         ]);
 
+        $jenis = trim((string) ($validated['jenis'] ?? ''));
+        $search = trim((string) ($validated['search'] ?? ''));
+
         $stoks = Stok::query()
             ->where('is_opname', true)
             ->whereNotNull('opname_at')
-            ->when(!empty($validated['jenis']), fn($q) => $q->where('jenis', $validated['jenis']))
-            ->when(!empty($validated['search']), function ($q) use ($validated) {
-                $search = $validated['search'];
+            ->when($jenis !== '', fn($q) => $q->where('jenis', $jenis))
+            ->when($search !== '', function ($q) use ($search) {
                 $q->where(function ($sub) use ($search) {
                     $sub->where('kode_barang', 'like', "%{$search}%")
                         ->orWhere('nama_barang', 'like', "%{$search}%");
                 });
             })
             ->orderBy('nama_barang')->orderBy('id')->get();
+
+        $this->applyWarehouseBalances($stoks);
 
         $transactions = collect();
         if ($stoks->isNotEmpty()) {
@@ -71,6 +75,136 @@ class LaporanController extends Controller
             new \App\Exports\WarehouseOpnameExport($stoks, $transactions),
             'Warehouse_Report_Opname_' . now()->format('Ymd_His') . '.xlsx'
         );
+    }
+
+    private function applyWarehouseBalances(\Illuminate\Support\Collection $stoks): void
+    {
+        $ids = $stoks->pluck('id')->all();
+        $totals = collect();
+
+        if (!empty($ids)) {
+            $totals = TransaksiStok::query()
+                ->join(
+                    'stoks',
+                    'stoks.id',
+                    '=',
+                    'transaksi_stoks.stok_id'
+                )
+                ->whereIn('transaksi_stoks.stok_id', $ids)
+                ->where(function ($query) {
+
+                    // ==========================================
+                    // 1. BARANG SUDAH OPNAME
+                    // ==========================================
+                    $query->where(function ($q) {
+
+                        $q->where('stoks.is_opname', true)
+                            ->whereNotNull('stoks.opname_at')
+
+                            ->where(function ($cutoffQuery) {
+
+                                // Transaksi setelah tanggal opname.
+                                $cutoffQuery->whereRaw(
+                                    'DATE(transaksi_stoks.tanggal) > DATE(stoks.opname_at)'
+                                )
+
+                                    // Transaksi pada tanggal opname:
+                                    // bandingkan jam created_at.
+                                    ->orWhere(function ($sameDay) {
+                                    $sameDay->whereRaw(
+                                        'DATE(transaksi_stoks.tanggal) = DATE(stoks.opname_at)'
+                                    )
+                                        ->whereRaw(
+                                            'TIME(transaksi_stoks.created_at) > TIME(stoks.opname_at)'
+                                        );
+                                });
+                            })
+
+                            // Kecualikan transaksi penanda opname.
+                            ->where(function ($sub) {
+                                $sub->whereNull('transaksi_stoks.keterangan')
+                                    ->orWhere(
+                                        'transaksi_stoks.keterangan',
+                                        'NOT LIKE',
+                                        '%opname%'
+                                    );
+                            });
+                    })
+
+                        // ==========================================
+                        // 2. BARANG BELUM OPNAME
+                        // RUMUS ORIGINAL TIDAK DIUBAH
+                        // ==========================================
+                        ->orWhere(function ($q) {
+                        $q->where(function ($sub) {
+                            $sub->where('stoks.is_opname', false)
+                                ->orWhereNull('stoks.is_opname')
+                                ->orWhereNull('stoks.opname_at');
+                        });
+                    });
+                })
+                ->select('transaksi_stoks.stok_id')
+                ->selectRaw("
+                COALESCE(
+                    SUM(
+                        CASE
+                            WHEN transaksi_stoks.tipe = 'in'
+                            THEN transaksi_stoks.qty
+                            ELSE 0
+                        END
+                    ), 0
+                ) AS total_in
+            ")
+                ->selectRaw("
+                COALESCE(
+                    SUM(
+                        CASE
+                            WHEN transaksi_stoks.tipe = 'out'
+                            THEN transaksi_stoks.qty
+                            ELSE 0
+                        END
+                    ), 0
+                ) AS total_out
+            ")
+                ->groupBy('transaksi_stoks.stok_id')
+                ->get()
+                ->keyBy('stok_id');
+        }
+
+        // ==========================================
+        // HITUNG SALDO SETIAP BARANG
+        // ==========================================
+        $stoks->transform(function ($stok) use ($totals) {
+
+            $total = $totals->get($stok->id);
+
+            $stok->total_in = (float) ($total->total_in ?? 0);
+            $stok->total_out = (float) ($total->total_out ?? 0);
+
+            $hasOpnameCutoff = (bool) $stok->is_opname
+                && !empty($stok->opname_at);
+
+            if ($hasOpnameCutoff) {
+
+                // Sudah opname:
+                // hasil opname + IN setelah cutoff - OUT setelah cutoff.
+                $stok->saldo =
+                    (float) ($stok->stok_awal ?? 0)
+                    + $stok->total_in
+                    - $stok->total_out;
+
+            } else {
+
+                // Belum opname:
+                // rumus original, seluruh IN - OUT.
+                $stok->saldo =
+                    $stok->total_in
+                    - $stok->total_out;
+            }
+
+            return $stok;
+        });
+
     }
 
     public function index(Request $request)
@@ -252,7 +386,7 @@ class LaporanController extends Controller
 
 
 
-    // opname 
+    // opname
 
     public function storeOpname(Request $request)
     {

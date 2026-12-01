@@ -100,19 +100,9 @@ class WarehouseOpnameBarangSheet implements FromArray, WithTitle, WithStyles
             ],
         ];
 
-        $grouped = $this->transactions->groupBy('stok_id');
-
         foreach ($this->stoks as $index => $stok) {
-
-            $items = $grouped->get($stok->id, collect());
-
-            $in = (float) $items
-                ->where('tipe', 'in')
-                ->sum('qty');
-
-            $out = (float) $items
-                ->where('tipe', 'out')
-                ->sum('qty');
+            $in = (float) $stok->total_in;
+            $out = (float) $stok->total_out;
 
             $opname = (float) ($stok->stok_awal ?? 0);
 
@@ -120,7 +110,7 @@ class WarehouseOpnameBarangSheet implements FromArray, WithTitle, WithStyles
                 ? (float) $stok->harga
                 : null;
 
-            $saldo = $opname + $in - $out;
+            $saldo = (float) $stok->saldo;
 
             $rows[] = [
                 $index + 1,
