@@ -199,7 +199,7 @@
             const shapes = [[[1, 1], [1, 1]], [[1, 0], [1, 0], [1, 1]], [[1, 1, 1], [0, 1, 0]], [[1, 1, 1, 1]], [[0, 1, 1], [1, 1, 0]]];
             const colors = ['#fbbf24', '#a78bfa', '#38bdf8', '#34d399', '#fb7185'];
             function make(el) {
-                const ui = document.createElement('div'); ui.className = 'nw-tetris-ui'; ui.setAttribute('role', 'status'); ui.innerHTML = '<canvas width="144" height="180"></canvas><strong>Sedang mengambil data..</strong><div class="nw-tetris-track"><i></i></div><small>Please wait a moment</small>'; el.appendChild(ui); el.classList.add('nw-tetris-active');
+                const ui = document.createElement('div'); ui.className = 'nw-tetris-ui'; ui.setAttribute('role', 'status'); ui.innerHTML = '<canvas width="144" height="180"></canvas><strong>LOADING CONTENT..</strong><div class="nw-tetris-track"><i></i></div><small>Please wait a moment</small>'; el.appendChild(ui); el.classList.add('nw-tetris-active');
                 const st = { ui, board: Array.from({ length: 10 }, () => Array(8).fill(null)), piece: null, last: 0 }; states.set(el, st); return st;
             }
             function tick(st, t) {
@@ -211,7 +211,7 @@
                 for (let y = 0; y < 10; y++)for (let x = 0; x < 8; x++) { g.strokeStyle = '#253044'; g.strokeRect(x * 18, y * 18, 18, 18); if (b[y][x]) cell(x, y, b[y][x]); } let p = st.piece; p.a.forEach((r, j) => r.forEach((v, i) => { if (v) cell(p.x + i, p.y + j, p.c); }));
             }
             let createPending = true;
-            $(document).on('ajaxComplete.nwTetris', function (e, x, o) { if (o.url.split('?')[0] === '/bom/create-partial') { createPending = false; $('#nw-create-loader').remove(); } });
+            document.addEventListener('nw-bom-create-settled', function () { createPending = false; const el = document.getElementById('nw-create-loader'); if (el) el.remove(); });
             function showCreate() { if (createPending && !document.getElementById('nw-create-loader')) { const el = document.createElement('div'); el.id = 'nw-create-loader'; el.style.cssText = 'position:fixed;inset:0;z-index:99999'; document.body.appendChild(el); make(el); } }
             $(document).on('click.nwTetris', 'a[href="#create-bom"]', showCreate);
             function frame(t) { document.querySelectorAll('[id="global-loader"],#nw-create-loader').forEach(el => { if (!el.getClientRects().length || getComputedStyle(el).visibility === 'hidden') return; let st = states.get(el) || make(el); tick(st, t); }); requestAnimationFrame(frame); }
@@ -234,11 +234,18 @@
 
             $.get('/bom/create-partial', function (html) {
 
-                $('#create-bom').html(html);
+                try {
+                    $('#create-bom').html(html);
 
-                console.log('Create BOM Loaded');
-                console.log(typeof updateDimensionCalculation);
+                    console.log('Create BOM Loaded');
+                    console.log(typeof updateDimensionCalculation);
+                } finally {
+                    document.dispatchEvent(new Event('nw-bom-create-settled'));
+                }
 
+            }).fail(function (xhr) {
+                document.dispatchEvent(new Event('nw-bom-create-settled'));
+                console.error('Create BOM Error:', xhr.status);
             });
 
             /*
