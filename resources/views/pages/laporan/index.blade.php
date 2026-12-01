@@ -124,14 +124,14 @@
 
 
 
-                            <a href="{{ route('laporan.export', request()->only(['jenis', 'search'])) }}"
+                            {{-- <a href="{{ route('laporan.export', request()->only(['jenis', 'search'])) }}"
                                 class="btn btn-success" id="btnExportExcel" style="white-space: nowrap;">
 
                                 <i class="fa fa-file-excel-o"></i>
 
                                 Export Excel
 
-                            </a>
+                            </a> --}}
 
                             <a href="{{ route('laporan.export-opname') }}" id="btnExportOpname"
                                 class="btn btn-success" style="white-space:nowrap;{{ request('opname') === 'has_opname' ? '' : 'display:none;' }}">
@@ -624,7 +624,7 @@
 
 
 
-        
+
 
 
 
