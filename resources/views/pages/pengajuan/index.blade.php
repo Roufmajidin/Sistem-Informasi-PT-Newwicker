@@ -1635,6 +1635,60 @@
                 min-width: 240px
             }
 
+            #nw-pr-section .nw-party-results {
+                font-size: 11px;
+                line-height: 1.35;
+                white-space: normal !important;
+                overflow-wrap: anywhere;
+                word-break: normal;
+                max-width: 100%;
+                padding: 4px 0;
+            }
+
+            #nw-pr-section .nw-party-results button {
+                font-size: 11px;
+                line-height: 1.3;
+                white-space: normal !important;
+                max-width: 100%;
+                overflow-wrap: anywhere;
+                padding: 2px 4px;
+            }
+
+            #nw-pr-section .nw-party-results .nw-party-add {
+                padding-left: 0;
+                text-align: left;
+            }
+
+            #nw-pr-section .nw-party-option {
+                display: flex;
+                align-items: center;
+                flex-wrap: wrap;
+                gap: 4px;
+                margin-top: 4px;
+            }
+
+            #nw-pr-section .nw-party-option span {
+                min-width: 0;
+                overflow-wrap: anywhere;
+            }
+
+            #nw-pr-section .nw-party-spinner {
+                display: inline-block;
+                width: 12px;
+                height: 12px;
+                border: 2px solid #dbeafe;
+                border-top-color: #007bff;
+                border-radius: 50%;
+                vertical-align: middle;
+                animation: nwPartySpin .65s linear infinite;
+            }
+
+            @keyframes nwPartySpin {
+                to {
+                    transform: rotate(360deg);
+                }
+            }
+
             #nw-pr-section .nw-pr-table td:has([data-field=bank_account]),
             #nw-pr-section .nw-pr-table td:has([data-field=account_name]),
             #nw-pr-section .nw-pr-table td:has([data-field=category]) {
@@ -2652,27 +2706,56 @@
                     tr = input.closest('tr'),
                     box = tr.find('.nw-party-results'),
                     q = input.val().trim();
+                const seq = (input.data('partySeq') || 0) + 1;
+                input.data('partySeq', seq);
                 clearTimeout(input.data('partyTimer'));
+                const previous = input.data('partyRequest');
+                if (previous) previous.abort();
                 box.empty();
-                if ($('#nw-borongan').is(':checked') || q.length < 2) return;
+                if ($('#nw-borongan').is(':checked') || !q.length) return;
+                if (q.length < 2) {
+                    box.text('Ketik minimal 2 huruf');
+                    return;
+                }
+                const current = () => input.data('partySeq') === seq && input.val().trim() === q && input.closest(
+                    'body').length && !$('#nw-borongan').is(':checked');
+                box.append($('<span class="nw-party-spinner" aria-hidden="true">'), document.createTextNode(
+                    ' Mencari supplier...'));
                 input.data('partyTimer', setTimeout(() => {
-                    $.get('/pengajuan/pr-party-search', {
-                        q
-                    }).done(rows => {
-                        if ($('#nw-borongan').is(':checked') || input.val().trim() !== q) return;
+                    if (!current()) return;
+                    const request = $.ajax({
+                        url: '/pengajuan/pr-party-search',
+                        data: {
+                            q
+                        },
+                        method: 'GET',
+                        timeout: 10000
+                    });
+                    input.data('partyRequest', request);
+                    request.done(rows => {
+                        if (!current()) return;
                         box.empty();
+                        if (!Array.isArray(rows)) {
+                            box.text('Respons pencarian tidak valid.');
+                            return;
+                        }
                         const select = x => {
+                            if (!current()) return;
                             input.val(x.name);
                             tr.find('[data-field=bank_account]').val(x.bank_account || '');
                             tr.find('[data-field=account_name]').val(x.account_name || '');
-                            box.empty();
+                            box.empty().append($('<span class="text-success">').text(
+                                '✓ Supplier dipilih'));
                         };
-                        rows.forEach(x => box.append($('<div>').append($('<span>').text(x.name +
-                            ' ').css('opacity', .65), $(
+                        if (rows.length) box.append($('<div class="text-success">').text(rows
+                            .length + ' hasil ditemukan'));
+                        rows.forEach(x => box.append($('<div class="nw-party-option">').append($(
+                            '<span>').text(x.name), $(
                             '<button type="button" class="btn btn-sm btn-outline-primary">Select</button>'
                             ).on('click', () => select(x)))));
-                        if (!rows.length) box.append($(
-                            '<button type="button" class="btn btn-link btn-sm">Supplier/Vendor tidak tersedia — klik di sini</button>'
+                        if (!rows.length) box.append($('<div>').text(
+                            'Supplier/Vendor tidak ditemukan.'), $(
+                            '<button type="button" class="btn btn-link btn-sm nw-party-add">+ Tambah Vendor</button>'
                             ).on('click', () => {
                             Swal.fire({
                                 title: 'Tambah Supplier / Vendor',
@@ -2704,8 +2787,11 @@
                                     'Gagal menyimpan', 'error'));
                             });
                         }));
-                    }).fail(() => box.text('Pencarian gagal'));
-                }, 300));
+                    }).fail((xhr, status) => {
+                        if (status !== 'abort' && current()) box.text(
+                            'Pencarian gagal. Ketik ulang untuk mencoba.');
+                    });
+                }, 250));
             });
             let nwProposalFiles = [];
 
@@ -5505,7 +5591,6 @@
                         // =========================
                         // FINANCE
                         // =========================
-                        formData.set('_token', @json(csrf_token()));
                         formData.set('meta_json', JSON.stringify(excelMeta || []));
                         formData.set('details_json', JSON.stringify(excelDetails || []));
                         formData.set('approval_json', JSON.stringify(excelApproval || []));
