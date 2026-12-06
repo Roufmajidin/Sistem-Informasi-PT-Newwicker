@@ -976,7 +976,20 @@ class PengajuanController extends Controller
         return DB::table('kreditor_mutasi as m')->join('kreditor as k', 'k.id', '=', 'm.kreditor_id')->whereIn('k.pengajuan_id', $ids)->orderBy('m.tanggal')->orderBy('m.id')->get(['k.pengajuan_id', 'k.supplier', 'm.tanggal', 'm.nominal', 'm.keterangan', 'm.status', 'm.finance_pengajuan_id']);
     }
     // Director only: read the private master image after approval.
+    private array $detailSignatureCache = [];
+
     private function directorSignatureData($uid, $step): ?string
+    {
+        if (!$uid || $step->status !== 'approved')
+            return null;
+        $key = (int) $uid;
+        if (!array_key_exists($key, $this->detailSignatureCache)) {
+            $this->detailSignatureCache[$key] = $this->readDirectorSignatureData($uid, $step);
+        }
+        return $this->detailSignatureCache[$key];
+    }
+
+    private function readDirectorSignatureData($uid, $step): ?string
     {
         if (!$uid || $step->status !== 'approved')
             return null;
@@ -1153,9 +1166,9 @@ class PengajuanController extends Controller
 
         $data->setRelation('approvalSteps', $data->approvalSteps->sortBy('step_order')->values());
         $nextStep = $data->approvalSteps->first(fn($s) => $s->status !== 'approved');
+        $maySee = $this->vendorFinance() || (int) $data->user_id === (int) auth()->id() || $data->approvalSteps->contains(fn($s) => $this->approvalNoteOwner($s, $data) === (int) auth()->id());
         foreach ($data->approvalSteps as $step) {
             $owner = $this->approvalNoteOwner($step, $data);
-            $maySee = $this->vendorFinance() || (int) $data->user_id === (int) auth()->id() || $data->approvalSteps->contains(fn($s) => $this->approvalNoteOwner($s, $data) === (int) auth()->id());
             // Legacy Finance: Made By is the recorded creator; never infer other signers by name.
             $signatureOwner = $owner;
             if (
