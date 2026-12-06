@@ -6,15 +6,7 @@ class KreditorController extends Controller
 {
     private function guardFinance(): void
     {
-        abort_unless(
-            auth()->check() &&
-            in_array(
-                strtolower(trim((string) auth()->user()->role)),
-                ['fin', 'finance', 'finance acc', 'fin acc'],
-                true
-            ),
-            403
-        );
+        abort_unless(auth()->check() && in_array(strtolower(trim((string) auth()->user()->role)), ['fin', 'finance', 'finance acc', 'fin acc'], true), 403);
     }
     public function index(Request $r)
     {
@@ -24,8 +16,7 @@ class KreditorController extends Controller
         $q = DB::table('kreditor');
         if ($tab === 'legacy') {
             $q->where(function ($q) {
-                $q->whereNull('source_type')->orWhereNotIn('source_type', ['nota', 'kontrabon', 'reimbursement', 'purchase_request', 'lembur']);
-            });
+                $q->whereNull('source_type')->orWhereNotIn('source_type', ['nota', 'kontrabon', 'reimbursement', 'purchase_request', 'lembur']); });
         } elseif ($tab === 'purchase') {
             $q->where('source_type', 'purchase_request');
         } elseif ($tab === 'lembur') {
@@ -35,16 +26,31 @@ class KreditorController extends Controller
         }
         if ($r->filled('q'))
             $q->where(function ($q) use ($r) {
-                $q->where('kreditor.supplier', 'like', '%' . $r->q . '%')->orWhere('kreditor.description', 'like', '%' . $r->q . '%')->orWhere('kreditor.pengajuan_id', $r->q);
-            });
+                $q->where('kreditor.supplier', 'like', '%' . $r->q . '%')->orWhere('kreditor.description', 'like', '%' . $r->q . '%')->orWhere('kreditor.pengajuan_id', $r->q); });
         $rows = $q->leftJoin('pengajuans as p', 'p.id', '=', 'kreditor.pengajuan_id')->select('kreditor.*', 'p.request_date as tgl_pengajuan', 'p.approved_date')->orderByDesc('kreditor.id')->paginate(25)->withQueryString();
+        // Resolve phone numbers in one query, preserving database name matching.
+        $names = null;
         foreach ($rows as $row) {
             $row->no_telp = null;
             if (!trim((string) $row->supplier))
                 continue;
-            $ids = DB::table('vendors')->where('nama_vendor', $row->supplier)->pluck('id')->merge(DB::table('suppliers')->where('name', $row->supplier)->whereNotNull('vendor_id')->pluck('vendor_id'))->unique()->values();
-            if ($ids->count() === 1)
-                $row->no_telp = DB::table('vendors')->where('id', $ids->first())->value('no_telp');
+            $part = DB::query()->selectRaw('? as row_id, ? as supplier_name', [$row->id, $row->supplier]);
+            $names = $names ? $names->unionAll($part) : $part;
+        }
+        if ($names) {
+            $direct = DB::query()->fromSub(clone $names, 'n')
+                ->join('vendors as v', 'v.nama_vendor', '=', 'n.supplier_name')
+                ->select('n.row_id', 'v.id as vendor_id');
+            $linked = DB::query()->fromSub(clone $names, 'n')
+                ->join('suppliers as s', 's.name', '=', 'n.supplier_name')
+                ->whereNotNull('s.vendor_id')->select('n.row_id', 's.vendor_id');
+            $unique = DB::query()->fromSub($direct->unionAll($linked), 'matches')
+                ->selectRaw('row_id, MIN(vendor_id) as vendor_id')
+                ->groupBy('row_id')->havingRaw('COUNT(DISTINCT vendor_id) = 1');
+            $phones = DB::query()->fromSub($unique, 'u')->join('vendors as v', 'v.id', '=', 'u.vendor_id')
+                ->pluck('v.no_telp', 'u.row_id');
+            foreach ($rows as $row)
+                $row->no_telp = $phones->get($row->id);
         }
         $history = DB::table('kreditor_mutasi')->whereIn('kreditor_id', $rows->pluck('id'))->orderBy('tanggal')->orderBy('id')->get()->groupBy('kreditor_id');
         $vendors = DB::table('pengajuan_vendor as v')->leftJoin('pengajuans as f', 'f.id', '=', 'v.finance_pengajuan_id')->whereIn('v.id', $history->flatten()->pluck('pengajuan_vendor_id')->filter())->select('v.*', 'f.status as finance_status', 'f.created_at as finance_date')->get()->keyBy('id');
