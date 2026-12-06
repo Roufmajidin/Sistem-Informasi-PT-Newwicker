@@ -102,7 +102,7 @@
         </div>
 
         <div class="image-wrapper">
-            <img class="zoomable" src="/storage/{{ $f->file_path }}">
+            <img class="zoomable" src="{{ $f->preview_url ?? asset('storage/' . $f->file_path) }}">
             <button style="width: 100px;height:100px" class="btn-rotate">⟳</button>
         </div>
     </div>

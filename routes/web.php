@@ -57,14 +57,15 @@ use App\Http\Controllers\ProgressReportController;
 use App\Http\Controllers\SignatureController;
 use App\Http\Controllers\UpahActiveController;
 use App\Http\Controllers\PackingController;
-Route::prefix('produksi/packing')->group(function(){
- Route::get('/',[PackingController::class,'index'])->name('produksi.packing');
- Route::post('/unlock',[PackingController::class,'unlock'])->middleware('throttle:5,1')->name('produksi.packing.unlock');
- Route::post('/lock',[PackingController::class,'lock'])->name('produksi.packing.lock');
- Route::get('/masters',[PackingController::class,'masters'])->middleware('throttle:60,1')->name('produksi.packing.masters');
- Route::post('/worker',[PackingController::class,'worker'])->middleware('throttle:15,1')->name('produksi.packing.worker');
- Route::get('/history',[PackingController::class,'history'])->middleware('throttle:60,1')->name('produksi.packing.history');
- Route::post('/store',[PackingController::class,'store'])->middleware('throttle:15,1')->name('produksi.packing.store');
+use App\Http\Controllers\KreditorController;
+Route::prefix('produksi/packing')->group(function () {
+    Route::get('/', [PackingController::class, 'index'])->name('produksi.packing');
+    Route::post('/unlock', [PackingController::class, 'unlock'])->middleware('throttle:5,1')->name('produksi.packing.unlock');
+    Route::post('/lock', [PackingController::class, 'lock'])->name('produksi.packing.lock');
+    Route::get('/masters', [PackingController::class, 'masters'])->middleware('throttle:60,1')->name('produksi.packing.masters');
+    Route::post('/worker', [PackingController::class, 'worker'])->middleware('throttle:15,1')->name('produksi.packing.worker');
+    Route::get('/history', [PackingController::class, 'history'])->middleware('throttle:60,1')->name('produksi.packing.history');
+    Route::post('/store', [PackingController::class, 'store'])->middleware('throttle:15,1')->name('produksi.packing.store');
 });
 
 
@@ -398,7 +399,7 @@ Route::middleware('auth')->group(function () {
             // ==========================================
             // QUEUE UPLOAD - TARUH SEBELUM {po}
             // ==========================================
-
+    
             // Mengecek apakah slot buffer upload tersedia
             Route::get(
                 '/sample-pictures/upload-slot',
@@ -1272,9 +1273,29 @@ Route::middleware('auth')->group(function () {
 
     // pengajuan
     Route::middleware(['auth'])->group(function () {
+        Route::get('/kreditor', [KreditorController::class, 'index'])->name('kreditor.index');
+        Route::post("/kreditor/mutasi/{id}/realize", [KreditorController::class, "realize"])->name("kreditor.realize");
+        Route::post("/kreditor/mutasi/{id}/hold", [KreditorController::class, "hold"])->name("kreditor.hold");
+        Route::post("/kreditor/kontrabon", [KreditorController::class, "kontrabon"])->name("kreditor.kontrabon");
+        Route::post('/kreditor/{id}/payment', [KreditorController::class, 'payment'])->name('kreditor.payment');
+        Route::post('/kreditor/director/{id}/dates', [KreditorController::class, 'dates']);
 
+        Route::get('/pengajuan/finance-attachment-image/{fileId}', [PengajuanController::class, 'financeAttachmentImage']);
+        Route::post('/pengajuan/{id}/finance-append', [PengajuanController::class, 'appendFinanceDetails']);
+        Route::get(
+            '/pengajuan/vendor-drafts',
+            [\App\Http\Controllers\PengajuanController::class, 'vendorDrafts']
+        );
+        Route::get('/pengajuan/vendor-attachment-viewer/{id}', [PengajuanController::class, 'vendorAttachmentViewer']);
+
+        Route::post(
+            '/pengajuan/vendor-hold/{id}',
+            [\App\Http\Controllers\PengajuanController::class, 'vendorHold']
+        );
         Route::get('/pengajuan', [PengajuanController::class, 'index']);
         Route::post('/pengajuan/store', [PengajuanController::class, 'store']);
+        Route::get('/pengajuan/pr-party-search', [PengajuanController::class, 'prPartySearch'])->middleware('throttle:60,1');
+        Route::post('/pengajuan/pr-party-create', [PengajuanController::class, 'prPartyCreate'])->middleware('throttle:10,1');
         Route::get('/pengajuan/view-detail/{detailId}', [PengajuanController::class, 'viewDetailImage']);
         Route::post('/pengajuan/upload-detail-image', [PengajuanController::class, 'uploadDetailImage']);
         Route::post('/pengajuan/store-all-divisi', [PengajuanController::class, 'storeAllDivisi']);
@@ -1462,7 +1483,8 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/produksi/mn', [ProduksiMnController::class, 'index'])->name('produksi.mn');
     Route::get('/produksi/monitoring-finishing', [ProduksiMnController::class, 'monitoringFinishing']);
-
+Route::post('/pengajuan/approval-note/{id}',
+    [PengajuanController::class, 'saveApprovalNote']);
     Route::get(
         '/qc-report/{inspectSchedule}',
         [ProduksiMnController::class, 'qcReport']

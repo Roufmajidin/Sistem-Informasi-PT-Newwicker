@@ -11,11 +11,12 @@ class PengajuanFile extends Model
         'file_path',
         'type',
         'pengajuan_detail_id',
+        'pengajuan_divisi_id'
     ];
 
     public function pengajuan()
     {
         return $this->belongsTo(Pengajuan::class);
     }
-    
+
 }

@@ -24,14 +24,33 @@ class PengajuanDivisi extends Model
         'added_to_warehouse',
         'payment_type',
         'status',
+        'approval_status',
+        'approval_remark',
+        'approved_by',
+        'approved_at',
     ];
 
     protected $casts = [
         'qty' => 'decimal:2',
         'price' => 'decimal:2',
         'added_to_warehouse' => 'boolean',
+        'approved_at' => 'datetime',
     ];
+    public function kreditor()
+    {
+        return $this->hasOne(
+            Kreditor::class,
+            'pengajuan_divisi_id'
+        );
+    }
 
+    public function approvedBy()
+    {
+        return $this->belongsTo(
+            User::class,
+            'approved_by'
+        );
+    }
     public function pengajuan()
     {
         return $this->belongsTo(Pengajuan::class, 'pengajuan_id');

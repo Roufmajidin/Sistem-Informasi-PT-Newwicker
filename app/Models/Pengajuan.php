@@ -7,6 +7,8 @@ class Pengajuan extends Model
 {
     protected $fillable = [
         'type_pengajuan',
+        'estimate_payment_date',
+        'actual_payment_date',
         'file',
         'user_id',
         'status',
@@ -71,4 +73,19 @@ class Pengajuan extends Model
     {
         return $this->vendorPayments()->where('status', 'posted');
     }
+    public function kreditors()
+{
+    return $this->hasMany(
+        Kreditor::class,
+        'pengajuan_id'
+    );
+}
+
+public function kreditorMutasi()
+{
+    return $this->hasMany(
+        KreditorMutasi::class,
+        'pengajuan_id'
+    );
+}
 }

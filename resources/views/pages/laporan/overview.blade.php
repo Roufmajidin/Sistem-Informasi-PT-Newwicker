@@ -18,7 +18,7 @@
             <span class="whov-pill"><i class="bi bi-check2-circle"></i> Has Opname Only</span>
 
         </div>
-
+        
         <div class="row g-3 mb-3">
 
             <div class="col-6 col-xl-3">

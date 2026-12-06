@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 
 class Divisi extends Model
 {
-    use HasFactory;
+use HasFactory;
 
-    protected $fillable = ['nama'];
+protected $fillable = ['nama'];
 }

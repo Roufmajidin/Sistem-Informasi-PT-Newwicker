@@ -16,11 +16,12 @@ class Vendor extends Model
         'alamat',
         'nomor_rekening',
         'nama_rekening',
-        'bank',
+        'bank', 
         'npwp',
         'vendor_type',
         'vendor_type2',
-        'uniq'
+        'uniq',
+        'no_telp'
     ];
     public function suppliers()
     {

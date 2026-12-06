@@ -29,11 +29,205 @@ class PengajuanController extends Controller
         return view('pages.pengajuan.index', compact('divisis'));
     }
 
+    private function saveDynamicApprovers(Request $r, $id): void
+    {
+        $v = $r->validate(['nw_approvers' => 'required|array|min:1|max:15', 'nw_approvers.*.role' => 'required|string|max:100', 'nw_approvers.*.user_id' => 'required|integer|exists:users,id']);
+        $rows = array_merge([['role' => 'Made By', 'user_id' => auth()->id()]], array_values($v['nw_approvers']));
+        $people = User::whereIn('id', array_column($rows, 'user_id'))->get(['id', 'name'])->keyBy('id');
+        $inserts = [];
+        foreach ($rows as $n => $row) {
+            $u = $people->get($row['user_id']);
+            abort_unless($u, 422, 'Approver tidak tersedia');
+            $inserts[] = ['pengajuan_id' => $id, 'step_order' => $n + 1, 'step_name' => $row['role'], 'user_name' => $u->name, 'approver_user_id' => $u->id, 'acted_by_user_id' => $n === 0 ? auth()->id() : null, 'status' => $n === 0 ? 'approved' : 'pending', 'approved_at' => $n === 0 ? now() : null, 'created_at' => now(), 'updated_at' => now()];
+        }
+        DB::table('pengajuan_approval_steps')->insert($inserts);
+    }
+    private function dynamicApprove($id)
+    {
+        return DB::transaction(function () use ($id) {
+            $seed = DB::table('pengajuan_approval_steps')->where('id', $id)->first();
+            $p = DB::table('pengajuans')->where('id', $seed->pengajuan_id)->lockForUpdate()->first();
+            abort_unless(in_array($p->request_type, ['purchase_request', 'payment_request', 'reimbursement', 'photo_request'], true), 403);
+            abort_unless(auth()->check(), 403);
+            $steps = DB::table('pengajuan_approval_steps')->where('pengajuan_id', $p->id)->orderBy('step_order')->lockForUpdate()->get();
+            $next = $steps->first(fn($x) => $x->status !== 'approved');
+            abort_unless($p->status === 'pending' && $next && $next->id == $id && $next->status === 'pending', 422, 'Step tidak tersedia');
+            abort_unless((int) $next->approver_user_id === (int) auth()->id(), 403, 'Hanya approver terpilih');
+            $final = $steps->last()->id == $id;
+            if ($final && $p->request_type === 'photo_request') {
+                $count = 1;
+                DB::table('pengajuans')->where('id', $p->id)->update(['status' => 'approved', 'approved_date' => now()]);
+            } elseif ($final) {
+                $items = DB::table('pengajuan_divisi')->where('pengajuan_id', $p->id)->lockForUpdate()->get();
+                $choices = request()->input('item_decisions', []);
+                $count = 0;
+                abort_unless($items->isNotEmpty(), 422, 'Item kosong');
+                foreach ($items as $i) {
+                    $c = $choices[$i->id] ?? [];
+                    $status = $c['status'] ?? '';
+                    $remark = trim((string) ($c['remark'] ?? ''));
+                    abort_unless(in_array($status, ['approved', 'rejected'], true) && ($status !== 'rejected' || $remark !== '') && mb_strlen($remark) <= 2000, 422, 'Lengkapi keputusan dan remark reject');
+                    DB::table('pengajuan_divisi')->where('id', $i->id)->update(['approval_status' => $status, 'approval_remark' => $remark, 'approved_by' => auth()->id(), 'approved_at' => now()]);
+                    if ($status === 'approved') {
+                        $count++;
+                        DB::table('kreditor')->insert(['pengajuan_id' => $p->id, 'pengajuan_divisi_id' => $i->id, 'source_type' => $p->request_type === 'purchase_request' ? 'purchase_request' : ($p->request_type === 'reimbursement' ? 'reimbursement' : 'nota'), 'kategori' => $i->category, 'tgl_invoice' => $i->invoice_date, 'no_invoice_spk' => $i->invoice_no, 'no_po' => $i->po_no, 'tgl_jt' => $p->need_date, 'supplier' => $i->vendor_name ?: ($i->supplier ?: $p->vendor_name), 'bank_account' => $i->bank_account ?: $p->bank_account, 'account_name' => $i->account_name ?: $p->account_name, 'description' => $i->description, 'pembelian' => round($i->qty * $i->price, 2), 'created_by' => auth()->id(), 'created_at' => now(), 'updated_at' => now()]);
+                    }
+                }
+                DB::table('pengajuans')->where('id', $p->id)->update(['status' => $count ? 'approved' : 'rejected', 'approved_date' => now()]);
+            }
+            DB::table('pengajuan_approval_steps')->where('id', $id)->update(['status' => $final && !$count ? 'rejected' : 'approved', 'acted_by_user_id' => auth()->id(), 'approved_at' => now(), 'updated_at' => now()]);
+            return response()->json(['success' => true, 'message' => 'Approval tersimpan']);
+        });
+    }
+    private function prAccess(): void
+    {
+        abort_unless(auth()->user()?->hasAccess('pengajuan_all_divisi'), 403);
+    }
+    public function approvedPr(Request $r)
+    {
+        $this->prAccess();
+        $parents = DB::table('pengajuans')->where('request_type', 'purchase_request')->where('status', 'approved')->where('user_id', auth()->id())->get();
+        $items = DB::table('pengajuan_divisi')->whereIn('pengajuan_id', $parents->pluck('id'))->where('approval_status', 'approved')->get();
+        $this->attachAvailablePrQty($items);
+        return response()->json($items->filter(fn($i) => $i->available_qty > 0)->values());
+    }
+    private function attachAvailablePrQty($items): void
+    {
+        if ($items->isEmpty())
+            return;
+        $used = DB::table('pengajuan_divisi as d')
+            ->join('pengajuans as p', 'p.id', '=', 'd.pengajuan_id')
+            ->whereIn('d.source_detail_id', $items->pluck('id'))
+            ->where('p.request_type', 'payment_request')
+            ->whereIn('p.status', ['pending', 'approved'])
+            ->where('d.approval_status', '!=', 'rejected')
+            ->groupBy('d.source_detail_id')
+            ->selectRaw('d.source_detail_id, SUM(d.qty) as used_qty')
+            ->pluck('used_qty', 'source_detail_id');
+        $directIds = DB::table('kreditor as k')->join('kreditor_mutasi as m', 'm.kreditor_id', '=', 'k.id')->whereIn('k.pengajuan_divisi_id', $items->pluck('id'))->whereIn('m.status', ['pending', 'hold', 'posted'])->pluck('k.pengajuan_divisi_id');
+        foreach ($items as $item) {
+            $item->available_qty = $directIds->contains($item->id) ? 0 : round($item->qty - ($used[$item->id] ?? 0), 2);
+        }
+    }
+
+    private function availablePrQty($item)
+    {
+        $used = DB::table('pengajuan_divisi as d')->join('pengajuans as p', 'p.id', '=', 'd.pengajuan_id')->where('d.source_detail_id', $item->id)->where('p.request_type', 'payment_request')->whereIn('p.status', ['pending', 'approved'])->where('d.approval_status', '!=', 'rejected')->sum('d.qty');
+        return round($item->qty - $used, 2);
+    }
+    public function prPartySearch(Request $r)
+    {
+        $this->prAccess();
+        $v = $r->validate(['q' => 'required|string|min:2|max:100']);
+        $q = '%' . $v['q'] . '%';
+        $sup = DB::table('suppliers as s')->leftJoin('vendors as v', 'v.id', '=', 's.vendor_id')->where('s.name', 'like', $q)->limit(15)->get(['s.id as supplier_id', 'v.id as vendor_id', 's.name as name', 'v.nomor_rekening as bank_account', 'v.nama_rekening as account_name']);
+        $ven = DB::table('vendors')->where('nama_vendor', 'like', $q)->limit(15)->get(['id as vendor_id', 'nama_vendor as name', 'nomor_rekening as bank_account', 'nama_rekening as account_name']);
+        return response()->json($sup->concat($ven)->unique(fn($x) => strtolower($x->name))->values());
+    }
+    public function prPartyCreate(Request $r)
+    {
+        $this->prAccess();
+        $v = $r->validate(['name' => 'required|string|max:50', 'alamat' => 'nullable|string|max:50', 'bank_account' => 'nullable|string|max:100', 'account_name' => 'nullable|string|max:255', 'bank' => 'nullable|string|max:100', 'no_telp' => 'nullable|string|max:30', 'jenis_supplier_id' => 'nullable|exists:jenis_suppliers,id']);
+        return DB::transaction(function () use ($v) {
+            $name = trim($v['name']);
+            abort_if($name === '', 422, 'Nama wajib diisi');
+            abort_if(DB::table('suppliers')->where('name', $name)->exists() || DB::table('vendors')->where('nama_vendor', $name)->exists(), 422, 'Nama sudah tersedia, gunakan Select');
+            $initials = '';
+            foreach (preg_split('/\\s+/', strtoupper($name)) as $word)
+                $initials .= substr(preg_replace('/[^A-Z0-9]/', '', $word), 0, 1);
+            $digits = substr(str_pad(preg_replace('/[^0-9]/', '', $v['bank_account'] ?? ''), 3, '0', STR_PAD_LEFT), 0, 3);
+            $bank = preg_replace('/[^A-Z0-9]/', '', strtoupper($v['bank'] ?? '')) ?: 'BANK';
+            $base = substr(($initials ?: 'V') . '-' . $digits . '-' . $bank, 0, 85);
+            $uniq = $base;
+            $n = 1;
+            while (DB::table('vendors')->where('uniq', $uniq)->exists())
+                $uniq = $base . '-' . (++$n);
+            $id = DB::table('vendors')->insertGetId(['nama_vendor' => $name, 'alamat' => $v['alamat'] ?? null, 'nomor_rekening' => $v['bank_account'] ?? null, 'nama_rekening' => $v['account_name'] ?? null, 'bank' => $v['bank'] ?? null, 'no_telp' => $v['no_telp'] ?? null, 'uniq' => $uniq, 'created_at' => now(), 'updated_at' => now()]);
+            $sid = DB::table('suppliers')->insertGetId(['name' => $name, 'alamat' => $v['alamat'] ?? null, 'jenis_supplier_id' => $v['jenis_supplier_id'] ?? null, 'vendor_id' => $id, 'created_at' => now(), 'updated_at' => now()]);
+            return response()->json(['name' => $name, 'supplier_id' => $sid, 'vendor_id' => $id, 'bank_account' => $v['bank_account'] ?? null, 'account_name' => $v['account_name'] ?? null]);
+        }, 3);
+    }
+    private function storePr(Request $r)
+    {
+        $this->prAccess();
+        $r->merge(['divisi_id' => auth()->user()->karyawan?->divisi_id]);
+        $v = $r->validate(['request_type' => 'required|in:purchase_request,payment_request,photo_request', 'pr_mode' => 'nullable|in:direct,from_pr', 'divisi_id' => 'required|integer|exists:' . (new Divisi)->getTable() . ',id', 'pr_date' => 'required|date', 'pr_need' => 'nullable|date', 'pr_items' => 'exclude_if:request_type,photo_request|required|array|min:1|max:100', 'pr_items.*.source_detail_id' => 'nullable|integer', 'pr_items.*.description' => 'required|string|max:1000', 'pr_items.*.qty' => ($r->input('request_type') === 'purchase_request' && $r->boolean('upah_borongan') ? 'nullable' : 'required') . '|numeric|gt:0|decimal:0,2', 'pr_items.*.price' => 'required|numeric|gt:0|decimal:0,2', 'pr_items.*.vendor_name' => 'nullable|string|max:255', 'pr_items.*.bank_account' => 'nullable|string|max:200', 'pr_items.*.account_name' => 'nullable|string|max:200', 'pr_items.*.category' => 'nullable|string|max:150', 'pr_items.*.po_no' => 'nullable|string|max:100', 'pr_items.*.supplier' => 'nullable|string|max:255', 'pr_items.*.unit' => 'nullable|string|max:50', 'pr_items.*.keterangan' => 'nullable|string|max:2000', 'pr_items.*.invoice_no' => 'nullable|string|max:150', 'pr_items.*.invoice_date' => 'nullable|date', 'pr_items.*.payment_type' => 'nullable|in:CASH,TF,ANGGARAN', 'pr_items.*.priority' => 'nullable|in:terjadwal,urgent', 'pr_items.*.images.*' => 'image|max:10240', 'proposal_images' => 'required_if:request_type,photo_request|nullable|array|min:1|max:20', 'proposal_images.*' => 'required|image|max:10240']);
+        $paths = [];
+        try {
+            return DB::transaction(function () use ($r, $v, &$paths) {
+                $from = $v['request_type'] === 'payment_request' && ($v['pr_mode'] ?? '') === 'from_pr';
+                $parent = null;
+                $sources = [];
+                if ($from) {
+                    $ids = collect($v['pr_items'])->pluck('source_detail_id')->filter()->unique()->sort()->values();
+                    $sources = DB::table('pengajuan_divisi')->whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get()->keyBy('id');
+                    foreach ($v['pr_items'] as $i) {
+                        $src = $sources->get($i['source_detail_id'] ?? 0);
+                        abort_unless($src && $src->approval_status === 'approved', 422, 'Item PR tidak valid');
+                        $direct = DB::table('kreditor as k')->join('kreditor_mutasi as m', 'm.kreditor_id', '=', 'k.id')
+                            ->where('k.pengajuan_divisi_id', $src->id)->whereIn('m.status', ['pending', 'hold', 'posted'])
+                            ->lockForUpdate()->first(['m.id']);
+                        abort_if($direct, 422, 'Item PR sudah memiliki Record Payment langsung. Lanjutkan pembayaran melalui Kreditor PR.');
+                        $pr = DB::table('pengajuans')->where('id', $src->pengajuan_id)->where('request_type', 'purchase_request')->where('status', 'approved')->where('user_id', auth()->id())->first();
+                        abort_unless($pr && (!$parent || $parent == $pr->id) && $pr->divisi_id == $v['divisi_id'], 422, 'Pilih item dari satu PR dan divisi yang sama');
+                        $parent = $pr->id;
+                        $qty = collect($v['pr_items'])->where('source_detail_id', $src->id)->sum('qty');
+                        abort_if($qty > $this->availablePrQty($src), 422, 'Qty melebihi sisa PR');
+                        // abort_if((float)$i['price']!==(float)$src->price && empty(trim($i['keterangan']??'')),422,'Remark adjustment harga wajib');
+                    }
+                }
+                $id = DB::table('pengajuans')->insertGetId(['type_pengajuan' => 'All Divisi', 'request_type' => $v['request_type'], 'parent_pengajuan_id' => $parent, 'user_id' => auth()->id(), 'divisi_id' => $v['divisi_id'], 'status' => 'pending', 'request_date' => $v['pr_date'], 'need_date' => $v['pr_need'] ?? null, 'keterangan' => $r->keterangan, 'created_at' => now(), 'updated_at' => now()]);
+                $this->saveDynamicApprovers($r, $id);
+                foreach ($v['proposal_images'] ?? [] as $img) {
+                    $path = $img->store('pengajuan', 'public');
+                    if (!$path)
+                        throw new \RuntimeException('Upload gagal');
+                    $paths[] = $path;
+                    DB::table('pengajuan_files')->insert(['pengajuan_id' => $id, 'pengajuan_divisi_id' => null, 'file_path' => $path, 'type' => 'image', 'created_at' => now(), 'updated_at' => now()]);
+                }
+                foreach ($v['pr_items'] ?? [] as $i) {
+                    $row = collect($i)->only(['description', 'qty', 'price', 'vendor_name', 'bank_account', 'account_name', 'category', 'po_no', 'supplier', 'unit', 'keterangan', 'invoice_no', 'invoice_date', 'payment_type', 'priority'])->all();
+                    $row['payment_type'] = $row['payment_type'] ?? 'CASH';
+                    if ($v['request_type'] === 'purchase_request' && $r->boolean('upah_borongan')) {
+                        abort_if(empty(trim($row['vendor_name'] ?? '')), 422, 'Nama pekerja wajib');
+                        $row['bank_account'] = null;
+                        $row['account_name'] = null;
+                        $row['payment_type'] = 'CASH';
+                        $row['category'] = 'Upah Borongan';
+                        $row['qty'] = $row['qty'] ?? 1;
+                    }
+                    $row['priority'] = $row['priority'] ?? 'terjadwal';
+                    if (!$from && $row['payment_type'] === 'TF')
+                        abort_if(empty(trim($row['bank_account'] ?? '')), 422, 'Nomor rekening wajib untuk TF');
+                    if ($from) {
+                        $source = $sources->get($i['source_detail_id']);
+                        $row['payment_type'] = $source->payment_type ?: 'CASH';
+                        $row['priority'] = $source->priority ?? 'terjadwal';
+                    }
+                    $did = DB::table('pengajuan_divisi')->insertGetId($row + ['pengajuan_id' => $id, 'divisi_id' => $v['divisi_id'], 'source_detail_id' => $from ? $i['source_detail_id'] : null, 'nama_barang' => Str::limit($i['description'], 255, ''), 'approval_status' => 'pending', 'created_at' => now(), 'updated_at' => now()]);
+                    foreach ($i['images'] ?? [] as $img) {
+                        $path = $img->store('pengajuan', 'public');
+                        if (!$path)
+                            throw new \RuntimeException('Upload gagal');
+                        $paths[] = $path;
+                        DB::table('pengajuan_files')->insert(['pengajuan_id' => $id, 'pengajuan_divisi_id' => $did, 'file_path' => $path, 'type' => 'image', 'created_at' => now(), 'updated_at' => now()]);
+                    }
+                }
+                return response()->json(['status' => true, 'message' => 'Pengajuan berhasil disimpan', 'pengajuan_id' => $id]);
+            });
+        } catch (\Throwable $e) {
+            foreach ($paths as $path)
+                Storage::disk('public')->delete($path);
+            throw $e;
+        }
+    }
     public function store(Request $request)
     {
         if (trim((string) $request->type_pengajuan) === 'Director') {
-            abort_unless(auth()->user()?->hasAccess('pengajuan_director'), 403);
+            abort_unless(auth()->check() && (auth()->user()->hasAccess('pengajuan_director') || app()->environment('local')), 403);
         }
+        if ($request->type_pengajuan === 'All Divisi' && $request->filled('request_type'))
+            return $this->storePr($request);
         $directorUploadedPaths = [];
         DB::beginTransaction();
 
@@ -42,7 +236,7 @@ class PengajuanController extends Controller
             $type = trim($request->type_pengajuan);
             if ($type === 'Director') {
                 $user = auth()->user();
-                abort_unless($user && $user->hasAccess('pengajuan_director'), 403);
+                abort_unless($user && ($user->hasAccess('pengajuan_director') || app()->environment('local')), 403);
                 $v = $request->validate([
                     'director_date' => 'required|date',
                     'director_need' => 'nullable|date',
@@ -50,6 +244,8 @@ class PengajuanController extends Controller
                     'director_account' => 'nullable|string|max:100',
                     'director_account_name' => 'nullable|string|max:255',
                     'director_items' => 'required|array|min:1|max:200',
+                    'director_items.*.images' => 'nullable|array|max:20',
+                    'director_items.*.images.*' => 'required|image|max:10240',
                     'director_items.*.description' => 'required|string|max:1000',
                     'director_items.*.qty' => 'required|numeric|gt:0',
                     'director_items.*.price' => 'required|numeric|min:0',
@@ -65,7 +261,7 @@ class PengajuanController extends Controller
                 if (!$ceoDivisi) {
                     throw \Illuminate\Validation\ValidationException::withMessages(['divisi_id' => 'Divisi CEO belum tersedia.']);
                 }
-                $people = [$user, User::findOrFail(133), User::findOrFail(215), User::findOrFail(190)];
+
                 $pengajuan = Pengajuan::create([
                     'type_pengajuan' => 'Director',
                     'user_id' => $user->id,
@@ -78,8 +274,9 @@ class PengajuanController extends Controller
                     'account_name' => $v['director_account_name'] ?? null,
                     'keterangan' => $request->keterangan,
                 ]);
+                DB::table('pengajuans')->where('id', $pengajuan->id)->update(['request_type' => 'reimbursement']);
                 foreach ($v['director_items'] as $item) {
-                    PengajuanDivisi::create([
+                    $row = PengajuanDivisi::create([
                         'pengajuan_id' => $pengajuan->id,
                         'divisi_id' => $ceoDivisi->id,
                         'nama_barang' => Str::limit($item['description'], 255, ''),
@@ -92,6 +289,20 @@ class PengajuanController extends Controller
                         'price' => $item['price'],
                         'keterangan' => $item['keterangan'] ?? null,
                     ]);
+                    foreach ($item['images'] ?? [] as $image) {
+                        $path = $image->store('pengajuan', 'public');
+                        if (!$path)
+                            throw new \RuntimeException('Gagal menyimpan foto');
+                        $directorUploadedPaths[] = $path;
+                        DB::table('pengajuan_files')->insert([
+                            'pengajuan_id' => $pengajuan->id,
+                            'pengajuan_divisi_id' => $row->id,
+                            'file_path' => $path,
+                            'type' => 'image',
+                            'created_at' => now(),
+                            'updated_at' => now(),
+                        ]);
+                    }
                 }
                 foreach ($request->file('images', []) as $image) {
                     $path = $image->store('pengajuan', 'public');
@@ -101,11 +312,7 @@ class PengajuanController extends Controller
                     $directorUploadedPaths[] = $path;
                     DB::table('pengajuan_files')->insert(['pengajuan_id' => $pengajuan->id, 'file_path' => $path, 'type' => 'image', 'created_at' => now(), 'updated_at' => now()]);
                 }
-                $insertSteps = [];
-                foreach ($people as $i => $person) {
-                    $insertSteps[] = ['pengajuan_id' => $pengajuan->id, 'step_order' => $i + 1, 'step_name' => ['Made By', 'Knowing By', 'Checked By', 'Approved By'][$i], 'user_name' => $person->name, 'status' => $i === 0 ? 'approved' : 'pending', 'approved_at' => $i === 0 ? now() : null, 'created_at' => now(), 'updated_at' => now()];
-                }
-                PengajuanApprovalStep::insert($insertSteps);
+                $this->saveDynamicApprovers($request, $pengajuan->id);
                 DB::commit();
                 return response()->json(['status' => true, 'message' => 'Pengajuan Director berhasil disimpan']);
             }
@@ -171,6 +378,20 @@ class PengajuanController extends Controller
                 $meta = json_decode($request->meta_json, true);
                 $details = json_decode($request->details_json, true) ?? [];
                 $approval = json_decode($request->approval_json, true) ?? [];
+                $vendorIds = $request->input('vendor_ids', []);
+                $vendorDrafts = collect();
+                if (!empty($vendorIds)) {
+                    abort_unless($this->vendorFinance(), 403);
+                    $request->validate(['vendor_ids' => 'array|max:200', 'vendor_ids.*' => 'required|integer|distinct']);
+                    $vendorDrafts = $this->lockMixedDrafts($vendorIds);
+                    abort_unless($vendorDrafts->count() === count($vendorIds) && $vendorDrafts->every(fn($v) => $v->status === 'posted' && !$v->finance_pengajuan_id), 422, 'Draft sudah berubah atau digunakan. Refresh drawer.');
+                    if (!$meta || empty($meta['nomor'])) {
+                        $meta = ['nomor' => 'VP-' . Str::uuid(), 'tanggal' => now()->format('d/m/Y'), 'type_pembayaran' => 'TRANSFER'];
+                    }
+                    $meta['grand_total'] = (float) ($meta['grand_total'] ?? 0) + $vendorDrafts->sum('amount');
+                    $meta['transfer'] = (float) ($meta['transfer'] ?? 0) + $vendorDrafts->sum('amount');
+                }
+
 
                 // =========================
                 // 🔥 DEBUG LOG
@@ -310,6 +531,7 @@ class PengajuanController extends Controller
                         'no_inv' => $d['no_inv'] ?? '',
 
                         'type_biaya' => $d['type_biaya'] ?? '',
+                        'no_telp' => mb_substr((string) ($d['no_telp'] ?? ''), 0, 30),
 
                         'nama_barang' => $d['nama_barang'] ?? '',
 
@@ -332,6 +554,39 @@ class PengajuanController extends Controller
 
                     PengajuanDetail::insert($insertDetails);
                 }
+                $vendorEdits = json_decode($request->input('vendor_edits', '{}'), true) ?: [];
+                foreach ($vendorDrafts as $v) {
+                    $edit = $vendorEdits[$v->id] ?? [];
+                    $text = function ($key, $default) use ($edit) {
+                        return isset($edit[$key]) && is_string($edit[$key]) ? mb_substr($edit[$key], 0, 255) : $default;
+                    };
+                    $date = $v->payment_date;
+                    if (!empty($edit['date']) && is_string($edit['date'])) {
+                        try {
+                            $date = \Carbon\Carbon::createFromFormat(str_contains($edit['date'], '/') ? 'd/m/Y' : 'Y-m-d', $edit['date'])->format('Y-m-d');
+                        } catch (\Exception $e) {
+                            abort(422, 'Tanggal draft tidak valid.');
+                        }
+                    }
+                    $detailId = DB::table('pengajuan_details')->insertGetId([
+                        'pengajuan_id' => $pengajuan->id,
+                        'no' => count($insertDetails) + 1,
+                        'date' => $date,
+                        'no_po' => $text('no_po', $v->no_po ?? ''),
+                        'no_inv' => $text('no_inv', $v->no_invoice_spk ?? ($v->id < 0 ? '' : ('Director #' . $v->pengajuan_id))),
+                        'type_biaya' => $text('type_biaya', $v->kategori ?? ''),
+                        'no_telp' => $v->no_telp ?? null,
+                        'nama_barang' => $text('nama_barang', mb_substr($this->vendorDescription($v), 0, 255)),
+                        'qty' => 1,
+                        'harga_satuan' => $v->amount,
+                        'total_harga' => $v->amount,
+                        'created_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+                    $insertDetails[] = [];
+                    $this->linkMixedDraft($v, $pengajuan->id, $detailId);
+                }
+
 
                 // =========================
                 // 🔥 APPROVAL STEP
@@ -382,6 +637,8 @@ class PengajuanController extends Controller
                         'step_name' => $s['name'],
 
                         'user_name' => $s['user'],
+                        'approver_user_id' => [auth()->id(), 215, 141, 190, 211][$i],
+                        'acted_by_user_id' => $i === 0 ? auth()->id() : null,
 
                         'status' => $i === 0
                             ? 'approved'
@@ -578,7 +835,7 @@ class PengajuanController extends Controller
         $user = auth()->user();
         $type = trim($request->type ?? '');
         if ($type === 'Director') {
-            abort_unless($user?->hasAccess('pengajuan_director'), 403);
+            abort_unless($user && ($user->hasAccess('pengajuan_director') || app()->environment('local')), 403);
             $query = Pengajuan::with(['user', 'approvalSteps', 'divisi'])->where('type_pengajuan', 'Director')->withExists(['vendorPayments as added_list_pay' => fn($q) => $q->whereIn('status', ['queued', 'posted'])]);
             if (!$this->vendorFinance() && !in_array((int) $user->id, [133, 215, 190], true)) {
                 $query->where('user_id', $user->id);
@@ -676,6 +933,11 @@ class PengajuanController extends Controller
             }
         }
 
+        if (in_array($request->request_type, ['purchase_request', 'payment_request', 'photo_request'], true)) {
+            $query->where('type_pengajuan', 'All Divisi')->where('request_type', $request->request_type);
+            if ($request->request_type === 'payment_request')
+                $query->orderByRaw('COALESCE(parent_pengajuan_id,id) DESC');
+        }
         return response()->json(
             $this->pengajuanListPage($query, $request)
         );
@@ -688,28 +950,57 @@ class PengajuanController extends Controller
             $query->where(function ($q) {
                 $q->where('status', '!=', 'approved')->orWhereNull('status');
             });
+        $term = trim((string) $request->query('q', ''));
+        if ($term !== '') {
+            $term = mb_substr($term, 0, 200);
+            $id = preg_replace('/^(?:A-|#)/i', '', $term);
+            $query->where(function ($q) use ($term, $id) {
+                $q->where('keterangan', 'like', '%' . $term . '%')
+                    ->orWhereHas('user', fn($u) => $u->where('name', 'like', '%' . $term . '%'));
+                if (ctype_digit($id))
+                    $q->orWhere('id', $id);
+            });
+        }
         $query->latest()->orderByDesc('id');
-        return $request->has('page') ? $query->forPage(max(1, (int) $request->page), 10)->get() : $query->get();
+        $rows = $request->has('page') ? $query->forPage(max(1, (int) $request->page), 10)->get() : $query->get();
+        $ids = $rows->whereIn('type_pengajuan', ['All Divisi', 'Director'])->pluck('id');
+        $history = $this->nwPaymentHistory($ids)->groupBy('pengajuan_id');
+        foreach ($rows as $row)
+            if (in_array($row->type_pengajuan, ['All Divisi', 'Director'], true))
+                $row->setAttribute('record_payments', $history->get($row->id, collect()));
+        return $rows;
     }
 
+    private function nwPaymentHistory($ids)
+    {
+        return DB::table('kreditor_mutasi as m')->join('kreditor as k', 'k.id', '=', 'm.kreditor_id')->whereIn('k.pengajuan_id', $ids)->orderBy('m.tanggal')->orderBy('m.id')->get(['k.pengajuan_id', 'k.supplier', 'm.tanggal', 'm.nominal', 'm.keterangan', 'm.status', 'm.finance_pengajuan_id']);
+    }
     // Director only: read the private master image after approval.
     private function directorSignatureData($uid, $step): ?string
     {
         if (!$uid || $step->status !== 'approved')
             return null;
         $path = DB::table('signatures')->where('user_id', $uid)->value('image');
+        if (!$path) {
+            \Illuminate\Support\Facades\Log::warning('Approval signature missing from master', ['user_id' => $uid, 'step_id' => $step->id]);
+            return null;
+        }
         if (!$path || !str_starts_with($path, 'signatures/'))
             return null;
         $disk = Storage::disk('local');
-        if (!$disk->exists($path))
+        if (!$disk->exists($path)) {
+            \Illuminate\Support\Facades\Log::warning('Approval signature file missing on local disk', ['user_id' => $uid, 'step_id' => $step->id]);
             return null;
+        }
         $bytes = $disk->get($path);
         if (!$bytes || strlen($bytes) > 4194304)
             return null;
         $info = @getimagesizefromstring($bytes);
         $mime = $info['mime'] ?? '';
-        if (!in_array($mime, ['image/png', 'image/jpeg', 'image/webp'], true))
+        if (!in_array($mime, ['image/png', 'image/jpeg', 'image/webp'], true)) {
+            \Illuminate\Support\Facades\Log::warning('Approval signature invalid image', ['user_id' => $uid, 'step_id' => $step->id]);
             return null;
+        }
         return 'data:' . $mime . ';base64,' . base64_encode($bytes);
     }
 
@@ -723,8 +1014,41 @@ class PengajuanController extends Controller
             'approvalSteps.user:id,name,email', // 🔥 FIX
         ])->findOrFail($id);
 
+        if (in_array($data->request_type, ['purchase_request', 'payment_request', 'reimbursement', 'photo_request'], true)) {
+            $dynamic = $data->approvalSteps->whereNotNull('approver_user_id')->sortBy('step_order')->values();
+            if ($dynamic->isNotEmpty()) {
+                $next = $dynamic->first(fn($x) => $x->status !== 'approved');
+                $people = User::with('karyawan.divisi')->whereIn('id', $dynamic->pluck('approver_user_id')->merge($dynamic->pluck('acted_by_user_id'))->filter()->unique()->values())->get()->keyBy('id');
+                foreach ($dynamic as $st) {
+                    $u = $people->get($st->approver_user_id);
+                    $st->setAttribute('dynamic_divisi', $u?->karyawan?->divisi?->nama ?? '-');
+                    $st->setAttribute('dynamic_actor', $people->get($st->acted_by_user_id)?->name);
+                    // Render the assigned approver master signature; retain actual actor for audit.
+                    $signer = (int) $st->approver_user_id;
+                    $actor = (int) $st->acted_by_user_id;
+                    $canViewSignature = $this->vendorFinance() || (int) $data->user_id === (int) auth()->id()
+                        || $dynamic->contains(fn($step) => (int) $step->approver_user_id === (int) auth()->id());
+                    $st->setAttribute('dynamic_signature', $canViewSignature && $signer > 0
+                        ? $this->directorSignatureData($signer, $st) : null);
+
+                    $st->setAttribute('dynamic_can', $data->status === 'pending' && $next?->id === $st->id && ((int) $st->approver_user_id === (int) auth()->id()));
+                }
+                $data->setAttribute('dynamic_approval', true);
+                $data->setAttribute('dynamic_final', $next && $next->id === $dynamic->last()->id && $next->dynamic_can);
+            }
+        }
+        if ($data->type_pengajuan === 'All Divisi' && in_array($data->request_type, ['purchase_request', 'payment_request', 'photo_request'], true)) {
+            $items = DB::table('pengajuan_divisi')->where('pengajuan_id', $id)->get();
+            if ($data->request_type === 'purchase_request') {
+                $this->attachAvailablePrQty($items);
+                $data->setAttribute('can_create_payment', (int) $data->user_id === auth()->id() && $data->status === 'approved' && $data->approvalSteps->isNotEmpty() && $data->approvalSteps->every(fn($s) => $s->status === 'approved') && $items->contains(fn($i) => $i->approval_status === 'approved' && $i->available_qty > 0));
+            }
+            $data->load('divisi');
+            $data->setAttribute('pr_items', $items);
+            $data->setAttribute('record_payments', $this->nwPaymentHistory([$id]));
+        }
         if ($data->type_pengajuan === 'Director') {
-            abort_unless($this->vendorFinance() || (int) $data->user_id === (int) auth()->id() || in_array((int) auth()->id(), [133, 215, 190], true), 403);
+            abort_unless($this->vendorFinance() || (int) $data->user_id === (int) auth()->id() || in_array((int) auth()->id(), [133, 215, 190], true) || $data->approvalSteps->contains(fn($s) => (int) $s->approver_user_id === auth()->id()), 403);
             $data->load('divisi');
             $items = $data->divisiItems()->orderBy('id')->get();
             $legacy = [];
@@ -738,6 +1062,7 @@ class PengajuanController extends Controller
                 'account' => $data->bank_account,
                 'account_name' => $data->account_name,
                 'items' => $items->map(fn($r) => [
+                    'id' => $r->id,
                     'po' => $r->po_no,
                     'supplier' => $r->supplier,
                     'category' => $r->category,
@@ -747,25 +1072,63 @@ class PengajuanController extends Controller
                     'price' => $r->price,
                     'total' => round($r->qty * $r->price, 2),
                     'keterangan' => $r->keterangan,
+                    'approval_status' => $r->approval_status,
+                    'approval_remark' => $r->approval_remark,
                 ])->values()->all(),
             ];
             $data->setAttribute('director_payload', $payload);
+            $data->setAttribute('can_item_approve', (int) auth()->id() === 190 && $data->status !== 'approved' && $data->approvalSteps->where('step_name', 'Approved By')->where('status', 'pending')->isNotEmpty() && $data->approvalSteps->where('step_name', '!=', 'Approved By')->every(fn($s) => $s->status === 'approved'));
+            if ($data->dynamic_approval)
+                $data->setAttribute('can_item_approve', (bool) $data->dynamic_final);
+            $data->setAttribute('record_payments', $this->nwPaymentHistory([$id]));
             $data->setAttribute('vendor_summary', $this->vendorSummary($data));
             $data->setAttribute('can_vendor_finance', $this->vendorFinance());
             foreach ($data->files as $file) {
                 $file->setAttribute('director_url', url('/pengajuan/director-image/' . $data->id . '/' . $file->id));
             }
             $notes = ApprovalMessage::where('pengajuan_id', $id)->where('message', 'like', '[Director approval step %')->orderBy('id')->get();
+            $legacyPeople = User::with('karyawan.divisi')->whereIn('id', [$data->user_id, 133, 215, 190])->get()->keyBy('id');
             foreach ($data->approvalSteps as $step) {
-                $uid = ['Made By' => $data->user_id, 'Knowing By' => 133, 'Checked By' => 215, 'Approved By' => 190][$step->step_name] ?? null;
-                $person = User::find($uid);
-                $employee = $person ? Karyawan::find($person->karyawan_id) : null;
+                $uid = $step->approver_user_id ?: (['Made By' => $data->user_id, 'Knowing By' => 215, 'Checked By' => 133, 'Approved By' => 190][$step->step_name] ?? null);
+                $person = $legacyPeople->get($uid);
+                $employee = $person?->karyawan;
                 $step->setAttribute('director_user_id', $uid);
                 $step->setAttribute('director_signature', $this->directorSignatureData($uid, $step));
                 $prefix = '[Director approval step ' . $step->id . '] ';
                 $message = $notes->last(fn($m) => (int) $m->user_id === (int) $uid && str_starts_with($m->message, $prefix));
                 $step->setAttribute('director_note', $message ? substr($message->message, strlen($prefix)) : ($legacy['approval_notes'][$step->id] ?? ''));
-                $step->setAttribute('director_divisi', $employee ? (Divisi::find($employee->divisi_id)?->nama ?? '-') : '-');
+                $step->setAttribute('director_divisi', $employee?->divisi?->nama ?? '-');
+            }
+        }
+        if ($data->type_pengajuan === 'Finance') {
+            foreach ($data->files as $file) {
+                if ($file->type === 'image' && $file->pengajuan_detail_id) {
+                    $file->setAttribute('finance_preview_url', url('/pengajuan/finance-attachment-image/' . $file->id));
+                }
+            }
+        }
+        // Linked Director source for Finance detail rows (existing access rules).
+        if (
+            $data->type_pengajuan === 'Finance' &&
+            \Illuminate\Support\Facades\Schema::hasColumn('pengajuan_vendor', 'finance_detail_id') &&
+            \Illuminate\Support\Facades\Schema::hasColumn('pengajuan_vendor', 'finance_pengajuan_id')
+        ) {
+            $sources = DB::table('pengajuan_vendor as v')
+                ->join('pengajuans as p', 'p.id', '=', 'v.pengajuan_id')
+                ->where('v.finance_pengajuan_id', $data->id)
+                ->where('p.type_pengajuan', 'Director')
+                ->whereIn('v.finance_detail_id', $data->details->pluck('id'))
+                ->select('v.finance_detail_id', 'v.pengajuan_id', 'p.user_id')
+                ->get()->keyBy('finance_detail_id');
+            $counts = $this->directorAttachmentCounts($sources->pluck('pengajuan_id'));
+            $localCounts = $data->files->where('type', 'image')->groupBy('pengajuan_detail_id');
+            foreach ($data->details as $detail) {
+                $detail->setAttribute('attachment_count', $localCounts->get($detail->id, collect())->count());
+                $source = $sources->get($detail->id);
+                if ($source && ($this->vendorFinance() || (int) $source->user_id === (int) auth()->id() || in_array((int) auth()->id(), [133, 215, 190], true))) {
+                    $detail->setAttribute('source_director_id', (int) $source->pengajuan_id);
+                    $detail->setAttribute('attachment_count', $detail->attachment_count + (int) ($counts[$source->pengajuan_id] ?? 0));
+                }
             }
         }
         // 🔥 HITUNG ON HOLD
@@ -784,24 +1147,159 @@ class PengajuanController extends Controller
             $data->meta->qty_on_hold = $qtyOnHold;
         }
 
+        $data->setAttribute('can_append_finance', $this->canAppendFinance($data));
         $data->setAttribute('can_delete_finance_detail', $this->canDeleteFinanceDetail()
             && $data->type_pengajuan === 'Finance');
 
+        $data->setRelation('approvalSteps', $data->approvalSteps->sortBy('step_order')->values());
+        $nextStep = $data->approvalSteps->first(fn($s) => $s->status !== 'approved');
+        foreach ($data->approvalSteps as $step) {
+            $owner = $this->approvalNoteOwner($step, $data);
+            $maySee = $this->vendorFinance() || (int) $data->user_id === (int) auth()->id() || $data->approvalSteps->contains(fn($s) => $this->approvalNoteOwner($s, $data) === (int) auth()->id());
+            // Legacy Finance: Made By is the recorded creator; never infer other signers by name.
+            $signatureOwner = $owner;
+            if (
+                $data->type_pengajuan === 'Finance' && !$signatureOwner &&
+                (int) $step->step_order === 1 && $step->step_name === 'Made By'
+            ) {
+                $signatureOwner = (int) $data->user_id;
+            }
+            if ($data->type_pengajuan === 'Finance') {
+                // Use the same image endpoint as Master Signature, only for approved steps.
+                $signatureId = null;
+                if ($maySee && $step->status === 'approved') {
+                    // Do not attribute a historical approval to a different recorded actor.
+                    $actor = (int) $step->acted_by_user_id;
+                    if ($actor > 0 && $actor !== $signatureOwner)
+                        $signatureOwner = 0;
+                    if ($signatureOwner > 0) {
+                        $signatureId = DB::table('signatures')->where('user_id', $signatureOwner)->value('id');
+                    }
+                }
+                $step->setAttribute('assigned_signature', $signatureId ? route('signature.image', ['signature' => $signatureId], false) : null);
+            } else {
+                $step->setAttribute('assigned_signature', $maySee ? $this->directorSignatureData($signatureOwner, $step) : null);
+            }
+            if ($data->type_pengajuan === 'Finance' && $maySee && $step->status === 'approved' && !$signatureOwner) {
+                \Illuminate\Support\Facades\Log::warning('Finance approval has no assigned user ID', ['pengajuan_id' => $data->id, 'step_id' => $step->id]);
+            }
+            $step->setAttribute('can_approve', auth()->check() && $owner > 0 && $owner === (int) auth()->id() && $data->status === 'pending' && $step->status === 'pending' && $nextStep?->id === $step->id);
+            if ($data->type_pengajuan === 'Finance') {
+                $reason = '';
+                if ($step->status === 'pending') {
+                    if (!$owner)
+                        $reason = 'ID approver belum terhubung';
+                    elseif ($data->status !== 'pending')
+                        $reason = 'Pengajuan tidak pending';
+                    elseif ($nextStep?->id !== $step->id)
+                        $reason = 'Menunggu approval sebelumnya';
+                    elseif ($owner !== (int) auth()->id())
+                        $reason = 'Menunggu approver terkait';
+                }
+                $step->setAttribute('finance_approval_reason', $reason);
+            }
+            $step->setAttribute('approval_note', $step->note ?? $step->director_note ?? '');
+            $step->setAttribute('can_edit_note', auth()->check() && $this->approvalNoteOwner($step, $data) === (int) auth()->id());
+        }
         return response()->json($data);
     }
+    private function uniqueApproverId(string $name): int
+    {
+        $ids = User::whereRaw('LOWER(TRIM(name)) = ?', [mb_strtolower(trim($name))])->pluck('id');
+        abort_unless($ids->count() === 1, 422, 'Approver tidak unik atau belum tersedia: ' . $name);
+        return (int) $ids->first();
+    }
+
+    private function approvalNoteOwner($step, $parent): int
+    {
+        if ($parent->type_pengajuan === 'Finance') {
+            return (int) ([
+                'made by' => $parent->user_id,
+                'checked by' => 215,
+                'knowing by' => 141,
+                'approve by' => 190,
+                'record & cashied by' => 211,
+            ][strtolower(trim((string) $step->step_name))] ?? 0);
+        }
+        return (int) ($step->approver_user_id ?: ($step->user_id ?? 0));
+    }
+
+    public function saveApprovalNote(Request $request, $id)
+    {
+        abort_unless(auth()->check(), 403);
+        $v = $request->validate(['note' => 'nullable|string|max:2000']);
+        DB::transaction(function () use ($id, $v) {
+            $step = DB::table('pengajuan_approval_steps')->where('id', $id)->lockForUpdate()->first();
+            abort_unless($step, 404);
+            $parent = Pengajuan::findOrFail($step->pengajuan_id);
+            abort_unless($this->approvalNoteOwner($step, $parent) === (int) auth()->id(), 403);
+            DB::table('pengajuan_approval_steps')->where('id', $id)->update(['note' => trim($v['note'] ?? ''), 'updated_at' => now()]);
+        });
+        return response()->json(['message' => 'Note saved']);
+    }
+
     private function vendorFinance(): bool
     {
         return auth()->check() && in_array(strtolower(trim((string) auth()->user()->role)), ['fin', 'finance', 'finance acc'], true);
     }
 
+    // Vendor payments currently belong to the Director header, not an individual item.
+    private function vendorDescriptions($ids)
+    {
+        return DB::table('pengajuan_divisi')->whereIn('pengajuan_id', $ids)
+            ->where('approval_status', '!=', 'rejected')->orderBy('id')->get(['pengajuan_id', 'description', 'nama_barang'])
+            ->groupBy('pengajuan_id')->map(fn($rows) => $rows->map(fn($row) =>
+                trim((string) ($row->description ?: $row->nama_barang)))->filter()->implode(' | '));
+    }
+
+    private function vendorDescription($v): string
+    {
+        if ($v->id < 0)
+            return (string) ($v->description ?: 'Director #' . $v->pengajuan_id);
+        $specific = DB::table('kreditor_mutasi as m')->join('kreditor as k', 'k.id', '=', 'm.kreditor_id')->where('m.pengajuan_vendor_id', $v->id)->pluck('k.description')->filter()->unique()->implode(' | ');
+        if ($specific !== '')
+            return $specific;
+        return (string) ($this->vendorDescriptions([$v->pengajuan_id])->get($v->pengajuan_id)
+            ?: ('Director #' . $v->pengajuan_id));
+    }
+
+    private function vendorPaymentLabel(int $n): string
+    {
+        $names = [1 => 'Pertama', 2 => 'Kedua', 3 => 'Ketiga', 4 => 'Keempat', 5 => 'Kelima', 6 => 'Keenam', 7 => 'Ketujuh', 8 => 'Kedelapan', 9 => 'Kesembilan', 10 => 'Kesepuluh'];
+        return 'Pembayaran ' . ($names[$n] ?? ('ke-' . $n));
+    }
+
     private function vendorSummary(Pengajuan $p): array
     {
-        $total = (float) $p->divisiItems()->selectRaw('COALESCE(SUM(ROUND(qty * price,2)),0) AS total')->value('total');
+        $total = (float) $p->divisiItems()->where('approval_status', '!=', 'rejected')->selectRaw('COALESCE(SUM(ROUND(qty * price,2)),0) AS total')->value('total');
         $records = DB::table('pengajuan_vendor')->where('pengajuan_id', $p->id)->orderBy('id')->get();
-        $payments = $records->where('status', 'posted')->values();
-        $paid = round((float) $payments->sum('amount'), 2);
+        $payments = $records->whereIn('status', ['posted', 'hold'])->values();
+        $description = $this->vendorDescriptions([$p->id])->get($p->id) ?: ('Director #' . $p->id);
+        $items = $p->divisiItems()->where('approval_status', '!=', 'rejected')->orderBy('id')->get()->map(fn($item) => [
+            'supplier' => $item->supplier,
+            'description' => $item->description ?: $item->nama_barang,
+            'amount' => round((float) $item->qty * (float) $item->price, 2),
+        ])->values();
+        $finance = Pengajuan::whereIn('id', $payments->pluck('finance_pengajuan_id')->filter())->get(['id', 'status', 'created_at'])->keyBy('id');
+        $sequence = 0;
+        foreach ($records as $payment) {
+            if ($payment->status === 'queued')
+                continue;
+            $sequence++;
+            $payment->payment_type = $this->vendorPaymentLabel($sequence);
+            $payment->description = $description;
+            $linked = $finance->get($payment->finance_pengajuan_id);
+            $payment->finance_status = $linked?->status;
+            $payment->finance_submission_date = $linked?->created_at?->format('d-m-Y');
+        }
+        $paid = round((float) $payments->where('status', 'posted')->sum('amount'), 2);
         $remaining = max(0, round($total - $paid, 2));
-        return ['id' => $p->id, 'type' => $p->type_pengajuan, 'total' => $total, 'paid' => $paid, 'remaining' => $remaining, 'queued' => $records->isNotEmpty(), 'payments' => $payments, 'status' => $remaining <= 0 && $total > 0 ? 'Lunas' : ($paid > 0 ? 'Partial' : 'Unpaid')];
+        $approved = round((float) $payments->filter(fn($v) => $v->status === 'posted' && $v->finance_pengajuan_id && $v->finance_detail_id && $v->finance_status === 'approved')->sum('amount'), 2);
+        $submitted = round((float) $payments->filter(fn($v) => $v->status === 'posted' && $v->finance_pengajuan_id && $v->finance_detail_id && $v->finance_status !== null)->sum('amount'), 2);
+        $actual = (float) DB::table('kreditor_mutasi')->where('pengajuan_id', $p->id)->where('status', 'posted')->sum('nominal');
+        $approvalRemaining = max(0, round($total - $actual, 2));
+        $status = $total > 0 && $approvalRemaining <= 0 ? 'Lunas' : ($total > 0 && $remaining <= 0 ? ($approved >= $total ? 'Waiting Payment' : ($submitted >= $total ? 'Waiting Approval' : 'Ready to Submit')) : ($paid > 0 ? 'Partial' : ($payments->contains('status', 'hold') ? 'Hold' : 'Unpaid')));
+        return ['id' => $p->id, 'type' => $p->type_pengajuan, 'submission_date' => $p->created_at?->format('d-m-Y'), 'total' => $total, 'paid' => $paid, 'remaining' => $remaining, 'queued' => $records->isNotEmpty(), 'payments' => $payments, 'items' => $items, 'next_payment_label' => $this->vendorPaymentLabel($sequence + 1), 'actual_paid' => $actual, 'approved_amount' => $approved, 'approval_remaining' => $approvalRemaining, 'status' => $status];
     }
 
     public function vendorList(Request $request)
@@ -810,7 +1308,10 @@ class PengajuanController extends Controller
         $q = Pengajuan::where('type_pengajuan', 'Director')->whereIn('id', DB::table('pengajuan_vendor')->select('pengajuan_id'));
         if ($request->filled('pengajuan_id'))
             $q->where('id', $request->pengajuan_id);
-        return response()->json(($request->has('page') ? $q->latest()->orderByDesc('id')->forPage(max(1, (int) $request->page), 10)->get() : $q->latest()->get())->map(fn($p) => $this->vendorSummary($p)));
+        $totals = DB::table('pengajuan_divisi')->where('approval_status', '!=', 'rejected')->selectRaw('pengajuan_id, SUM(ROUND(qty * price,2)) AS total')->groupBy('pengajuan_id');
+        $paid = DB::table('pengajuan_vendor')->where('status', 'posted')->selectRaw('pengajuan_id, SUM(amount) AS paid')->groupBy('pengajuan_id');
+        $outstanding = DB::query()->fromSub((clone $q)->select('id')->toBase(), 'vp')->leftJoinSub($totals, 'vt', 'vt.pengajuan_id', '=', 'vp.id')->leftJoinSub($paid, 'pp', 'pp.pengajuan_id', '=', 'vp.id')->selectRaw('COALESCE(SUM(GREATEST(0, COALESCE(vt.total,0)-COALESCE(pp.paid,0))),0) AS outstanding')->value('outstanding');
+        return response()->json(($request->has('page') ? $q->latest()->orderByDesc('id')->forPage(max(1, (int) $request->page), 10)->get() : $q->latest()->get())->map(fn($p) => $this->vendorSummary($p)))->header('X-Vendor-Outstanding', (string) $outstanding);
     }
 
     public function vendorQueue($id)
@@ -830,14 +1331,119 @@ class PengajuanController extends Controller
     public function vendorPay(Request $request, $id)
     {
         abort_unless($this->vendorFinance(), 403);
-        $v = $request->validate(['amount' => 'required|numeric|gt:0|decimal:0,2', 'payment_type' => 'required|in:DP,Cicilan,Pelunasan', 'note' => 'nullable|string|max:2000', 'payment_date' => 'required|date']);
-        return DB::transaction(function () use ($id, $v) {
+        $v = $request->validate(['amount' => 'required|numeric|gt:0|decimal:0,2', 'note' => 'nullable|string|max:2000', 'payment_date' => 'required|date']);
+        return DB::transaction(function () use ($id, $v, $request) {
             $p = Pengajuan::where('type_pengajuan', 'Director')->lockForUpdate()->findOrFail($id);
             $summary = $this->vendorSummary($p);
             abort_unless($p->status === 'approved' && $summary['queued'], 422, 'Pengajuan belum siap dibayar');
+            if ($request->filled('payment_id')) {
+                $payment = DB::table('pengajuan_vendor')->where('pengajuan_id', $id)->where('id', $request->payment_id)->lockForUpdate()->first();
+                abort_unless($payment && in_array($payment->status, ['posted', 'hold'], true) && !$payment->finance_pengajuan_id && !$payment->finance_detail_id, 422, 'Payment tidak dapat diedit');
+                abort_if(DB::table('kreditor_mutasi')->where('pengajuan_vendor_id', $payment->id)->where('status', 'posted')->exists(), 422, 'Payment tercatat di Kreditor; nominal terkunci');
+                $limit = round($summary['remaining'] + ($payment->status === 'posted' ? (float) $payment->amount : 0), 2);
+                abort_if((float) $v['amount'] > $limit, 422, 'Nominal melebihi sisa');
+                DB::table('pengajuan_vendor')->where('id', $payment->id)->update(array_merge($v, ['updated_at' => now()]));
+                return response()->json($this->vendorSummary($p));
+            }
+            abort_if(DB::table('kreditor_mutasi')->where('pengajuan_id', $id)->whereIn('status', ['pending', 'hold', 'posted'])->whereNull('pengajuan_vendor_id')->exists(), 422, 'Gunakan Kreditor untuk pembayaran pengajuan ini');
             abort_if(round((float) $v['amount'], 2) > $summary['remaining'], 422, 'Nominal melebihi sisa pembayaran');
-            abort_if($v['payment_type'] === 'Pelunasan' && round((float) $v['amount'], 2) !== $summary['remaining'], 422, 'Pelunasan harus sama dengan sisa');
-            DB::table('pengajuan_vendor')->insert(array_merge($v, ['pengajuan_id' => $id, 'user_id' => auth()->id(), 'status' => 'posted', 'payment_method' => 'transfer', 'created_at' => now(), 'updated_at' => now()]));
+            DB::table('pengajuan_vendor')->insert(array_merge($v, ['payment_type' => $summary['next_payment_label'], 'pengajuan_id' => $id, 'user_id' => auth()->id(), 'status' => 'posted', 'payment_method' => 'transfer', 'created_at' => now(), 'updated_at' => now()]));
+            return response()->json($this->vendorSummary($p));
+        });
+    }
+
+    private function directorAttachmentCounts($ids)
+    {
+        return DB::table('pengajuan_files')->whereIn('pengajuan_id', $ids->unique()->values())
+            ->where('type', 'image')->groupBy('pengajuan_id')
+            ->selectRaw('pengajuan_id, COUNT(*) as image_count')->pluck('image_count', 'pengajuan_id');
+    }
+
+    // Negative drawer IDs identify Kreditor mutasi, never Vendor Payment IDs.
+    private function kreditorDraftQuery()
+    {
+        return DB::table('kreditor_mutasi as m')->join('kreditor as k', 'k.id', '=', 'm.kreditor_id')
+            ->join('pengajuans as p', 'p.id', '=', 'm.pengajuan_id')->where('p.status', 'approved')
+            ->whereNull('m.pengajuan_vendor_id')->whereNull('m.finance_pengajuan_id')->whereNull('m.finance_detail_id')
+            ->whereIn('m.status', ['pending', 'hold', 'posted'])->whereColumn('k.pengajuan_id', 'm.pengajuan_id');
+    }
+    private function draftVendorPhone($name)
+    {
+        if (!is_string($name) || trim($name) === '')
+            return null;
+        $ids = DB::table('vendors')->where('nama_vendor', $name)->pluck('id')
+            ->merge(DB::table('suppliers')->where('name', $name)->whereNotNull('vendor_id')->pluck('vendor_id'))->unique()->values();
+        return $ids->count() === 1 ? DB::table('vendors')->where('id', $ids->first())->value('no_telp') : null;
+    }
+    private function kreditorDraftRow($m)
+    {
+        $m->no_telp = $this->draftVendorPhone($m->vendor_name);
+        $m->id = -(int) $m->id;
+        $m->amount = $m->nominal;
+        $m->payment_date = $m->tanggal;
+        $m->note = $m->keterangan;
+        $m->payment_type = 'Kreditor';
+        $m->source = 'kreditor';
+        $m->status = $m->status === 'hold' ? 'hold' : 'posted';
+        return $m;
+    }
+    private function lockMixedDrafts(array $ids)
+    {
+        $positive = array_values(array_filter($ids, fn($id) => $id > 0));
+        $negative = array_values(array_map(fn($id) => abs((int) $id), array_filter($ids, fn($id) => $id < 0)));
+        $vendors = DB::table('pengajuan_vendor as v')->join('pengajuans as p', 'p.id', '=', 'v.pengajuan_id')->whereIn('v.id', $positive)->orderBy('v.id')->lockForUpdate()->get(['v.*', 'p.bank_account', 'p.vendor_name'])->map(function ($v) {
+            $v->no_telp = $this->draftVendorPhone($v->vendor_name);
+            return $v; });
+        $mutasi = $this->kreditorDraftQuery()->whereIn('m.id', $negative)->where('m.status', '!=', 'hold')->orderBy('m.id')->lockForUpdate()->get(['m.*', 'k.description', 'k.supplier as vendor_name', 'k.no_po', 'k.no_invoice_spk', 'k.kategori', 'k.bank_account'])->map(fn($m) => $this->kreditorDraftRow($m));
+        return $vendors->concat($mutasi);
+    }
+    private function linkMixedDraft($v, $parent, $detail)
+    {
+        $data = ['finance_pengajuan_id' => $parent, 'finance_detail_id' => $detail, 'updated_at' => now()];
+        if ($v->id < 0)
+            DB::table('kreditor_mutasi')->where('id', abs($v->id))->update($data);
+        else {
+            DB::table('pengajuan_vendor')->where('id', $v->id)->update($data);
+            DB::table('kreditor_mutasi')->where('pengajuan_vendor_id', $v->id)->update($data);
+        }
+    }
+    public function vendorDrafts()
+    {
+        abort_unless($this->vendorFinance(), 403);
+        $rows = DB::table('pengajuan_vendor as v')->join('pengajuans as p', 'p.id', '=', 'v.pengajuan_id')->where('p.type_pengajuan', 'Director')->whereIn('v.status', ['posted', 'hold'])->whereNull('v.finance_pengajuan_id')->select('v.*', 'p.vendor_name', 'p.bank_account')->orderByDesc('v.id')->get();
+        $counts = $this->directorAttachmentCounts($rows->pluck('pengajuan_id'));
+        $descriptions = $this->vendorDescriptions($rows->pluck('pengajuan_id')->unique());
+        $history = DB::table('pengajuan_vendor')->whereIn('pengajuan_id', $rows->pluck('pengajuan_id')->unique())->where('status', '!=', 'queued')->orderBy('id')->get(['id', 'pengajuan_id'])->groupBy('pengajuan_id');
+        $labels = [];
+        foreach ($history as $group)
+            foreach ($group->values() as $i => $entry)
+                $labels[$entry->id] = $this->vendorPaymentLabel($i + 1);
+        foreach ($rows as $row) {
+            $row->no_telp = $this->draftVendorPhone($row->vendor_name);
+            $row->payment_type = $labels[$row->id] ?? $row->payment_type;
+            $row->attachment_count = (int) ($counts[$row->pengajuan_id] ?? 0);
+            $row->description = $this->vendorDescription($row);
+        }
+        $kr = $this->kreditorDraftQuery()->orderByDesc('m.id')->get(['m.*', 'k.description', 'k.supplier as vendor_name', 'k.no_po', 'k.no_invoice_spk', 'k.kategori', 'k.bank_account'])->map(fn($m) => $this->kreditorDraftRow($m));
+        $kc = $this->directorAttachmentCounts($kr->pluck('pengajuan_id'));
+        foreach ($kr as $m)
+            $m->attachment_count = (int) ($kc[$m->pengajuan_id] ?? 0);
+        return response()->json($rows->concat($kr)->values());
+    }
+
+    public function vendorHold(Request $request, $id)
+    {
+        abort_unless($this->vendorFinance(), 403);
+        $v = $request->validate(['hold' => 'required|boolean', 'confirmed' => 'accepted']);
+        return DB::transaction(function () use ($id, $v) {
+            $ref = DB::table('pengajuan_vendor')->where('id', $id)->first();
+            abort_unless($ref, 404);
+            $p = Pengajuan::where('type_pengajuan', 'Director')->lockForUpdate()->findOrFail($ref->pengajuan_id);
+            $row = DB::table('pengajuan_vendor')->where('id', $id)->lockForUpdate()->first();
+            abort_unless($row && !$row->finance_pengajuan_id && $row->status === ($v['hold'] ? 'posted' : 'hold'), 422, 'Status payment berubah');
+            if (!$v['hold'])
+                abort_if((float) $row->amount > $this->vendorSummary($p)['remaining'], 422, 'Nominal melebihi sisa');
+            DB::table('pengajuan_vendor')->where('id', $id)->update(['status' => $v['hold'] ? 'hold' : 'posted', 'updated_at' => now()]);
             return response()->json($this->vendorSummary($p));
         });
     }
@@ -860,43 +1466,7 @@ class PengajuanController extends Controller
 
     public function approveAll($id)
     {
-        $user = auth()->user();
-
-        if (!$user) {
-            return response()->json(['message' => 'Unauthorized'], 401);
-        }
-
-        // 🔥 ambil karyawan
-        $karyawan = Karyawan::find($user->karyawan_id);
-        $div = Divisi::find($karyawan->divisi_id);
-
-        // 🔥 VALIDASI DIVISI CO
-        if (strtoupper($div->nama) !== 'CO') {
-            return response()->json([
-                'status' => false,
-                'message' => 'Hanya divisi CO yang bisa approve',
-            ], 403);
-        }
-
-        $pengajuan = Pengajuan::findOrFail($id);
-
-        if ($pengajuan->type_pengajuan !== 'All Divisi') {
-            return response()->json([
-                'status' => false,
-                'message' => 'Bukan pengajuan All Divisi',
-            ], 400);
-        }
-
-        $pengajuan->update([
-            'remark' => 'Approved by ' . $user->name,
-            'approved_date' => now(),
-            'status' => 'approved',
-        ]);
-
-        return response()->json([
-            'status' => true,
-            'message' => 'Berhasil approve',
-        ]);
+        abort(403, 'Gunakan approval step oleh user approver yang ditunjuk.');
     }
     public function updateMassCustom(Request $request)
     {
@@ -943,6 +1513,11 @@ class PengajuanController extends Controller
     }
     public function approveStep($id)
     {
+        abort_unless(auth()->check(), 403);
+        $seed = PengajuanApprovalStep::findOrFail($id);
+        $parentSeed = Pengajuan::findOrFail($seed->pengajuan_id);
+        if ($seed->approver_user_id && in_array($parentSeed->request_type, ['purchase_request', 'payment_request', 'reimbursement', 'photo_request'], true))
+            return $this->dynamicApprove($id);
         DB::beginTransaction();
 
         try {
@@ -950,19 +1525,12 @@ class PengajuanController extends Controller
             // =========================
             // 🔥 AMBIL STEP
             // =========================
+            $parent = Pengajuan::lockForUpdate()->findOrFail($seed->pengajuan_id);
             $step = PengajuanApprovalStep::lockForUpdate()->findOrFail($id);
 
-            $currentUser = strtolower(trim(auth()->user()->name));
-            $stepUser = strtolower(trim($step->user_name));
-
-            // =========================
-            // 🔥 VALIDASI USER
-            // =========================
-            $parent = Pengajuan::findOrFail($step->pengajuan_id);
-            $authorized = $parent->type_pengajuan === 'Director'
-                ? (int) auth()->id() === (int) (['Made By' => $parent->user_id, 'Knowing By' => 133, 'Checked By' => 215, 'Approved By' => 190][$step->step_name] ?? 0)
-                : $currentUser === $stepUser;
+            $authorized = $this->approvalNoteOwner($step, $parent) === (int) auth()->id();
             if (!$authorized) {
+                DB::rollBack();
                 return response()->json([
                     'success' => false,
                     'message' => 'Tidak punya akses approve/step sebelumnya belum di-approve',
@@ -972,7 +1540,8 @@ class PengajuanController extends Controller
             // =========================
             // 🔥 VALIDASI SUDAH APPROVED
             // =========================
-            if ($step->status === 'approved') {
+            if ($parent->status !== 'pending' || $step->status !== 'pending') {
+                DB::rollBack();
                 return response()->json([
                     'success' => false,
                     'message' => 'Sudah di-approve sebelumnya',
@@ -986,11 +1555,12 @@ class PengajuanController extends Controller
                 ->where('step_order', '<', $step->step_order)
                 ->where(function ($q) {
                     $q->whereNull('status')
-                        ->orWhere('status', 'pending');
+                        ->orWhere('status', '!=', 'approved');
                 })
                 ->exists();
 
             if ($previousNotApproved) {
+                DB::rollBack();
                 return response()->json([
                     'success' => false,
                     'message' => 'Step sebelumnya belum di-approve',
@@ -1001,6 +1571,25 @@ class PengajuanController extends Controller
             // 🔥 APPROVE STEP
             // =========================
             if ($parent->type_pengajuan === 'Director') {
+                if ($step->step_name === 'Approved By') {
+                    $items = DB::table('pengajuan_divisi')->where('pengajuan_id', $parent->id)->lockForUpdate()->get();
+                    $choices = request()->input('item_decisions', []);
+                    if ($items->isEmpty() || !is_array($choices) || count($choices) !== $items->count()) {
+                        DB::rollBack();
+                        return response()->json(['message' => 'Lengkapi ACC/Reject setiap barang'], 422);
+                    }
+                    foreach ($items as $item) {
+                        $choice = $choices[$item->id] ?? [];
+                        $decision = $choice['status'] ?? '';
+                        $remark = trim((string) ($choice['remark'] ?? ''));
+                        if (!in_array($decision, ['approved', 'rejected'], true) || ($decision === 'rejected' && $remark === '') || mb_strlen($remark) > 2000) {
+                            DB::rollBack();
+                            return response()->json(['message' => 'Keputusan dan remark reject wajib lengkap'], 422);
+                        }
+                        DB::table('pengajuan_divisi')->where('id', $item->id)->update(['approval_status' => $decision, 'approval_remark' => $remark, 'approved_by' => auth()->id(), 'approved_at' => now()]);
+
+                    }
+                }
                 $note = request()->input('director_note');
                 if (is_string($note) && trim($note) !== '') {
                     ApprovalMessage::create([
@@ -1010,10 +1599,7 @@ class PengajuanController extends Controller
                     ]);
                 }
             }
-            $step->update([
-                'status' => 'approved',
-                'approved_at' => now(),
-            ]);
+            DB::table('pengajuan_approval_steps')->where('id', $id)->update(['status' => 'approved', 'approved_at' => now(), 'acted_by_user_id' => auth()->id(), 'updated_at' => now()]);
 
             // =========================
             // 🔥 CEK SEMUA STEP
@@ -1021,7 +1607,7 @@ class PengajuanController extends Controller
             $remaining = PengajuanApprovalStep::where('pengajuan_id', $step->pengajuan_id)
                 ->where(function ($q) {
                     $q->whereNull('status')
-                        ->orWhere('status', 'pending');
+                        ->orWhere('status', '!=', 'approved');
                 })
                 ->count();
 
@@ -1029,6 +1615,33 @@ class PengajuanController extends Controller
             // 🔥 UPDATE STATUS PENGAJUAN
             // =========================
             if ($remaining == 0) {
+                if ($parent->type_pengajuan === 'Director') {
+                    $approvedItems = DB::table('pengajuan_divisi')
+                        ->where('pengajuan_id', $parent->id)
+                        ->where('approval_status', 'approved')->lockForUpdate()->get();
+                    foreach ($approvedItems as $item) {
+                        if (!DB::table('kreditor')->where('pengajuan_divisi_id', $item->id)->exists()) {
+                            DB::table('kreditor')->insert([
+                                'pengajuan_id' => $parent->id,
+                                'pengajuan_divisi_id' => $item->id,
+                                'source_type' => 'reimbursement',
+                                'bank_account' => $item->bank_account ?: $parent->bank_account,
+                                'account_name' => $item->account_name ?: $parent->account_name,
+                                'kategori' => $item->category,
+                                'tgl_invoice' => $item->tgl_invoice ?? $item->invoice_date ?? $parent->tgl_invoice ?? $parent->invoice_date ?? null,
+                                'no_invoice_spk' => ($item->invoice_no ?? $item->no_invoice_spk ?? $item->no_inv ?? $item->no_spk ?? $parent->no_inv ?? $parent->no_spk ?? null) ?: null,
+                                'no_po' => ($item->po_no ?? $parent->no_po ?? null) ?: null,
+                                'tgl_jt' => $parent->need_date ? \Carbon\Carbon::parse($parent->need_date)->toDateString() : null,
+                                'supplier' => $item->supplier ?: $parent->vendor_name,
+                                'description' => $item->description ?: $item->nama_barang,
+                                'pembelian' => round($item->qty * $item->price, 2),
+                                'created_at' => now(),
+                                'updated_at' => now(),
+                            ]);
+                        }
+                    }
+
+                }
                 Pengajuan::where('id', $step->pengajuan_id)
                     ->update([
                         'status' => 'approved',
@@ -1100,12 +1713,52 @@ class PengajuanController extends Controller
     }
     public function viewDetailImage($detailId)
     {
+        $detail = \App\Models\PengajuanDetail::findOrFail($detailId);
         $files = \App\Models\PengajuanFile::where('pengajuan_detail_id', $detailId)->get();
-
-        if ($files->isEmpty()) {
-            abort(404, 'Tidak ada gambar');
+        if (\Illuminate\Support\Facades\Schema::hasColumn('pengajuan_vendor', 'finance_detail_id')) {
+            $source = DB::table('pengajuan_vendor')->where('finance_detail_id', $detailId)
+                ->where('finance_pengajuan_id', $detail->pengajuan_id)->first();
+            if ($source) {
+                $director = Pengajuan::where('type_pengajuan', 'Director')->findOrFail($source->pengajuan_id);
+                if ($this->vendorFinance() || (int) $director->user_id === (int) auth()->id() || in_array((int) auth()->id(), [133, 215, 190], true)) {
+                    $files = $files->concat($director->files()->where('type', 'image')->get())->unique('id')->values();
+                }
+            }
         }
+        if ($files->isEmpty())
+            abort(404, 'Tidak ada gambar');
+        if (Pengajuan::whereKey($detail->pengajuan_id)->where('type_pengajuan', 'Finance')->exists()) {
+            foreach ($files as $file) {
+                $file->setAttribute('preview_url', url('/pengajuan/finance-attachment-image/' . $file->id));
+            }
+        }
+        return view('pages.pengajuan.viewer', compact('files'));
+    }
 
+    public function financeAttachmentImage($fileId)
+    {
+        $file = \App\Models\PengajuanFile::where('type', 'image')->findOrFail($fileId);
+        $parent = Pengajuan::findOrFail($file->pengajuan_id);
+        if ($parent->type_pengajuan === 'Director') {
+            return $this->directorImage($parent->id, $file->id);
+        }
+        abort_unless($parent->type_pengajuan === 'Finance', 404);
+        abort_unless(auth()->check() && ($this->vendorFinance()
+            || (int) $parent->user_id === (int) auth()->id()
+            || $parent->approvalSteps()->where('user_id', auth()->id())->exists()), 403);
+        abort_unless(Storage::disk('public')->exists($file->file_path), 404);
+        return Storage::disk('public')->response($file->file_path);
+    }
+
+    public function vendorAttachmentViewer($id)
+    {
+        abort_unless($this->vendorFinance(), 403);
+        $director = Pengajuan::where('type_pengajuan', 'Director')->findOrFail($id);
+        $files = $director->files()->where('type', 'image')->get();
+        abort_if($files->isEmpty(), 404, 'Tidak ada gambar');
+        foreach ($files as $file) {
+            $file->setAttribute('preview_url', url('/pengajuan/finance-attachment-image/' . $file->id));
+        }
         return view('pages.pengajuan.viewer', compact('files'));
     }
     public function detailFile($no_inv)
@@ -1158,45 +1811,12 @@ class PengajuanController extends Controller
     }
     public function pendingMyApproval()
     {
-        $user = auth()->user();
-
-        $isCO = in_array($user->email, ['info@newwicker.com']);
-
-        $steps = \App\Models\PengajuanApprovalStep::whereRaw(
-            'LOWER(user_name) = ?',
-            [strtolower($user->name)]
-        )
-            ->where('status', 'pending')
-            ->get();
-
-        $stepCount = $steps->count();
-
-        $steps = $steps->filter(fn($s) => Pengajuan::find($s->pengajuan_id)?->type_pengajuan !== 'Director');
-        if (in_array((int) $user->id, [133, 215, 190], true)) {
-            $steps = $steps->merge(PengajuanApprovalStep::whereIn('pengajuan_id', Pengajuan::where('type_pengajuan', 'Director')->select('id'))->where('step_name', [133 => 'Knowing By', 215 => 'Checked By', 190 => 'Approved By'][(int) $user->id])->where('status', 'pending')->get());
-        }
-        $stepCount = $steps->count();
-        $pengajuanIds = $steps->pluck('pengajuan_id')->unique();
-
-        $data = \App\Models\Pengajuan::whereIn('id', $pengajuanIds)
-            ->latest()
-            ->get();
-
-        if ($isCO) {
-            $coData = \App\Models\Pengajuan::where('type_pengajuan', 'All Divisi')
-                ->whereNull('remark')
-                ->get();
-
-            $data = $data->merge($coData)
-                ->unique('id')
-                ->values();
-        }
-
-        return response()->json([
-            'total_pengajuan' => $data->count(),
-            'total_step' => $stepCount,
-            'data' => $data,
-        ]);
+        abort_unless(auth()->check(), 403);
+        $data = Pengajuan::where('status', 'pending')->whereHas('approvalSteps')->with('approvalSteps')->latest()->get()->filter(function ($p) {
+            $s = $p->approvalSteps->sortBy('step_order')->first(fn($s) => $s->status !== 'approved');
+            return $s && $s->status === 'pending' && $this->approvalNoteOwner($s, $p) === (int) auth()->id();
+        })->values();
+        return response()->json(['total_pengajuan' => $data->count(), 'total_step' => $data->count(), 'data' => $data]);
     }
     public function exportExcel($id)
     {
@@ -1338,6 +1958,72 @@ class PengajuanController extends Controller
         return auth()->check() && in_array(strtolower(trim((string) auth()->user()->role)), ['finance acc'], true);
     }
 
+    private function canAppendFinance(Pengajuan $parent): bool
+    {
+        return $this->vendorFinance() && $parent->type_pengajuan === 'Finance'
+            && $parent->status === 'pending'
+            && !$parent->approvalSteps()->where('step_order', '>', 1)->where('status', '!=', 'pending')->exists();
+    }
+
+    public function appendFinanceDetails(Request $request, $id)
+    {
+        abort_unless($this->vendorFinance(), 403);
+        $data = $request->validate([
+            'vendor_ids' => 'nullable|array|max:100',
+            'vendor_ids.*' => 'integer|distinct',
+            'manual' => 'nullable|array|max:100',
+            'manual.*.date' => 'required|date_format:Y-m-d',
+            'manual.*.no_po' => 'nullable|string|max:255',
+            'manual.*.no_inv' => 'nullable|string|max:255',
+            'manual.*.type_biaya' => 'nullable|string|max:255',
+            'manual.*.no_telp' => 'nullable|string|max:30',
+            'manual.*.nama_barang' => 'required|string|max:255',
+            'manual.*.qty' => 'required|numeric|min:0.001|max:1000000',
+            'manual.*.harga_satuan' => 'required|numeric|min:0|max:100000000000',
+        ]);
+        $ids = $data['vendor_ids'] ?? [];
+        $manual = $data['manual'] ?? [];
+        abort_if(!$ids && !$manual, 422, 'Pilih draft atau isi baris manual.');
+        return DB::transaction(function () use ($id, $ids, $manual) {
+            // Lock approval steps first, consistent with approveStep().
+            PengajuanApprovalStep::where('pengajuan_id', $id)->orderBy('id')->lockForUpdate()->get();
+            $parent = Pengajuan::whereKey($id)->lockForUpdate()->firstOrFail();
+            abort_unless($this->canAppendFinance($parent), 403, 'Pengajuan sudah diproses approval atau akses ditolak.');
+            $vendors = $this->lockMixedDrafts($ids);
+            abort_unless($vendors->count() === count($ids) && $vendors->every(fn($v) => $v->status === 'posted' && !$v->finance_pengajuan_id && !$v->finance_detail_id && (float) $v->amount > 0), 422, 'Draft berubah atau sudah digunakan. Refresh drawer.');
+            $directorIds = $vendors->filter(fn($v) => $v->id > 0)->pluck('pengajuan_id')->unique();
+            abort_unless(Pengajuan::whereIn('id', $directorIds)->where('type_pengajuan', 'Director')->count() === $directorIds->count(), 422, 'Sumber draft tidak valid.');
+            $no = (int) PengajuanDetail::where('pengajuan_id', $id)->max('no');
+            $insert = function ($row) use ($id, &$no) {
+                return DB::table('pengajuan_details')->insertGetId(array_merge($row, [
+                    'pengajuan_id' => $id,
+                    'no' => ++$no,
+                    'created_at' => now(),
+                    'updated_at' => now(),
+                ]));
+            };
+            foreach ($manual as $row) {
+                $row['total_harga'] = round($row['qty'] * $row['harga_satuan'], 2);
+                $insert($row);
+            }
+            foreach ($vendors as $v) {
+                $detailId = $insert([
+                    'date' => $v->payment_date,
+                    'no_po' => $v->no_po ?? '',
+                    'no_inv' => $v->no_invoice_spk ?? ($v->id < 0 ? '' : ('Director #' . $v->pengajuan_id)),
+                    'type_biaya' => $v->kategori ?? '',
+                    'no_telp' => $v->no_telp ?? null,
+                    'nama_barang' => mb_substr($this->vendorDescription($v), 0, 255),
+                    'qty' => 1,
+                    'harga_satuan' => $v->amount,
+                    'total_harga' => $v->amount
+                ]);
+                $this->linkMixedDraft($v, $id, $detailId);
+            }
+            return response()->json(['status' => true, 'message' => 'Baris berhasil ditambahkan.']);
+        }, 3);
+    }
+
     public function destroyFinanceDetail($id, $detailId)
     {
         $paths = [];
@@ -1352,10 +2038,24 @@ class PengajuanController extends Controller
                 $files = DB::table('pengajuan_files')->where('pengajuan_id', $id)->where('pengajuan_detail_id', $detailId);
                 $paths = $files->pluck('file_path')->unique()->values()->all();
                 $files->delete();
+                $linked = DB::table('pengajuan_vendor')->where('finance_detail_id', $detailId)->lockForUpdate()->get();
+                foreach ($linked as $payment) {
+                    abort_unless((int) $payment->finance_pengajuan_id === (int) $id && in_array($payment->status, ['posted', 'hold'], true), 422, 'Relasi Vendor Payment tidak valid.');
+                    DB::table('pengajuan_vendor')->where('id', $payment->id)->update([
+                        'status' => 'hold',
+                        'finance_pengajuan_id' => null,
+                        'finance_detail_id' => null,
+                        'updated_at' => now(),
+                    ]);
+                    DB::table('kreditor_mutasi')->where('pengajuan_vendor_id', $payment->id)->update(['finance_pengajuan_id' => null, 'finance_detail_id' => null, 'updated_at' => now()]);
+                }
+                $km = DB::table('kreditor_mutasi')->whereNull('pengajuan_vendor_id')->where('finance_pengajuan_id', $id)->where('finance_detail_id', $detailId)->lockForUpdate()->get();
+                abort_if($km->contains('status', 'posted'), 422, 'Pembayaran Kreditor sudah terealisasi; rekonsiliasi dahulu');
+                DB::table('kreditor_mutasi')->whereIn('id', $km->pluck('id'))->update(['status' => 'hold', 'finance_pengajuan_id' => null, 'finance_detail_id' => null, 'updated_at' => now()]);
                 $detail->delete();
 
                 // Totals are derived by the existing detail view; meta has no total columns.
-                return ['status' => true, 'message' => 'Item berhasil dihapus'];
+                return ['status' => true, 'vendor_held' => $linked->isNotEmpty(), 'message' => $linked->isNotEmpty() ? 'Item dihapus dan Vendor Payment dipindahkan ke Hold.' : 'Item berhasil dihapus'];
             });
         } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
             return response()->json(['status' => false, 'message' => $e->getMessage()], $e->getStatusCode());
@@ -1387,6 +2087,10 @@ class PengajuanController extends Controller
         try {
             $pengajuan = Pengajuan::with('files')->findOrFail($id);
 
+            if (in_array($pengajuan->request_type, ['purchase_request', 'payment_request'], true)) {
+                DB::rollBack();
+                return response()->json(['message' => 'Pengajuan PR/Payment Request tidak dapat dihapus melalui flow lama'], 422);
+            }
             // 🔥 VALIDASI: hanya owner yang boleh delete
             if ($pengajuan->user_id != auth()->id()) {
                 return response()->json([
@@ -1395,7 +2099,7 @@ class PengajuanController extends Controller
                 ], 403);
             }
 
-            if ($pengajuan->type_pengajuan === 'Director' && DB::table('pengajuan_vendor')->where('pengajuan_id', $id)->exists()) {
+            if ($pengajuan->type_pengajuan === 'Director' && (DB::table('pengajuan_vendor')->where('pengajuan_id', $id)->exists() || DB::table('kreditor')->where('pengajuan_id', $id)->exists())) {
                 DB::rollBack();
                 return response()->json(['status' => false, 'message' => 'Pengajuan sudah memiliki histori pembayaran'], 422);
             }
@@ -1403,6 +2107,10 @@ class PengajuanController extends Controller
             // =========================
             // 🔥 HAPUS FILE STORAGE
             // =========================
+            if (DB::table('pengajuan_vendor')->where('finance_pengajuan_id', $id)->exists() || DB::table('kreditor_mutasi')->where('finance_pengajuan_id', $id)->exists()) {
+                DB::rollBack();
+                return response()->json(['status' => false, 'message' => 'Pengajuan terhubung Vendor Payment; rekonsiliasi dahulu.'], 422);
+            }
             foreach ($pengajuan->files as $file) {
                 if ($file->file_path && Storage::disk('public')->exists($file->file_path)) {
                     Storage::disk('public')->delete($file->file_path);

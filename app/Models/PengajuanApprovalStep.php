@@ -12,6 +12,7 @@ class PengajuanApprovalStep extends Model
         'user_name',
         'status',
         'approved_at',
+        'note'
     ];
 
     public function pengajuan()
