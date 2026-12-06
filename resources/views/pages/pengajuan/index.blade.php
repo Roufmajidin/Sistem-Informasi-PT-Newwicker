@@ -2984,8 +2984,10 @@
             });
 
             function directorSavedThumb(f, esc) {
-                const url = esc(f.director_url);
-                return `<button type="button" class="director-thumb director-saved-thumb" data-url="${url}" aria-label="Zoom image"><img src="${url}" alt="Attachment"><span>🔍</span></button>`;
+                const rawUrl = f.director_url;
+                if (!rawUrl) return '<small class="text-muted">URL foto tidak tersedia</small>';
+                const url = esc(rawUrl).replace(/"/g, '&quot;');
+                return `<button type="button" class="director-thumb director-saved-thumb" data-url="${url}" aria-label="Zoom image"><img src="${url}" alt="Attachment" onerror="this.style.display='none';this.nextElementSibling.textContent='Foto gagal dimuat';this.nextElementSibling.style.opacity='1';this.nextElementSibling.style.fontSize='9px'"><span>🔍</span></button>`;
             }
             $(document).on('input', '.director-description, .director-remark', function() {
                 this.style.height = 'auto';
@@ -4401,11 +4403,7 @@
                                     esc(r.approval_remark)].map((v, j) =>
                                 `<td style="border:1px solid #333;padding:8px;vertical-align:top;text-align:${[4, 6, 7].includes(j) ? 'right' : j === 0 ? 'center' : 'left'};${[4, 6, 7].includes(j) ? 'white-space:nowrap' : 'white-space:pre-wrap;overflow-wrap:anywhere'}">${v}</td>`
                                 ).join('')
-                        } < /tr>`).join('')}</tbody > < tfoot > < tr style = "background:#fff" > < td colspan = "7"
-                style = "border:1px solid #333;padding:9px;text-align:right" > < b > Grand Total < /b></td > <
-                td style = "border:1px solid #333;padding:9px;text-align:right;white-space:nowrap" > < b > $ {
-                    money(rows.reduce((a, r) => a + Number(r.total || 0), 0))
-                } < /b></td > < td style = "border:1px solid #333" > < /td></tr > < /tfoot></table > < /div>`;
+                        }</tr>`).join('')}</tbody><tfoot><tr style="background:#fff"><td colspan="7" style="border:1px solid #333;padding:9px;text-align:right"><b>Grand Total</b></td><td style="border:1px solid #333;padding:9px;text-align:right;white-space:nowrap"><b>${money(rows.reduce((a, r) => a + Number(r.total || 0), 0))}</b></td><td colspan="3" style="border:1px solid #333"></td></tr></tfoot></table></div>`;
                         contentHtml +=
                         `<div style="max-width:100%;overflow-x:auto"><h6>Record Finance</h6>${nwHistoryTable(res.record_payments||[])}</div>`;
                         if ((res.files || []).some(f => f.type === 'image' && !f.pengajuan_divisi_id)) contentHtml +=
