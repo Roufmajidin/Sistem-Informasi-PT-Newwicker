@@ -1282,7 +1282,7 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/pengajuan/finance-attachment-image/{fileId}', [PengajuanController::class, 'financeAttachmentImage']);
         Route::post('/pengajuan/{id}/finance-append', [PengajuanController::class, 'appendFinanceDetails']);
-       Route::post('/pengajuan/approver-edit/{id}', [\App\Http\Controllers\PengajuanController::class, 'approverEdit']);
+        Route::post('/pengajuan/approver-edit/{id}', [\App\Http\Controllers\PengajuanController::class, 'approverEdit']);
         Route::get(
             '/pengajuan/vendor-drafts',
             [\App\Http\Controllers\PengajuanController::class, 'vendorDrafts']
@@ -1484,8 +1484,10 @@ Route::middleware('auth')->group(function () {
 
     Route::get('/produksi/mn', [ProduksiMnController::class, 'index'])->name('produksi.mn');
     Route::get('/produksi/monitoring-finishing', [ProduksiMnController::class, 'monitoringFinishing']);
-Route::post('/pengajuan/approval-note/{id}',
-    [PengajuanController::class, 'saveApprovalNote']);
+    Route::post(
+        '/pengajuan/approval-note/{id}',
+        [PengajuanController::class, 'saveApprovalNote']
+    );
     Route::get(
         '/qc-report/{inspectSchedule}',
         [ProduksiMnController::class, 'qcReport']
