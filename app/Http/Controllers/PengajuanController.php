@@ -1283,6 +1283,10 @@ class PengajuanController extends Controller
                 $items = $v['pr_items'] ?? [];
                 abort_if($p->request_type !== 'photo_request' && !$items,422,'Item wajib diisi');
                 abort_if($p->request_type === 'photo_request' && $items,422,'Jenis pengajuan tidak boleh diubah');
+                if ($p->request_type === 'photo_request') {
+                    $hasExistingPhoto = DB::table('pengajuan_files')->where('pengajuan_id',$id)->whereNull('pengajuan_divisi_id')->where('type','image')->whereNotNull('file_path')->where('file_path','!=','')->exists();
+                    abort_if(!$hasExistingPhoto && empty($v['proposal_images']),422,'Foto wajib diisi');
+                }
                 $saveFile = function ($img,$did) use ($id,&$paths) {
                     $path=$img->store('pengajuan','public');
                     if (!$path) throw new \RuntimeException('Upload gagal');

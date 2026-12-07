@@ -3032,9 +3032,15 @@
                 directorTotals();
             });
             let nwFullEditId = null;
+            let nwEditPhotoCount = 0;
+            function nwExistingPhoto(f) {
+                const url = "/storage/" + encodeURI(String(f.file_path));
+                return $('<a target="_blank" rel="noopener">').attr("href",url).css({display:"inline-block",margin:"4px"}).append($('<img alt="Foto existing">').attr("src",url).css({width:"90px",height:"75px",objectFit:"contain",border:"1px solid #ddd"}), $('<small>').css("display","block").text("Foto existing"));
+            }
             function nwClearFullEdit() {
                 if (!nwFullEditId) return;
                 nwFullEditId = null;
+                nwEditPhotoCount = 0;
                 $('#nw-edit-existing-files').remove();
                 $('#form-pengajuan')[0].reset();
                 $('#form-pengajuan [name="type_pengajuan"],#nw-pr-type').prop('disabled',false).css('pointer-events','');
@@ -3070,7 +3076,14 @@
                     nwPrVisibility();
                     $('#nw-pr-rows').empty();
                     $('#nw-borongan').prop('checked',(res.pr_items||[]).some(i=>i.category==='Upah Borongan'));
-                    res.pr_items.forEach(i=>nwPrRow({...i,edit_id:i.id,description:i.description||i.nama_barang,invoice_date:String(i.invoice_date||'').slice(0,10)}));
+                    const existingPhotos = (res.files || []).filter(f => f.type === 'image' && f.file_path);
+                    const headerPhotos = existingPhotos.filter(f => !f.pengajuan_divisi_id);
+                    nwEditPhotoCount = headerPhotos.length;
+                    res.pr_items.forEach(i=> {
+                        nwPrRow({...i,edit_id:i.id,description:i.description||i.nama_barang,invoice_date:String(i.invoice_date||'').slice(0,10)});
+                        const cell = $('#nw-pr-rows tr:last input[type=file]').first().closest('td');
+                        existingPhotos.filter(f=>Number(f.pengajuan_divisi_id)===Number(i.id)).forEach(f=>cell.append(nwExistingPhoto(f)));
+                    });
                     nwBorongan();
                     nwPrCalc();
                     $('#divisi-section select').prop('disabled',false).val(res.divisi_id).css('pointer-events','none');
@@ -3084,7 +3097,9 @@
                     $('#modal-pengajuan .nw-pengajuan-title-wrap h4').text('Edit Pengajuan A-'+id);
                     $('#modal-pengajuan .nw-pengajuan-title-wrap small').text('Update data pengajuan existing');
                     $('#btn-submit').text('Update Pengajuan');
-                    $('#nw-pr-section').prepend($('<div id="nw-edit-existing-files" class="alert alert-info">').text('Lampiran existing dipertahankan. Foto baru dapat ditambahkan. Susunan approver tidak diubah.'));
+                    const existingBox = $('<div id="nw-edit-existing-files" class="alert alert-info">').text('Lampiran existing dipertahankan. Foto baru dapat ditambahkan. Susunan approver tidak diubah.');
+                    headerPhotos.forEach(f=>existingBox.append(nwExistingPhoto(f)));
+                    $('#nw-pr-section').prepend(existingBox);
                 } catch(e) { Swal.fire('Gagal',e.responseJSON?.message||e.message||'Gagal membuka edit','error'); }
             }
             $(document).on('click','.nw-full-edit',function(){nwOpenFullEdit($(this).data('id'));});
@@ -5630,6 +5645,15 @@
 
                         let formData = new FormData(form);
                         if (nwFullEditId) {
+                            if ($('#nw-pr-type').val() === 'photo_request' && !nwEditPhotoCount && !nwProposalFiles.length) {
+                                Swal.fire('Tambahkan minimal satu foto', '', 'warning'); return;
+                            }
+                            for (const [key,value] of Array.from(formData.entries())) {
+                                if (value instanceof File && !value.name && !value.size) {
+                                    const retained = formData.getAll(key).filter(v => !(v instanceof File && !v.name && !v.size));
+                                    formData.delete(key); retained.forEach(v=>formData.append(key,v));
+                                }
+                            }
                             formData.set('full_edit','1');
                             formData.set('_token',@json(csrf_token()));
                             nwProposalFiles.forEach(file=>formData.append('proposal_images[]',file));
