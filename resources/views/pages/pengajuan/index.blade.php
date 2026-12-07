@@ -144,6 +144,7 @@
                     <select id="filter-type" class="form-control" style="width:180px;">
 
                         <option value="">-- Pilih --</option>
+                        <option value="My Approval">My Approval</option>
 
                         @if (auth()->user()?->hasAccess('pengajuan_all_divisi'))
                             <option value="All Divisi">All Divisi</option>
@@ -1406,18 +1407,10 @@
 
                         <div class="form-group mb-0" id="urgent-section">
                             <label class="nw-label">Prioritas</label>
-                            <div class="nw-radio-group">
-                                <label class="nw-radio-card">
-                                    <input type="radio" name="urgent" value="1">
-                                    <span class="nw-radio-dot"></span>
-                                    <span><strong>Urgent</strong><small>Perlu diproses segera</small></span>
-                                </label>
-                                <label class="nw-radio-card active">
-                                    <input type="radio" name="urgent" value="0" checked>
-                                    <span class="nw-radio-dot"></span>
-                                    <span><strong>Normal</strong><small>Proses sesuai antrean</small></span>
-                                </label>
-                            </div>
+                            <select name="urgent" class="form-control nw-control">
+                                <option value="0" selected>Normal</option>
+                                <option value="1">Urgent</option>
+                            </select>
                         </div>
                     </div>
 
@@ -2857,12 +2850,14 @@
                 nwProposalFiles = [];
                 nwProposalPreview();
                 if (active) {
-                    $('#divisi-section,#keterangan-section').appendTo('#nw-pr-info-slot').show();
+                    $('#divisi-section,#keterangan-section,#urgent-section').appendTo('#nw-pr-info-slot').show();
+                    $('#urgent-section select').prop('disabled', false);
                     $('#divisi-section select').val(nwLoginDivision).css('pointer-events', 'none');
                     $('#normal-information-card').hide();
-                    $('#no-spk-section,#camera-section,#urgent-section,#preview-container').hide();
+                    $('#no-spk-section,#camera-section,#preview-container').hide();
                 } else {
                     $('#divisi-section').insertBefore('#camera-section').find('select').css('pointer-events', '');
+                    $('#urgent-section').appendTo('#normal-information-card').toggle($(this).val() === 'Spk');
                     $('#preview-container').show();
                 }
                 nwPrVisibility();
@@ -4378,6 +4373,22 @@
                                     metaHtml;
                             }
                             $('#view-meta').html(metaHtml);
+                            if (res.can_approver_edit) {
+                                const edit = $('<button type="button" class="btn btn-warning btn-sm mb-2">Edit Pengajuan</button>');
+                                if (Number(res.user_id) === Number(window.authUserIdd)) edit.text('Edit Pengajuan (Made By)');
+                                edit.on('click', async function () {
+                                    const form = $('<div style="text-align:left">').append($('<label>').text('Keterangan'), $('<textarea class="form-control" id="nw-edit-note" maxlength="2000" rows="4">').val(res.keterangan || ''), $('<label class="mt-2">').text('Need by Date'), $('<input type="date" class="form-control" id="nw-edit-need">').val(String(res.need_date || '').slice(0,10)));
+                                    if (res.type_pengajuan === 'All Divisi') form.append($('<label class="mt-2">').text('Priority'), $('<select class="form-control" id="nw-edit-urgent">').append($('<option value="0">').text('Normal'), $('<option value="1">').text('Urgent')).val(Number(res.urgent) === 1 ? '1' : '0'));
+                                    const result = await Swal.fire({title:'Edit Pengajuan', html:form[0], showCancelButton:true, confirmButtonText:'Save', preConfirm:()=>({keterangan:$('#nw-edit-note').val(),need_date:$('#nw-edit-need').val() || null,...($('#nw-edit-urgent').length ? {urgent:$('#nw-edit-urgent').val()} : {})})});
+                                    if (!result.isConfirmed) return;
+                                    try {
+                                        await $.ajax({url:'/pengajuan/approver-edit/'+Number(res.id),method:'POST',data:{...result.value,_token:@json(csrf_token())}});
+                                        openPengajuanDetail(res.id); pgLoad(true);
+                                    } catch(e) { Swal.fire('Gagal',e.responseJSON?.message || 'Perubahan tidak tersimpan','error'); }
+                                });
+                                $('#view-meta').prepend(edit);
+                            }
+
 
                             let contentHtml = '';
                             if (res.user_id == window.authUserIdd && res.type_pengajuan !== 'Director' && !res

@@ -1406,7 +1406,8 @@ class PengajuanController extends Controller
         $negative = array_values(array_map(fn($id) => abs((int) $id), array_filter($ids, fn($id) => $id < 0)));
         $vendors = DB::table('pengajuan_vendor as v')->join('pengajuans as p', 'p.id', '=', 'v.pengajuan_id')->whereIn('v.id', $positive)->orderBy('v.id')->lockForUpdate()->get(['v.*', 'p.bank_account', 'p.vendor_name'])->map(function ($v) {
             $v->no_telp = $this->draftVendorPhone($v->vendor_name);
-            return $v; });
+            return $v;
+        });
         $mutasi = $this->kreditorDraftQuery()->whereIn('m.id', $negative)->where('m.status', '!=', 'hold')->orderBy('m.id')->lockForUpdate()->get(['m.*', 'k.description', 'k.supplier as vendor_name', 'k.no_po', 'k.no_invoice_spk', 'k.kategori', 'k.bank_account'])->map(fn($m) => $this->kreditorDraftRow($m));
         return $vendors->concat($mutasi);
     }
@@ -2167,5 +2168,4 @@ class PengajuanController extends Controller
             ], 500);
         }
     }
-
 }

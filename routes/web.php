@@ -1282,6 +1282,7 @@ Route::middleware('auth')->group(function () {
 
         Route::get('/pengajuan/finance-attachment-image/{fileId}', [PengajuanController::class, 'financeAttachmentImage']);
         Route::post('/pengajuan/{id}/finance-append', [PengajuanController::class, 'appendFinanceDetails']);
+       Route::post('/pengajuan/approver-edit/{id}', [\App\Http\Controllers\PengajuanController::class, 'approverEdit']);
         Route::get(
             '/pengajuan/vendor-drafts',
             [\App\Http\Controllers\PengajuanController::class, 'vendorDrafts']
