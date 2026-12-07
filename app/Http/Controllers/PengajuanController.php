@@ -42,6 +42,31 @@ class PengajuanController extends Controller
         }
         DB::table('pengajuan_approval_steps')->insert($inserts);
     }
+
+    private function scheduleApprovalNotice(int $id, string $type): void
+    {
+        try {
+            $parent = Pengajuan::findOrFail($id);
+            $steps = DB::table('pengajuan_approval_steps')->where('pengajuan_id', $id)->orderBy('step_order')->get();
+            if ($steps->isEmpty()) return;
+            $next = $steps->first(fn($s) => $s->status !== 'approved');
+            $recipient = $parent->status === 'pending' && $next && $next->status === 'pending'
+                ? $this->approvalNoteOwner($next, $parent) : 0;
+            $kind = $type;
+            if (in_array($parent->status, ['approved', 'rejected'], true)) {
+                $recipient = (int) $parent->user_id;
+                $kind = $parent->status;
+            }
+            if (!$recipient) return;
+            $actor = (string) auth()->user()->name;
+            $key = $kind . ':' . ($next->id ?? $steps->last()->id);
+            DB::afterCommit(function () use ($id, $recipient, $actor, $kind, $key) {
+                try { app(\App\Services\PengajuanNotifier::class)->send($id, $recipient, $actor, $kind, $key); }
+                catch (\Throwable $e) { Log::warning('Approval notification failed', ['id'=>$id, 'error'=>$e->getMessage()]); }
+            });
+        } catch (\Throwable $e) { Log::warning('Approval notification scheduling failed', ['id'=>$id, 'error'=>$e->getMessage()]); }
+    }
+
     private function dynamicApprove($id)
     {
         return DB::transaction(function () use ($id) {
@@ -76,6 +101,7 @@ class PengajuanController extends Controller
                 DB::table('pengajuans')->where('id', $p->id)->update(['status' => $count ? 'approved' : 'rejected', 'approved_date' => now()]);
             }
             DB::table('pengajuan_approval_steps')->where('id', $id)->update(['status' => $final && !$count ? 'rejected' : 'approved', 'acted_by_user_id' => auth()->id(), 'approved_at' => now(), 'updated_at' => now()]);
+            $this->scheduleApprovalNotice((int) $p->id, 'next');
             return response()->json(['success' => true, 'message' => 'Approval tersimpan']);
         });
     }
@@ -213,6 +239,7 @@ class PengajuanController extends Controller
                         DB::table('pengajuan_files')->insert(['pengajuan_id' => $id, 'pengajuan_divisi_id' => $did, 'file_path' => $path, 'type' => 'image', 'created_at' => now(), 'updated_at' => now()]);
                     }
                 }
+                $this->scheduleApprovalNotice((int) $id, 'created');
                 return response()->json(['status' => true, 'message' => 'Pengajuan berhasil disimpan', 'pengajuan_id' => $id]);
             });
         } catch (\Throwable $e) {
@@ -313,6 +340,7 @@ class PengajuanController extends Controller
                     DB::table('pengajuan_files')->insert(['pengajuan_id' => $pengajuan->id, 'file_path' => $path, 'type' => 'image', 'created_at' => now(), 'updated_at' => now()]);
                 }
                 $this->saveDynamicApprovers($request, $pengajuan->id);
+                $this->scheduleApprovalNotice((int) $pengajuan->id, 'created');
                 DB::commit();
                 return response()->json(['status' => true, 'message' => 'Pengajuan Director berhasil disimpan']);
             }
@@ -655,7 +683,7 @@ class PengajuanController extends Controller
                 }
 
                 PengajuanApprovalStep::insert($insertSteps);
-
+                $this->scheduleApprovalNotice((int) $pengajuan->id, 'created');
                 DB::commit();
 
                 return response()->json([
@@ -1767,6 +1795,7 @@ class PengajuanController extends Controller
                     ]);
             }
 
+            $this->scheduleApprovalNotice((int) $parent->id, 'next');
             DB::commit();
 
             return response()->json([

@@ -458,6 +458,12 @@
                                 </li> --}}
 
                                 {{-- Network monitor: sebelum Messages, tanpa reload halaman --}}
+                                @auth
+<li class="nav-item" id="nw-approval-notice" style="position:relative;display:flex;align-items:center;margin-right:8px;font:13px Arial,sans-serif">
+<button type="button" id="nw-an-toggle" title="Approval notifications" aria-label="Approval notifications" style="position:relative;background:transparent;color:#344054;border:0;padding:8px;cursor:pointer"><i class="material-icons" style="font-size:23px">assignment_turned_in</i> <span id="nw-an-count"></span></button>
+<div id="nw-an-panel" hidden style="position:absolute;top:100%;right:0;z-index:1050;background:white;color:#173653;border:1px solid #cbd5e1;border-radius:10px;padding:12px;width:min(340px,85vw);max-height:55vh;overflow:auto;box-shadow:0 8px 24px #0002">
+<strong>Approval Notifications</strong> <button type="button" id="nw-an-voice">Enable voice</button><div id="nw-an-status" role="status"></div><div id="nw-an-list"></div></div></li>
+@endauth
                                 <li class="nav-item" id="nw-network-nav"
                                     style="display:flex;align-items:center;margin-right:9px">
                                     <div id="nw-network-indicator" role="status" aria-live="polite"
@@ -2282,6 +2288,30 @@
                         </script>
                     @endif
 
-        </body>
+        @auth
+<script>
+(()=>{
+const uid=@json(auth()->id()), base=@json(url('/approval-notifications')), target=@json(url('/pengajuan')), csrf=@json(csrf_token());
+const key=@json(config('broadcasting.connections.pusher.key')), cluster=@json(config('broadcasting.connections.pusher.options.cluster'));
+const el=id=>document.getElementById('nw-an-'+id), pref='nw-approval-voice-'+uid;
+let enabled=true, unlocked=!!navigator.userActivation?.hasBeenActive, pending=[], items=[], seen=new Set(), unread=0, pusher, channel, disposed=false;
+try{enabled=localStorage.getItem(pref)!=='0'}catch(e){}
+function speak(message){if(!enabled||!window.speechSynthesis)return;if(!unlocked&&!navigator.userActivation?.hasBeenActive){pending.push(message);voiceLabel();return;} const u=new SpeechSynthesisUtterance(message);u.lang='en-US';const voices=speechSynthesis.getVoices();u.voice=voices.find(v=>/Google US English/i.test(v.name))||voices.find(v=>v.lang==='en-US')||null;u.rate=.95;u.onerror=e=>{if(e.error==='not-allowed'){unlocked=false;pending.push(message);voiceLabel();}else console.warn('Approval voice',e.error);};speechSynthesis.speak(u);}
+function voiceLabel(){el('voice').textContent=enabled?'Voice ON':'Voice OFF';el('voice').title=enabled&&!unlocked?'Click anywhere once to allow browser audio':'Toggle voice';}
+function unlock(){unlocked=true;voiceLabel();const queued=pending.splice(0);if(enabled)queued.forEach(speak);}
+document.addEventListener('click',unlock);
+el('voice').onclick=()=>{enabled=!enabled;try{localStorage.setItem(pref,enabled?'1':'0')}catch(e){}if(!enabled){pending=[];window.speechSynthesis?.cancel();}voiceLabel();if(enabled)unlock();};voiceLabel();
+el('toggle').onclick=()=>{el('panel').hidden=!el('panel').hidden;if(!el('panel').hidden)load();};
+function render(){el('count').textContent=unread?'('+unread+')':'';const list=el('list');list.replaceChildren();for(const n of items){const row=document.createElement('div');row.style.cssText='border-top:1px solid #ddd;padding:10px 0';const title=document.createElement('strong');title.textContent=n.title+' · A-'+n.pengajuan_id;const msg=document.createElement('p');msg.textContent=n.message;const a=document.createElement('a');a.href=target+'?ref='+encodeURIComponent(n.pengajuan_id);a.textContent='Review request';a.onclick=async e=>{e.preventDefault();try{await fetch(base+'/'+n.id+'/read',{method:'POST',headers:{'X-CSRF-TOKEN':csrf,Accept:'application/json'}})}finally{location.href=a.href}};row.append(title,msg,a);list.append(row);}}
+async function load(){try{const r=await fetch(base,{headers:{Accept:'application/json'},cache:'no-store'});if(!r.ok)throw Error();const data=await r.json();if(disposed)return;items=data.notifications;unread=data.unread;render();}catch(e){if(!disposed)el('status').textContent='Unable to load notifications';}}
+function receive(n){if(disposed||seen.has(String(n.id)))return;seen.add(String(n.id));if(!items.some(x=>String(x.id)===String(n.id))){items.unshift(n);items=items.slice(0,30);unread++;}render();el('panel').hidden=false;speak(n.message);}
+function connect(){if(disposed)return;if(!window.Pusher||!key){el('status').textContent='Pusher unavailable';return;}pusher=new Pusher(key,{cluster:cluster||'ap1',forceTLS:true,channelAuthorization:{endpoint:@json(url('/broadcasting/auth')),transport:'ajax',headers:{'X-CSRF-TOKEN':csrf,Accept:'application/json'}}});channel=pusher.subscribe('private-pengajuan.user.'+uid);channel.bind('notification.created',receive);channel.bind('pusher:subscription_succeeded',()=>{el('status').textContent='Live · Online';load()});channel.bind('pusher:subscription_error',()=>{el('status').textContent='Realtime unavailable'});}
+function cleanup(){disposed=true;document.removeEventListener('click',unlock);if(pusher)pusher.disconnect();document.getElementById('nw-approval-notice')?.remove();}
+document.addEventListener('turbo:before-cache',cleanup,{once:true});load();if(window.Pusher)connect();else{const s=document.createElement('script');s.src='https://js.pusher.com/8.4.0/pusher.min.js';s.onload=connect;s.onerror=()=>{el('status').textContent='Pusher script failed';};document.head.append(s);}
+})();
+</script>
+@endauth
+
+</body>
 
         </html>

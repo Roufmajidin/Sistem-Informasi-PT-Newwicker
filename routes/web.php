@@ -1987,3 +1987,22 @@ Route::middleware('auth')->group(function () {
     )->name('spk.bahan-baku.keterangan');
 
 });
+
+// ============================================
+// PENGAJUAN VOICE NOTIFICATION
+// ============================================
+Route::middleware('auth')
+    ->prefix('approval-notifications')
+    ->group(function () {
+
+        Route::get('/', [
+            \App\Http\Controllers\PengajuanNotificationController::class,
+            'index'
+        ]);
+
+        Route::post('/{id}/read', [
+            \App\Http\Controllers\PengajuanNotificationController::class,
+            'read'
+        ])->whereNumber('id');
+
+    });

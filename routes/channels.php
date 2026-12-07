@@ -55,3 +55,4 @@ Broadcast::channel('pengajuan-harga.user.{id}', function ($user, $id) {
 
     return $sameUser && $hasAccess;
 });
+Broadcast::channel('pengajuan.user.{id}', function ($user,$id) { return (int)$user->id === (int)$id; });
