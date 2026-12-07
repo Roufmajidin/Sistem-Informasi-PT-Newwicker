@@ -3626,6 +3626,7 @@
                                     data-user="${item.user ? item.user.name : '-'}"
                                     data-date="${item.created_at}"
                                 > QR</button>
+                             ${Number(item.user_id) === Number(window.authUserIdd) ? `<button type="button" class="btn btn-sm btn-outline-primary nw-copy-pengajuan" data-id="${Number(item.id)}"><i class="fa fa-link"></i> Copy Link</button>` : ''}
                              ${btnEdit}
                              ${btnExport}
                              ${btnDelete}
@@ -3729,6 +3730,31 @@
             $(document).on('click', '.btn-view-pengajuan', function() {
                 let id = $(this).data('id');
                 openPengajuanDetail(id);
+            });
+
+            $(document).on('click', '.nw-copy-pengajuan', async function() {
+                const id = String($(this).data('id'));
+                if (!/^[1-9]\d*$/.test(id)) return;
+                const url = new URL(window.location.href);
+                url.search = '';
+                url.hash = '';
+                url.searchParams.set('ref', id);
+                try {
+                    if (!navigator.clipboard || !window.isSecureContext) throw new Error('Clipboard unavailable');
+                    await navigator.clipboard.writeText(url.href);
+                    Swal.fire({icon:'success', title:'Link copied', timer:1200, showConfirmButton:false});
+                } catch (e) {
+                    const field = document.createElement('textarea');
+                    field.value = url.href;
+                    field.style.cssText = 'position:fixed;left:-9999px;top:0';
+                    document.body.appendChild(field);
+                    field.select();
+                    let copied = false;
+                    try { copied = document.execCommand('copy'); } catch (_) {}
+                    field.remove();
+                    if (copied) Swal.fire({icon:'success', title:'Link copied', timer:1200, showConfirmButton:false});
+                    else Swal.fire({title:'Copy Link', input:'text', inputValue:url.href, confirmButtonText:'Tutup'});
+                }
             });
 
             function getQueryParam(param) {
@@ -4041,7 +4067,7 @@
                 const params = new URLSearchParams(location.search);
                 if (params.get('tab') === 'vendor-payment') $('#vp-tab').trigger('click');
                 const id = params.get('finance_detail');
-                if (id && /^\d+$/.test(id)) openPengajuanDetail(id);
+                if (!params.get('ref') && !params.get('pengajuan_id') && id && /^\d+$/.test(id)) openPengajuanDetail(id);
             });
             $(document).on('click', '#vp-tab', () => {
                 $('#vp-original').hide();
@@ -4459,6 +4485,9 @@
                                     metaHtml;
                             }
                             $('#view-meta').html(metaHtml);
+                            if (Number(res.user_id) === Number(window.authUserIdd)) {
+                                $('#view-meta').prepend($('<button type="button" class="btn btn-outline-primary btn-sm mb-2 mr-2 nw-copy-pengajuan"><i class="fa fa-link"></i> Copy Link</button>').attr('data-id', Number(res.id)));
+                            }
                             if (res.can_approver_edit) {
                                 const edit = $('<button type="button" class="btn btn-warning btn-sm mb-2">Edit Pengajuan</button>');
                                 if (Number(res.user_id) === Number(window.authUserIdd)) edit.text('Edit Pengajuan (Made By)');
@@ -5189,9 +5218,9 @@
             }
             $(document).ready(function() {
 
-                let pengajuanId = getQueryParam('pengajuan_id');
+                let pengajuanId = getQueryParam('ref') || getQueryParam('pengajuan_id');
 
-                if (pengajuanId) {
+                if (pengajuanId && /^[1-9]\d*$/.test(pengajuanId)) {
 
                     console.log('AUTO OPEN:', pengajuanId);
 
@@ -6167,7 +6196,7 @@
                 });
 
             }
-            let currentPengajuanId = getQueryParam('pengajuan_id');
+            let currentPengajuanId = getQueryParam('ref') || getQueryParam('pengajuan_id');
 
             $(document).on('click', '#btn-chat', function() {
                 console.log('CHAT CLICKED', currentPengajuanId);
