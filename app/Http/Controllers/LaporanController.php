@@ -1604,12 +1604,21 @@ class LaporanController extends Controller
                 ->when($category !== 'all', fn($q) => $q->whereRaw('LOWER(TRIM(jenis)) = ?', [$category]))
                 ->orderBy('nama_barang')->orderBy('id')->get();
             $this->applyWarehouseBalances($rows);
-            return response()->json(['as_of' => now()->format('d/m/Y H:i:s'), 'rows' => $rows->map(fn($r) => [
-                'id' => $r->id, 'name' => $r->nama_barang, 'code' => $r->kode_barang,
-                'category' => $r->jenis, 'price' => (float) $r->harga,
-                'opening' => (float) $r->stok_awal, 'opname' => Carbon::parse($r->opname_at)->format('d/m/Y H:i:s'),
-                'in' => $r->total_in, 'out' => $r->total_out, 'balance' => $r->saldo,
-            ])->values()]);
+            return response()->json([
+                'as_of' => now()->format('d/m/Y H:i:s'),
+                'rows' => $rows->map(fn($r) => [
+                    'id' => $r->id,
+                    'name' => $r->nama_barang,
+                    'code' => $r->kode_barang,
+                    'category' => $r->jenis,
+                    'price' => (float) $r->harga,
+                    'opening' => (float) $r->stok_awal,
+                    'opname' => Carbon::parse($r->opname_at)->format('d/m/Y H:i:s'),
+                    'in' => $r->total_in,
+                    'out' => $r->total_out,
+                    'balance' => $r->saldo,
+                ])->values()
+            ]);
         }
 
         $jenisOptions = Stok::query()
@@ -1678,8 +1687,15 @@ class LaporanController extends Controller
 
         // Same balance implementation used by Inventory and exportOpname.
         $summaryRows = (clone $base)->get([
-            'id', 'kode_barang', 'nama_barang', 'jenis', 'satuan', 'harga',
-            'stok_awal', 'is_opname', 'opname_at'
+            'id',
+            'kode_barang',
+            'nama_barang',
+            'jenis',
+            'satuan',
+            'harga',
+            'stok_awal',
+            'is_opname',
+            'opname_at'
         ]);
         $this->applyWarehouseBalances($summaryRows);
         $summaryRows->each(function ($stok) {
@@ -1781,7 +1797,11 @@ class LaporanController extends Controller
 
             ->selectRaw("COALESCE(SUM(CASE WHEN transaksi_stoks.tipe = 'out' THEN transaksi_stoks.qty * COALESCE(stoks.harga, 0) ELSE 0 END), 0) AS stock_out")
 
-            ->groupByRaw("DATE(transaksi_stoks.tanggal), LOWER(TRIM(COALESCE(stoks.jenis, '')))")
+            ->groupByRaw("
+    DATE(transaksi_stoks.tanggal),
+    LOWER(TRIM(COALESCE(stoks.jenis, ''))),
+    stoks.jenis
+")
 
             ->orderBy('event_date')
 
