@@ -83,8 +83,7 @@
                     href="{{ route('kreditor.index', ['tab' => $key, 'q' => request('q')]) }}">{{ $label }}</a>
             @endforeach
             {{-- <span class="nav-link disabled">Kontrabon <small>Coming Soon</small></span> --}}
-            <span class="nav-link disabled"
-                aria-disabled="true">SPK <small>Coming Soon</small></span>
+            <span class="nav-link disabled" aria-disabled="true">SPK <small>Coming Soon</small></span>
         </div>
         @if (session('success'))
             <div class="alert alert-success">{{ session('success') }}</div>

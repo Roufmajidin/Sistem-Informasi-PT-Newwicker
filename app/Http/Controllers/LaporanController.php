@@ -1596,6 +1596,22 @@ class LaporanController extends Controller
 
 
 
+        // On-demand detail uses the exact same filtered Inventory balance source.
+        if ($request->has('stock_movement_detail')) {
+            $category = (string) $request->query('stock_movement_detail');
+            abort_unless(in_array($category, ['all', 'bahan baku', 'bahan penolong'], true), 422);
+            $rows = (clone $base)
+                ->when($category !== 'all', fn($q) => $q->whereRaw('LOWER(TRIM(jenis)) = ?', [$category]))
+                ->orderBy('nama_barang')->orderBy('id')->get();
+            $this->applyWarehouseBalances($rows);
+            return response()->json(['as_of' => now()->format('d/m/Y H:i:s'), 'rows' => $rows->map(fn($r) => [
+                'id' => $r->id, 'name' => $r->nama_barang, 'code' => $r->kode_barang,
+                'category' => $r->jenis, 'price' => (float) $r->harga,
+                'opening' => (float) $r->stok_awal, 'opname' => Carbon::parse($r->opname_at)->format('d/m/Y H:i:s'),
+                'in' => $r->total_in, 'out' => $r->total_out, 'balance' => $r->saldo,
+            ])->values()]);
+        }
+
         $jenisOptions = Stok::query()
 
             ->where('is_opname', true)
@@ -1660,57 +1676,15 @@ class LaporanController extends Controller
 
 
 
-        $totals = (clone $movementBase)
-
-            ->select('transaksi_stoks.stok_id')
-
-            ->selectRaw("COALESCE(SUM(CASE WHEN transaksi_stoks.tipe = 'in' THEN transaksi_stoks.qty ELSE 0 END), 0) AS total_in")
-
-            ->selectRaw("COALESCE(SUM(CASE WHEN transaksi_stoks.tipe = 'out' THEN transaksi_stoks.qty ELSE 0 END), 0) AS total_out")
-
-            ->groupBy('transaksi_stoks.stok_id')
-
-            ->get()->keyBy('stok_id');
-
-
-
-        // Summary dihitung dari seluruh stok terfilter, bukan hanya halaman pagination.
-
+        // Same balance implementation used by Inventory and exportOpname.
         $summaryRows = (clone $base)->get([
-
-            'id',
-
-            'kode_barang',
-
-            'nama_barang',
-
-            'jenis',
-
-            'satuan',
-
-            'harga',
-
-            'stok_awal',
-
-            'opname_at'
-
-        ])->map(function ($stok) use ($totals) {
-
-            $t = $totals->get($stok->id);
-
-            $stok->total_in = (float) ($t->total_in ?? 0);
-
-            $stok->total_out = (float) ($t->total_out ?? 0);
-
-            $stok->saldo = (float) ($stok->stok_awal ?? 0) + $stok->total_in - $stok->total_out;
-
+            'id', 'kode_barang', 'nama_barang', 'jenis', 'satuan', 'harga',
+            'stok_awal', 'is_opname', 'opname_at'
+        ]);
+        $this->applyWarehouseBalances($summaryRows);
+        $summaryRows->each(function ($stok) {
             $stok->nilai_saldo = $stok->saldo * (float) ($stok->harga ?? 0);
-
-            return $stok;
-
         });
-
-
 
         $summary = [
 
@@ -1758,7 +1732,7 @@ class LaporanController extends Controller
 
             if (!isset($weekEvents[$week])) {
 
-                $weekEvents[$week] = ['in' => 0.0, 'out' => 0.0];
+                $weekEvents[$week] = ['in' => 0.0, 'out' => 0.0, 'opening' => 0.0];
 
             }
 
@@ -1768,8 +1742,17 @@ class LaporanController extends Controller
 
 
 
+        $categoryKeys = ['bahan baku', 'bahan penolong'];
+        $categoryEvents = [];
         foreach ($summaryRows as $stok) {
+            $category = strtolower(trim((string) $stok->jenis));
+            if ($stok->opname_at && in_array($category, $categoryKeys, true)) {
+                $week = Carbon::parse($stok->opname_at)->startOfWeek(Carbon::MONDAY)->toDateString();
+                $categoryEvents[$week][$category]['in'] = ($categoryEvents[$week][$category]['in'] ?? 0) + (float) ($stok->stok_awal ?? 0) * (float) ($stok->harga ?? 0);
+                $categoryEvents[$week][$category]['opening'] = ($categoryEvents[$week][$category]['opening'] ?? 0) + (float) ($stok->stok_awal ?? 0) * (float) ($stok->harga ?? 0);
+            }
 
+            $addWeekEvent($stok->opname_at, 'opening', (float) ($stok->stok_awal ?? 0) * (float) ($stok->harga ?? 0));
             $addWeekEvent(
 
                 $stok->opname_at,
@@ -1789,14 +1772,16 @@ class LaporanController extends Controller
         // Pengelompokan ke minggu dilakukan di PHP supaya awal minggu konsisten.
 
         $dailyMovements = (clone $movementBase)
+            ->whereDate('transaksi_stoks.tanggal', '<=', now()->toDateString())
 
             ->selectRaw('DATE(transaksi_stoks.tanggal) AS event_date')
+            ->selectRaw("LOWER(TRIM(COALESCE(stoks.jenis, ''))) AS category_key")
 
             ->selectRaw("COALESCE(SUM(CASE WHEN transaksi_stoks.tipe = 'in' THEN transaksi_stoks.qty * COALESCE(stoks.harga, 0) ELSE 0 END), 0) AS stock_in")
 
             ->selectRaw("COALESCE(SUM(CASE WHEN transaksi_stoks.tipe = 'out' THEN transaksi_stoks.qty * COALESCE(stoks.harga, 0) ELSE 0 END), 0) AS stock_out")
 
-            ->groupByRaw('DATE(transaksi_stoks.tanggal)')
+            ->groupByRaw("DATE(transaksi_stoks.tanggal), LOWER(TRIM(COALESCE(stoks.jenis, '')))")
 
             ->orderBy('event_date')
 
@@ -1805,6 +1790,13 @@ class LaporanController extends Controller
 
 
         foreach ($dailyMovements as $day) {
+            $category = $day->category_key;
+            if (in_array($category, $categoryKeys, true)) {
+                $week = Carbon::parse($day->event_date)->startOfWeek(Carbon::MONDAY)->toDateString();
+                foreach (['in', 'out'] as $direction) {
+                    $categoryEvents[$week][$category][$direction] = ($categoryEvents[$week][$category][$direction] ?? 0) + (float) $day->{'stock_' . $direction};
+                }
+            }
 
             $addWeekEvent($day->event_date, 'in', $day->stock_in);
 
@@ -1832,11 +1824,13 @@ class LaporanController extends Controller
 
             : $displayFrom->copy();
 
+        $runningOpening = 0.0;
         $runningIn = 0.0;
 
         $runningOut = 0.0;
 
         $movement = collect();
+        $categoryRunning = array_fill_keys($categoryKeys, ['in' => 0.0, 'out' => 0.0, 'opening' => 0.0]);
 
 
 
@@ -1848,6 +1842,12 @@ class LaporanController extends Controller
 
             $key = $cursor->toDateString();
 
+            foreach ($categoryKeys as $category) {
+                foreach (['in', 'out', 'opening'] as $direction) {
+                    $categoryRunning[$category][$direction] += (float) ($categoryEvents[$key][$category][$direction] ?? 0);
+                }
+            }
+            $runningOpening += (float) ($weekEvents[$key]['opening'] ?? 0);
             $runningIn += (float) ($weekEvents[$key]['in'] ?? 0);
 
             $runningOut += (float) ($weekEvents[$key]['out'] ?? 0);
@@ -1863,7 +1863,9 @@ class LaporanController extends Controller
                     'month' => $cursor->format('d M') . ' - ' . $weekEnd->format('d M Y'),
 
                     'week_start' => $key,
+                    'categories' => $categoryRunning,
 
+                    'opening' => round($runningOpening, 2),
                     'stock_in' => round($runningIn, 2),
                     'weekly_in' => round((float) ($weekEvents[$key]['in'] ?? 0), 2),
 
@@ -1882,6 +1884,26 @@ class LaporanController extends Controller
         }
 
 
+
+        // Authoritative snapshot from the same per-item balances as Inventory/export.
+        $snapshot = function ($rows) {
+            return [
+                'opening' => $rows->sum(fn($s) => (float) ($s->stok_awal ?? 0) * (float) ($s->harga ?? 0)),
+                'in' => $rows->sum(fn($s) => $s->total_in * (float) ($s->harga ?? 0)),
+                'out' => $rows->sum(fn($s) => $s->total_out * (float) ($s->harga ?? 0)),
+                'balance' => $rows->sum('nilai_saldo'),
+            ];
+        };
+        if ($movement->isNotEmpty()) {
+            $last = $movement->pop();
+            $last['inventory_snapshot'] = $snapshot($summaryRows);
+            foreach ($categoryKeys as $category) {
+                $last['inventory_categories'][$category] = $snapshot($summaryRows->filter(
+                    fn($s) => strtolower(trim((string) $s->jenis)) === $category
+                ));
+            }
+            $movement->push($last);
+        }
 
         // KPI pemasukan = nilai opname terakhir + seluruh transaksi IN setelahnya.
 

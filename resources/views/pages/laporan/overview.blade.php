@@ -86,15 +86,17 @@
 
                     <h6>Pergerakan Saldo & Pengeluaran Stok</h6>
 
-                    <p>Stock Movement — Starting October 2026 · Has Opname · Saldo kumulatif dan pengeluaran mingguan</p>
+                    <p>Stock Movement — Starting October 2026 · Has Opname · Saldo dan pengeluaran kumulatif</p>
 
                     {{-- <p>Akumulasi mingguan (Senin–Minggu) · opname + pemasukan − pengeluaran · 16 minggu terakhir</p> --}}
 
                 </div>
 
+                <button type="button" id="whov-movement-toggle" class="whov-unit" aria-pressed="false">Tampilkan Detail</button>
             </div>
 
-            <div id="whov-movement" class="whov-chart" style="min-height:400px"></div>
+            <div id="whov-movement" class="whov-gap-panel"></div>
+            <div id="whov-movement-detail" class="whov-gap-grid" hidden></div>
 
         </section>
 
@@ -372,7 +374,7 @@
         <p class="whov-footnote">Catatan: Saldo stok adalah nilai kumulatif hasil cut-off opname terakhir ditambah IN dan
             dikurangi OUT setelah opname.
 
-            Garis pengeluaran menampilkan nilai OUT setiap minggu (bukan kumulatif). Nilai menggunakan harga master saat
+            Garis pengeluaran menampilkan nilai OUT kumulatif. Detail pemasukan hanya transaksi IN setelah cut-off, tidak termasuk saldo opname awal. Nilai menggunakan harga master saat
             ini. Grafik Warehouse
 
             menampilkan data mingguan mulai Oktober 2026, dengan akumulasi periode sebelumnya tetap dibawa maju. Minggu
@@ -791,159 +793,142 @@
         });
     </script>
 
+    <dialog id="whov-stock-dialog" class="whov-stock-dialog">
+        <div class="whov-stock-heading"><h5>See Detail</h5><div class="whov-stock-actions"><button type="button" id="whov-copy-excel" class="whov-copy-visible" disabled>▣ Copy to Excel</button><span id="whov-copy-status" role="status" aria-live="polite"></span><form method="dialog"><button class="btn btn-sm btn-outline-secondary">Tutup ×</button></form></div></div>
+        <div class="whov-stock-status" role="status"></div>
+        <div class="whov-stock-scroll"><table><thead><tr><th>No</th><th>Nama Barang</th><th>Kode Barang</th><th>Jenis</th><th>ID Barang</th><th>Harga</th><th>Opname Saldo</th><th>Date Opname</th><th>IN Setelah Opname</th><th>OUT Setelah Opname</th><th>Saldo Qty</th><th>Nilai Saldo</th><th>Snapshot Saldo</th></tr></thead><tbody></tbody><tfoot></tfoot></table></div>
+    </dialog>
+    <style>
+    .whov-stock-dialog{width:96vw;max-width:1700px;max-height:90vh;border:1px solid #dbe3ee;border-radius:12px;padding:16px;color:#172b45;background:#fff;}
+    .whov-stock-heading{position:sticky;top:0;background:#fff;z-index:5;flex-wrap:wrap;padding:8px 0}.whov-stock-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-left:auto}.whov-stock-dialog #whov-copy-excel{display:inline-flex!important;visibility:visible!important;align-items:center;justify-content:center;background:#2563eb!important;color:#fff!important;border:1px solid #1d4ed8;border-radius:7px;padding:9px 15px;font-size:13px;font-weight:700;white-space:nowrap;cursor:pointer;opacity:1!important}.whov-stock-dialog #whov-copy-excel:disabled{background:#64748b!important;cursor:wait}.whov-stock-dialog::backdrop{background:#10203088}.whov-stock-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}.whov-stock-status{padding:8px 0;font-size:12px}.whov-stock-scroll{max-height:72vh;overflow:auto}.whov-stock-scroll table{width:100%;border-collapse:separate;border-spacing:0;font-size:12px;white-space:nowrap}.whov-stock-scroll th,.whov-stock-scroll td{padding:8px;border-bottom:1px solid #dbe3ee;text-align:right}.whov-stock-scroll th{position:sticky;top:0;background:#173657;color:white;z-index:2}.whov-stock-scroll tfoot td{position:sticky;bottom:0;background:#16654f;color:white;font-weight:bold;z-index:2}.whov-stock-scroll td:nth-child(2),.whov-stock-scroll td:nth-child(3),.whov-stock-scroll td:nth-child(4){text-align:left}.whov-stock-scroll tbody tr:nth-child(even){background:#f1f5f9}.whov-stock-scroll tbody td:nth-child(11),.whov-stock-scroll tbody td:nth-child(12){background:#e4f3e8;color:#16654f;font-weight:bold}.whov-see-detail{display:block;width:100%;border:0;background:transparent;text-align:left;color:#2563eb}
+    </style>
     <script>
-        document.addEventListener('DOMContentLoaded', function() {
-            const element = document.querySelector('#whov-movement');
-            if (!element) return;
-            if (typeof ApexCharts === 'undefined') {
-                element.textContent = 'ApexCharts tidak dapat dimuat.';
-                return;
+        document.addEventListener('DOMContentLoaded', function () {
+            const el = document.querySelector('#whov-movement');
+            const detailEl = document.querySelector('#whov-movement-detail');
+            const toggle = document.querySelector('#whov-movement-toggle');
+            if (!el || !detailEl || !toggle) return;
+            const movement = @json($movement ?? []).filter(row => row.week_start && row.week_start >= '2026-10-01');
+            const today = @json(now()->format('d M Y'));
+            const labels = movement.map((row,i) => i === movement.length-1 ? row.month.split(' - ')[0] + ' - ' + today : row.month);
+            const money = v => 'Rp ' + Number(v).toLocaleString('id-ID',{maximumFractionDigits:0});
+            const short = v => (v/1000000).toLocaleString('id-ID',{maximumFractionDigits:1})+' jt';
+            const dialog=document.getElementById('whov-stock-dialog');
+            let detailRequest;
+            const copyButton=dialog.querySelector('#whov-copy-excel');
+            const copyStatus=dialog.querySelector('#whov-copy-status');
+            let copyRows=null;
+            const excelCell=v=>{
+                // Excel in this installation uses a decimal point and comma grouping.
+                // Never emit grouping separators or binary floating-point tails.
+                if(typeof v==='number')return Number.isFinite(v)?v.toLocaleString('en-US',{useGrouping:false,maximumFractionDigits:6}):'';
+                const t=String(v??'').replace(/[\t\r\n]+/g,' ');
+                return /^[=+@-]/.test(t)?"'"+t:t;
+            };
+            copyButton.addEventListener('click',async()=>{
+                if(!copyRows)return;
+                const text=copyRows.map(row=>row.map((v,i)=>excelCell(typeof v==='number' && (i===5 || i===11 || (row[0]==='GRAND TOTAL (Rp)' && [6,8,9].includes(i))) ? Number(v.toFixed(2)) : v)).join('\t')).join('\r\n');
+                try{
+                    if(navigator.clipboard?.writeText){try{await navigator.clipboard.writeText(text);copyStatus.textContent='Copied!';return;}catch(e){/* fallback */}}
+                    const input=document.createElement('textarea');input.value=text;input.style.cssText='position:fixed;left:0;top:0;opacity:0';dialog.append(input);input.select();
+                    let ok=false;try{ok=document.execCommand('copy');}finally{input.remove();copyButton.focus();}
+                    if(!ok)throw Error('Clipboard unavailable');copyStatus.textContent='Copied!';
+                }catch(e){copyStatus.textContent='Gagal copy. Coba lagi.';}
+            });
+            async function openStockDetail(key,title){
+                detailRequest?.abort(); const req=new AbortController(); detailRequest=req;
+                dialog.querySelector('h5').textContent='See Detail — '+(title||'Overview');
+                const status=dialog.querySelector('.whov-stock-status'), body=dialog.querySelector('tbody'), foot=dialog.querySelector('tfoot');
+                copyRows=null;copyButton.disabled=true;copyStatus.textContent='';body.replaceChildren();foot.replaceChildren();status.textContent='Memuat data Inventory…';
+                if(!dialog.open)dialog.showModal();
+                try{
+                    const url=new URL(window.location.href);url.searchParams.set('stock_movement_detail',key||'all');
+                    const response=await fetch(url,{signal:req.signal,headers:{Accept:'application/json'}});if(!response.ok)throw Error('HTTP '+response.status);
+                    const data=await response.json();if(req.signal.aborted)return;
+                    const qty=v=>Number(v).toLocaleString('id-ID',{maximumFractionDigits:6});
+                    const totals=[0,0,0,0];const frag=document.createDocumentFragment();
+                    data.rows.forEach((r,i)=>{const tr=document.createElement('tr');[i+1,r.name,r.code,r.category,r.id,money(r.price),qty(r.opening),r.opname,qty(r.in),qty(r.out),qty(r.balance),money(r.balance*r.price),data.as_of].forEach(v=>{const td=document.createElement('td');td.textContent=v??'';tr.append(td);});frag.append(tr);[r.opening,r.in,r.out,r.balance].forEach((v,j)=>totals[j]+=Number(v)*Number(r.price));});body.append(frag);
+                    const tr=document.createElement('tr');const td=document.createElement('td');td.colSpan=6;td.textContent='GRAND TOTAL (Rp)';tr.append(td);[money(totals[0]),'—',money(totals[1]),money(totals[2]),'—',money(totals[3]),''].forEach(v=>{const cell=document.createElement('td');cell.textContent=v;tr.append(cell);});foot.append(tr);
+                    copyRows=[Array.from(dialog.querySelectorAll('thead th'),th=>th.textContent),...data.rows.map((r,i)=>[i+1,r.name,r.code,r.category,r.id,Number(r.price),Number(r.opening),r.opname,Number(r.in),Number(r.out),Number(r.balance),Number(r.balance)*Number(r.price),data.as_of]),['GRAND TOTAL (Rp)','','','','','',totals[0],'',totals[1],totals[2],'',totals[3],'']];
+                    copyButton.disabled=false;status.textContent=data.rows.length+' barang sudah opname · Snapshot '+data.as_of+' · Qty per barang, grand total dalam rupiah';
+                }catch(e){if(e.name!=='AbortError')status.textContent='Gagal memuat detail: '+e.message;}
             }
-
-            // Menggunakan data controller yang sudah ada. Tidak mengubah rumus cut-off.
-            const allMovement = @json($movement ?? []);
-            const movement = allMovement.filter(row =>
-                row.week_start && String(row.week_start).slice(0, 10) >= '2026-10-01'
-            );
-            const money = value => 'Rp ' + Number(value || 0).toLocaleString('id-ID', {
-                maximumFractionDigits: 0
-            });
-            const escapeHtml = value => String(value ?? '').replace(/[&<>"']/g, char => ({
-                '&': '&amp;',
-                '<': '&lt;',
-                '>': '&gt;',
-                '"': '&quot;',
-                "'": '&#39;'
-            } [char]));
-            const nowLabel = @json('Per sekarang · ' . now()->format('d/m/Y H:i'));
-            const labels = movement.map((row, i) =>
-                i === movement.length - 1 ? nowLabel : row.month
-            );
-            const lastIndex = movement.length - 1;
-
-            // Saldo: kumulatif (balance).
-            // Pengeluaran: nilai transaksi OUT pada minggu itu saja (weekly_out).
-            // Jangan memakai stock_out karena itu pengeluaran kumulatif.
-            const chart = new ApexCharts(element, {
-                chart: {
-                    type: 'line',
-                    height: 395,
-                    fontFamily: 'inherit',
-                    toolbar: {
-                        show: false
-                    },
-                    zoom: {
-                        enabled: false
-                    }
-                },
-                series: [{
-                        name: 'Saldo Stok (Kumulatif)',
-                        data: movement.map(row => Number(row.balance || 0))
-                    },
-                    {
-                        name: 'Pengeluaran Mingguan',
-                        data: movement.map(row => Number(row.weekly_out || 0))
-                    }
-                ],
-                colors: ['#15946e', '#e15a66'],
-                stroke: {
-                    curve: 'smooth',
-                    width: [3, 3]
-                },
-                markers: {
-                    size: 3,
-                    hover: {
-                        size: 7
-                    }
-                },
-                dataLabels: {
-                    enabled: false
-                },
-                xaxis: {
-                    categories: labels,
-                    tickAmount: 8,
-                    labels: {
-                        rotate: -35,
-                        hideOverlappingLabels: true,
-                        trim: true,
-                        style: {
-                            fontSize: '10px'
+            dialog.addEventListener('close',()=>detailRequest?.abort());
+            const charts = [];
+            let detail = false, built = false;
+            function draw(host, key, title) {
+                const incoming = movement.map(r => Number(key ? r.categories?.[key]?.in ?? 0 : r.stock_in ?? 0));
+                const outgoing = movement.map(r => Number(key ? r.categories?.[key]?.out ?? 0 : r.stock_out ?? 0));
+                const balances = movement.map((r,i) => key ? incoming[i]-outgoing[i] : Number(r.balance ?? incoming[i]-outgoing[i]));
+                const last = movement.length-1;
+                const opening = movement.map(r => Number(key ? r.categories?.[key]?.opening ?? 0 : r.opening ?? 0));
+                const snap = key ? movement[last]?.inventory_categories?.[key] : movement[last]?.inventory_snapshot;
+                const mismatch = snap && (Math.abs(snap.balance-(balances[last] ?? 0)) > 0.01 || Math.abs(snap.out-(outgoing[last] ?? 0)) > 0.01 || Math.abs(snap.opening+snap.in-(incoming[last] ?? 0)) > 0.01);
+                host.innerHTML = (title ? '<h6>'+title+'</h6>' : '') + '<div class="whov-gap-summary">'+[
+                    ['Saldo Awal Opname',snap?.opening ?? opening[last] ?? 0,'#64748b'],['IN Setelah Opname',snap?.in ?? ((incoming[last] ?? 0)-(opening[last] ?? 0)),'#2563eb'],['OUT Setelah Opname',snap?.out ?? outgoing[last] ?? 0,'#dc5264'],['Saldo Existing',snap?.balance ?? balances[last] ?? 0,'#159579']
+                ].map(([label,value,color])=>'<div><small>'+label+'</small><strong style="color:'+color+'">'+money(value)+'</strong></div>').join('')+'</div><div class="whov-gap-chart"></div><div class="whov-gap-legend">Biru: Saldo awal + pemasukan · Merah: Pengeluaran · Hijau: Sisa stok (GAP)</div>';
+                if (mismatch) { const notice = document.createElement('div'); notice.className='alert alert-warning py-2'; notice.textContent='Saldo grafik sampai hari ini berbeda dari snapshot Inventory. Periksa transaksi bertanggal mendatang atau perubahan data saat pemuatan. Saldo Existing di atas mengikuti Inventory.'; host.prepend(notice); }
+                if (!movement.length) { host.querySelector('.whov-gap-chart').textContent='Belum ada data'; return Promise.resolve(); }
+                // Range area is the exact distance between cumulative IN and OUT.
+                const chart = new ApexCharts(host.querySelector('.whov-gap-chart'), {
+                    series:[{name:'GAP / Saldo',type:'rangeArea',data:labels.map((x,i)=>({x,y:[Math.min(incoming[i],outgoing[i]),Math.max(incoming[i],outgoing[i])]}))},
+                        {name:'Saldo awal + pemasukan',type:'line',data:labels.map((x,i)=>({x,y:incoming[i]}))},
+                        {name:'Pengeluaran',type:'line',data:labels.map((x,i)=>({x,y:outgoing[i]}))}],
+                    chart:{type:'rangeArea',height:key?360:400,fontFamily:'inherit',animations:{enabled:false},toolbar:{show:true,tools:{customIcons:[{icon:'<span title="See Detail" style="font-size:16px">▤</span>',title:'See Detail',index:0,click:()=>openStockDetail(key,title)}]}},zoom:{enabled:false}},
+                    colors:['#159579','#2563eb','#dc5264'],fill:{opacity:[0.15,1,1]},stroke:{curve:'smooth',width:[0,3,3]},markers:{size:[0,3,3],strokeWidth:1},dataLabels:{enabled:false},legend:{show:false},
+                    grid:{borderColor:'#e7edf3',strokeDashArray:4,xaxis:{lines:{show:true}}},
+                    xaxis:{type:'category',labels:{rotate:-55,rotateAlways:!!key,trim:false,hideOverlappingLabels:true,style:{fontSize:'10px'}}},
+                    yaxis:{labels:{formatter:v=>'Rp '+short(v)}},
+                    annotations:{points:labels.map((x,i)=>({x,y:(incoming[i]+outgoing[i])/2,marker:{size:0},label:{text:short(balances[i]),borderColor:'transparent',style:{background:'transparent',color:'#08785c',fontSize:'10px'}}}))},
+                    tooltip:{shared:true,intersect:false,custom:({dataPointIndex:i})=>i<0?'':'<div class="whov-gap-tip"><b>'+labels[i]+'</b><div>Saldo awal opname: <b>'+money(opening[i])+'</b></div><div>IN setelah opname: <b>'+money(incoming[i]-opening[i])+'</b></div><div>Saldo awal + pemasukan: <b>'+money(incoming[i])+'</b></div><div>Pengeluaran: <b>'+money(outgoing[i])+'</b></div><div>Saldo Existing: <b>'+money(balances[i])+'</b></div></div>'}
+                });
+                charts.push(chart); return chart.render().then(()=>{
+                    const root=host.querySelector('.whov-gap-chart');
+                    const addMenu=()=>{const menu=root.querySelector('.apexcharts-menu'); if(!menu||menu.querySelector('.whov-see-detail'))return; const item=document.createElement('button'); item.type='button'; item.className='apexcharts-menu-item whov-see-detail'; item.textContent='See Detail'; item.addEventListener('click',e=>{e.stopPropagation();menu.classList.remove('apexcharts-menu-open');openStockDetail(key,title);});menu.prepend(item);};
+                    addMenu(); new MutationObserver(addMenu).observe(root,{childList:true,subtree:true});
+                });
+            }
+            if (typeof ApexCharts === 'undefined') { el.textContent='ApexCharts gagal dimuat.'; toggle.disabled=true; return; }
+            toggle.disabled=true;
+            Promise.resolve().then(()=>draw(el,null,'')).catch(()=>{el.textContent='Grafik stok gagal dimuat.';}).finally(()=>{toggle.disabled=false;});
+            toggle.addEventListener('click',async()=>{
+                toggle.disabled=true;
+                try {
+                    if (!detail) {
+                        el.hidden=true; detailEl.hidden=false;
+                        if (!built) {
+                            detailEl.innerHTML='<div class="whov-gap-panel"></div><div class="whov-gap-panel"></div>';
+                            await draw(detailEl.children[0],'bahan baku','Bahan Baku');
+                            await draw(detailEl.children[1],'bahan penolong','Bahan Penolong');
+                            built=true;
                         }
-                    }
-                },
-                yaxis: {
-                    min: 0,
-                    labels: {
-                        formatter: value => 'Rp ' + (value / 1000000).toLocaleString('id-ID', {
-                            maximumFractionDigits: 1
-                        }) + ' jt'
-                    }
-                },
-                legend: {
-                    position: 'top',
-                    horizontalAlign: 'left'
-                },
-                grid: {
-                    borderColor: '#eef1f5',
-                    strokeDashArray: 4,
-                    padding: {
-                        right: 20,
-                        left: 8,
-                        top: 8
-                    }
-                },
-                tooltip: {
-                    shared: true,
-                    intersect: false,
-                    custom: function({
-                        dataPointIndex
-                    }) {
-                        const row = movement[dataPointIndex];
-                        if (!row) return '';
-                        const isNow = dataPointIndex === lastIndex;
-                        const period = isNow ? nowLabel : 'Periode ' + (row.month || '');
-                        const saldo = Number(row.balance || 0);
-                        const keluar = Number(row.weekly_out || 0);
-                        const hasWeeklyIn = row.weekly_in !== undefined && row.weekly_in !== null;
-                        const perubahan = hasWeeklyIn ? Number(row.weekly_in) - keluar : null;
-                        const changeText = perubahan === null ? '' : `
-                            <div style="border-top:1px solid #e8edf3;padding-top:8px;margin-top:8px;
-                                        display:flex;justify-content:space-between;gap:15px">
-                                <span>Perubahan Stok Mingguan</span>
-                                <b style="color:${perubahan >= 0 ? '#15946e' : '#e15a66'}">
-                                    ${perubahan > 0 ? '+' : ''}${money(perubahan)}
-                                </b>
-                            </div>`;
-                        return `<div style="background:#fff;border:1px solid #e1e7ef;border-radius:10px;
-                                      box-shadow:0 7px 22px rgba(0,0,0,.12);padding:13px 15px;
-                                      min-width:270px;font-size:12px;color:#24374d;line-height:1.6">
-                            <div style="font-weight:800;margin-bottom:9px">${escapeHtml(period)}</div>
-                            <div style="display:flex;justify-content:space-between;gap:18px;margin:7px 0">
-                                <span><i style="display:inline-block;width:8px;height:8px;border-radius:50%;
-                                    background:#15946e;margin-right:6px"></i>Saldo Stok</span>
-                                <b>${money(saldo)}</b>
-                            </div>
-                            <div style="display:flex;justify-content:space-between;gap:18px;margin:7px 0">
-                                <span><i style="display:inline-block;width:8px;height:8px;border-radius:50%;
-                                    background:#e15a66;margin-right:6px"></i>Pengeluaran Mingguan</span>
-                                <b>${money(keluar)}</b>
-                            </div>
-                            ${changeText}
-                            <div style="font-size:10px;color:#8491a1;margin-top:8px">
-                                Saldo kumulatif · pengeluaran pada periode ini saja
-                            </div>
-                        </div>`;
-                    }
-                },
-                noData: {
-                    text: 'Belum ada data stok Has Opname sejak Oktober 2026'
-                }
+                        detail=true;
+                    } else {detailEl.hidden=true;el.hidden=false;detail=false;}
+                    toggle.textContent=detail?'Tampilan Ringkas':'Tampilkan Detail';
+                    toggle.setAttribute('aria-pressed',String(detail));
+                    toggle.classList.toggle('whov-detail-active',detail);
+                    window.dispatchEvent(new Event('resize'));
+                } catch(e) { while(charts.length>1) charts.pop().destroy(); built=false;detail=false;detailEl.hidden=true;el.hidden=false;console.error(e); }
+                finally {toggle.disabled=false;}
             });
-            chart.render();
         });
     </script>
 
     <style>
+        .whov-gap-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; padding:12px; }
+        .whov-gap-grid[hidden], .whov-gap-panel[hidden] { display:none !important; }
+        .whov-gap-panel { min-width:0; padding:12px; }
+        .whov-gap-grid .whov-gap-panel { border:1px solid #e2e8f0; border-radius:10px; }
+        .whov-gap-summary { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:8px; margin-bottom:12px; }
+        .whov-gap-summary > div { border:1px solid #e2e8f0; border-radius:8px; padding:8px; overflow-wrap:anywhere; }
+        .whov-gap-summary small,.whov-gap-summary strong { display:block; }
+        .whov-gap-summary strong { font-size:clamp(12px,1.1vw,18px); }
+        .whov-gap-legend { text-align:center; font-size:11px; color:#64748b; }
+        .whov-gap-tip { padding:10px; line-height:1.8; }
+        @media(max-width:991px) { .whov-gap-grid { grid-template-columns:1fr; } }
+        .whov-gap-summary { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+        #whov-movement-toggle { cursor: pointer; }
+        #whov-movement-toggle.whov-detail-active { background: #2563eb; color: white; border-color: #2563eb; }
         .whov-now-pin {
 
             display: flex;
