@@ -2591,7 +2591,14 @@
                         q = t.find('[data-field=qty]').val(),
                         n = (q === '' && $('#nw-borongan').is(':checked') ? 1 : (Number(q) || 0)) * (Number(t.find(
                             '[data-field=price]').val()) || 0);
-                    t.find('.nw-pr-no').text(i + 1);
+                    // Keep hidden item identifiers intact when recalculating row numbers.
+                    const no = t.find('.nw-pr-no');
+                    let label = no.children('.nw-pr-number-label');
+                    if (!label.length) {
+                        no.contents().filter(function() { return this.nodeType === 3; }).remove();
+                        label = $('<span class="nw-pr-number-label">').prependTo(no);
+                    }
+                    label.text(i + 1);
                     t.find('.nw-pr-line').text(n.toLocaleString('id-ID'));
                     total += n;
                 });
