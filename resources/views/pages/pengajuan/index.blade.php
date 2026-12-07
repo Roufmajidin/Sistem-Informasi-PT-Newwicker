@@ -3568,6 +3568,13 @@
                 }
                 if (pgBusy || !pgMore) return;
                 let type = $('#filter-type').val();
+                if (!type) {
+                    pgMore = false;
+                    $('#pg-loading').empty();
+                    $('#not-allowed-msg').hide();
+                    $('.director-pay-col, .nw-all-col').hide();
+                    return;
+                }
                 $('.director-pay-col').toggle(type === 'Director');
                 $('.nw-all-col').show();
                 if (type === 'Spk') return;
