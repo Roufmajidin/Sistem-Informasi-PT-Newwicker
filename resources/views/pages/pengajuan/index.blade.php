@@ -2627,7 +2627,7 @@
                 }).append(values.map(v => $('<option>').val(v).text(v))).val(src[name] || values[0]));
                 tr.append(choice('payment_type', ['CASH', 'TF', 'ANGGARAN']));
                 ['bank_account', 'account_name', 'po_no', 'description'].forEach(n => tr.append(field(n)));
-                tr.append(field('qty', 'number', src.available_qty ?? ($('#nw-borongan').is(':checked') ? '' : 1)), field(
+                tr.append(field('qty', 'number', src.edit_id ? src.qty : src.available_qty ?? ($('#nw-borongan').is(':checked') ? '' : 1)), field(
                     'unit'), field('price', 'number', src.price ?? 0), $('<td class="nw-pr-line">'));
                 tr.append(field('invoice_no').addClass('nw-pay-col').toggle(pay), field('invoice_date', 'date').addClass(
                     'nw-pay-col').toggle(pay));
@@ -2638,7 +2638,10 @@
                         `pr_items[${key}][images][]`))), field('keterangan'), choice('priority', ['terjadwal',
                     'urgent']), $('<td>').append($(
                     '<button type="button" class="btn btn-sm btn-danger nw-pr-remove">×</button>')));
-                if (src.id) {
+                if (src.edit_id) {
+                    tr.find('td:first').append($('<input type="hidden">').attr('name', `pr_items[${key}][edit_id]`).val(src.edit_id));
+                }
+                if (src.id && !src.edit_id) {
                     tr.attr('data-source', src.id);
                     tr.find('td:first').append($('<input type="hidden">').attr('name', `pr_items[${key}][source_detail_id]`)
                         .val(src.id));
@@ -3028,10 +3031,68 @@
                 row.remove();
                 directorTotals();
             });
+            let nwFullEditId = null;
+            function nwClearFullEdit() {
+                if (!nwFullEditId) return;
+                nwFullEditId = null;
+                $('#nw-edit-existing-files').remove();
+                $('#form-pengajuan')[0].reset();
+                $('#form-pengajuan [name="type_pengajuan"],#nw-pr-type').prop('disabled',false).css('pointer-events','');
+                $('#nw-pr-section .nw-sign-panel').show();
+                $('#modal-pengajuan .nw-pengajuan-title-wrap h4').text('Tambah Pengajuan');
+                $('#modal-pengajuan .nw-pengajuan-title-wrap small').text('Buat pengajuan baru dengan data yang lengkap');
+                $('#btn-submit').text('Simpan Pengajuan');
+                $('#form-pengajuan [name="type_pengajuan"]').trigger('change');
+            }
+            async function nwOpenFullEdit(id) {
+                try {
+                    const res = await $.get('/pengajuan/detail/'+Number(id));
+                    const kind = String(res.request_type || '').trim().toLowerCase();
+                    if (!res.can_approver_edit || res.type_pengajuan !== 'All Divisi' || res.parent_pengajuan_id || !['purchase_request','payment_request','photo_request'].includes(kind)) throw new Error('Hak edit atau jenis pengajuan tidak tersedia');
+                    if (!Array.isArray(res.pr_items) || (kind !== 'photo_request' && !res.pr_items.length)) throw new Error('Detail item tidak tersedia. Edit dibatalkan agar data tidak hilang.');
+                    nwClearFullEdit();
+                    const form = $('#form-pengajuan');
+                    form[0].reset();
+                    const type=form.find('[name="type_pengajuan"]');
+                    if (!type.find('option[value="All Divisi"]').length) type.append($('<option>').val('All Divisi').text('All Divisi'));
+                    $('#modal-view').removeClass('active');
+                    $('#modal-pengajuan').addClass('active');
+                    type.prop('disabled',false).val('All Divisi').trigger('change');
+                    // Explicitly initialise the existing dynamic PR form; do not rely on delegated change events alone.
+                    $('#modal-pengajuan').removeClass('director-active').addClass('pr-active');
+                    $('#finance-section,#director-section,#normal-information-card,#no-spk-section,#camera-section,#preview-container').hide();
+                    $('#director-section :input').prop('disabled',true);
+                    $('#nw-pr-type-wrap,#nw-pr-info-slot').show();
+                    $('#divisi-section,#keterangan-section,#urgent-section').appendTo('#nw-pr-info-slot').show();
+                    $('#nw-pr-type').prop('disabled',false).val(kind);
+                    nwProposalFiles = [];
+                    nwProposalPreview();
+                    nwPrVisibility();
+                    $('#nw-pr-rows').empty();
+                    $('#nw-borongan').prop('checked',(res.pr_items||[]).some(i=>i.category==='Upah Borongan'));
+                    res.pr_items.forEach(i=>nwPrRow({...i,edit_id:i.id,description:i.description||i.nama_barang,invoice_date:String(i.invoice_date||'').slice(0,10)}));
+                    nwBorongan();
+                    nwPrCalc();
+                    $('#divisi-section select').prop('disabled',false).val(res.divisi_id).css('pointer-events','none');
+                    form.find('[name="pr_date"]').val(String(res.request_date||'').slice(0,10));
+                    form.find('[name="pr_need"]').val(String(res.need_date||'').slice(0,10));
+                    form.find('[name="keterangan"]').prop('disabled',false).val(res.keterangan||'');
+                    form.find('[name="urgent"]').prop('disabled',false).val(Number(res.urgent)===1?'1':'0');
+                    $('#nw-pr-section .nw-sign-panel').hide().find(':input').prop('disabled',true);
+                    type.prop('disabled',true); $('#nw-pr-type').prop('disabled',true);
+                    nwFullEditId=Number(id);
+                    $('#modal-pengajuan .nw-pengajuan-title-wrap h4').text('Edit Pengajuan A-'+id);
+                    $('#modal-pengajuan .nw-pengajuan-title-wrap small').text('Update data pengajuan existing');
+                    $('#btn-submit').text('Update Pengajuan');
+                    $('#nw-pr-section').prepend($('<div id="nw-edit-existing-files" class="alert alert-info">').text('Lampiran existing dipertahankan. Foto baru dapat ditambahkan. Susunan approver tidak diubah.'));
+                } catch(e) { Swal.fire('Gagal',e.responseJSON?.message||e.message||'Gagal membuka edit','error'); }
+            }
+            $(document).on('click','.nw-full-edit',function(){nwOpenFullEdit($(this).data('id'));});
             // ===== OPEN / CLOSE MODAL =====
             $(document).on('click', '#btn-add', function(e) {
                 e.preventDefault();
                 e.stopPropagation();
+                nwClearFullEdit();
                 $('#modal-pengajuan').addClass('active');
                 $('[name="type_pengajuan"]').trigger('change');
             });
@@ -3040,6 +3101,7 @@
                 e.preventDefault();
                 e.stopPropagation();
                 $('#modal-pengajuan').removeClass('active');
+                nwClearFullEdit();
             });
 
             // ===== EXCEL PREVIEW + PARSING =====
@@ -3481,6 +3543,7 @@
                             // =========================
                             let btnExport = '';
                             let btnDelete = '';
+                            let btnEdit = item.can_approver_edit && item.type_pengajuan === 'All Divisi' && item.request_type && !item.parent_pengajuan_id ? `<button class="btn btn-sm btn-warning nw-full-edit" data-id="${Number(item.id)}">Edit</button>` : '';
                             if (item.user_id == window.authUserIdd) {
                                 if (item.type_pengajuan !== 'Director' || !item.added_list_pay) btnDelete = `
                     <button class="btn btn-sm btn-danger btn-delete"
@@ -3541,6 +3604,7 @@
                                     data-user="${item.user ? item.user.name : '-'}"
                                     data-date="${item.created_at}"
                                 > QR</button>
+                             ${btnEdit}
                              ${btnExport}
                              ${btnDelete}
 
@@ -4377,6 +4441,7 @@
                                 const edit = $('<button type="button" class="btn btn-warning btn-sm mb-2">Edit Pengajuan</button>');
                                 if (Number(res.user_id) === Number(window.authUserIdd)) edit.text('Edit Pengajuan (Made By)');
                                 edit.on('click', async function () {
+                                    if (res.type_pengajuan === 'All Divisi' && res.request_type && !res.parent_pengajuan_id) { nwOpenFullEdit(res.id); return; }
                                     const form = $('<div style="text-align:left">').append($('<label>').text('Keterangan'), $('<textarea class="form-control" id="nw-edit-note" maxlength="2000" rows="4">').val(res.keterangan || ''), $('<label class="mt-2">').text('Need by Date'), $('<input type="date" class="form-control" id="nw-edit-need">').val(String(res.need_date || '').slice(0,10)));
                                     if (res.type_pengajuan === 'All Divisi') form.append($('<label class="mt-2">').text('Priority'), $('<select class="form-control" id="nw-edit-urgent">').append($('<option value="0">').text('Normal'), $('<option value="1">').text('Urgent')).val(Number(res.urgent) === 1 ? '1' : '0'));
                                     const result = await Swal.fire({title:'Edit Pengajuan', html:form[0], showCancelButton:true, confirmButtonText:'Save', preConfirm:()=>({keterangan:$('#nw-edit-note').val(),need_date:$('#nw-edit-need').val() || null,...($('#nw-edit-urgent').length ? {urgent:$('#nw-edit-urgent').val()} : {})})});
@@ -5564,6 +5629,13 @@
                         let form = document.getElementById('form-pengajuan');
 
                         let formData = new FormData(form);
+                        if (nwFullEditId) {
+                            formData.set('full_edit','1');
+                            formData.set('_token',@json(csrf_token()));
+                            nwProposalFiles.forEach(file=>formData.append('proposal_images[]',file));
+                            sendAjax('/pengajuan/approver-edit/'+nwFullEditId,formData);
+                            return;
+                        }
 
                         let type = $('[name="type_pengajuan"]').val();
 
