@@ -4,10 +4,10 @@
 
     <style>
         /*
-            |--------------------------------------------------------------------------
-            | INVOICE MODAL
-            |--------------------------------------------------------------------------
-            */
+                    |--------------------------------------------------------------------------
+                    | INVOICE MODAL
+                    |--------------------------------------------------------------------------
+                    */
 
         .invoice-modal-wide {
             max-width: 95vw;
@@ -21,16 +21,16 @@
 
 
         /*
-            |--------------------------------------------------------------------------
-            | MATERIAL TABLE
-            |--------------------------------------------------------------------------
-            */
+                    |--------------------------------------------------------------------------
+                    | MATERIAL TABLE
+                    |--------------------------------------------------------------------------
+                    */
 
         /*
-        |--------------------------------------------------------------------------
-        | STICKY TH TABLE UTAMA
-        |--------------------------------------------------------------------------
-        */
+                |--------------------------------------------------------------------------
+                | STICKY TH TABLE UTAMA
+                |--------------------------------------------------------------------------
+                */
 
         #invoiceTable thead th {
             background: #2f4050 !important;
@@ -38,12 +38,12 @@
         }
 
         /*
-        |--------------------------------------------------------------------------
-        | Jarak dari TOPBAR
-        |--------------------------------------------------------------------------
-        | Sticky header tidak boleh menutup navbar/topbar aplikasi.
-        |--------------------------------------------------------------------------
-        */
+                |--------------------------------------------------------------------------
+                | Jarak dari TOPBAR
+                |--------------------------------------------------------------------------
+                | Sticky header tidak boleh menutup navbar/topbar aplikasi.
+                |--------------------------------------------------------------------------
+                */
         :root {
             --invoice-sticky-top: 48px;
         }
@@ -104,10 +104,10 @@
 
 
         /*
-            |--------------------------------------------------------------------------
-            | SORT BUTTON
-            |--------------------------------------------------------------------------
-            */
+                    |--------------------------------------------------------------------------
+                    | SORT BUTTON
+                    |--------------------------------------------------------------------------
+                    */
 
         .date-sort-btn {
 
@@ -153,10 +153,10 @@
 
 
         /*
-            |--------------------------------------------------------------------------
-            | TO SUB BADGE
-            |--------------------------------------------------------------------------
-            */
+                    |--------------------------------------------------------------------------
+                    | TO SUB BADGE
+                    |--------------------------------------------------------------------------
+                    */
 
         .to-sub-badge {
 
@@ -260,6 +260,16 @@
 
         <div class="card shadow-sm">
 
+            <div class="card-header bg-white d-flex flex-wrap align-items-center" style="gap:10px">
+                <label for="invoiceSubFilter" class="mb-0 fw-bold">Filter By Sub</label>
+                <select id="invoiceSubFilter" class="form-select form-select-sm" style="width:220px"
+                    onchange="filterInvoiceBySub()">
+                    <option value="">All Sub</option>
+                </select>
+                <button type="button" class="btn btn-sm btn-outline-secondary"
+                    onclick="document.getElementById('invoiceSubFilter').value=''; filterInvoiceBySub()">Reset</button>
+                <small id="invoiceFilterCount" class="text-muted" aria-live="polite"></small>
+            </div>
             <div class="card-body p-0">
 
                 <div class="table-responsive">
@@ -326,7 +336,8 @@
 
                             @forelse($invoices as $invoice)
                                 <tr data-invoice-date="{{ optional($invoice->tanggal_invoice)->format('Y-m-d') }}"
-                                    data-invoice-id="{{ $invoice->id }}">
+                                    data-invoice-id="{{ $invoice->id }}"
+                                    data-to-sub="{{ strtolower(trim((string) $invoice->to_sub)) }}">
 
                                     {{-- ================================================= --}}
                                     {{-- ID --}}
@@ -487,6 +498,9 @@
                                 </tr>
                             @endforelse
 
+                            <tr id="invoiceFilterEmpty" style="display:none">
+                                <td colspan="6" class="text-center text-muted py-4">Tidak ada invoice untuk Sub ini.</td>
+                            </tr>
                         </tbody>
 
                     </table>
@@ -626,16 +640,17 @@
                                         Tomo
                                     </option>
 
-  <option value="sample">
+                                    <option value="sample">
                                         RND (SAMPLE)
                                     </option>
                                     <option value="darto">
                                         Darto
                                     </option>
+                                    <option value="subandi finishing">Subandi Finishing</option>
                                     <option value="produksi">
                                         Produksi
                                     </option>
-                                     
+
 
                                 </select>
 
@@ -920,12 +935,12 @@
 
     <script>
         /*
-        |--------------------------------------------------------------------------
-        | STICKY TH TABLE UTAMA
-        |--------------------------------------------------------------------------
-        */
+                |--------------------------------------------------------------------------
+                | STICKY TH TABLE UTAMA
+                |--------------------------------------------------------------------------
+                */
 
-        (function () {
+        (function() {
 
             function buildStickyInvoiceHeader() {
                 const table = document.getElementById('invoiceTable');
@@ -939,7 +954,7 @@
 
                 stickyRow.innerHTML = '';
 
-                Array.from(originalRow.children).forEach(function (th) {
+                Array.from(originalRow.children).forEach(function(th) {
                     const clone = th.cloneNode(true);
                     clone.removeAttribute('onclick');
                     stickyRow.appendChild(clone);
@@ -971,7 +986,7 @@
                 const originalCells = Array.from(originalRow.children);
                 const stickyCells = Array.from(stickyRow.children);
 
-                originalCells.forEach(function (cell, index) {
+                originalCells.forEach(function(cell, index) {
                     if (!stickyCells[index]) {
                         return;
                     }
@@ -986,7 +1001,7 @@
                 stickyTable.style.width = tableRect.width + 'px';
                 sticky.style.top =
                     getComputedStyle(document.documentElement)
-                        .getPropertyValue('--invoice-sticky-top').trim() || '48px';
+                    .getPropertyValue('--invoice-sticky-top').trim() || '48px';
 
                 sticky.style.left = tableRect.left + 'px';
                 sticky.style.width = tableRect.width + 'px';
@@ -994,7 +1009,7 @@
                 sticky.style.display = 'block';
             }
 
-            document.addEventListener('DOMContentLoaded', function () {
+            document.addEventListener('DOMContentLoaded', function() {
                 buildStickyInvoiceHeader();
 
                 window.addEventListener('scroll', syncStickyInvoiceHeader, {
@@ -1002,19 +1017,19 @@
                 });
 
                 window.addEventListener('resize', buildStickyInvoiceHeader);
+                document.addEventListener('invoice:filtered', syncStickyInvoiceHeader);
             });
 
         })();
-
     </script>
 
 
     <script>
         /*
-        |--------------------------------------------------------------------------
-        | GLOBAL
-        |--------------------------------------------------------------------------
-        */
+                |--------------------------------------------------------------------------
+                | GLOBAL
+                |--------------------------------------------------------------------------
+                */
 
         let materials = [];
 
@@ -2249,6 +2264,32 @@
 
             }
         );
+
+        function filterInvoiceBySub() {
+            const select = document.getElementById('invoiceSubFilter');
+            const rows = Array.from(document.querySelectorAll('#invoiceTableBody tr[data-invoice-id]'));
+            let visible = 0;
+            rows.forEach(row => {
+                const match = !select.value || row.dataset.toSub === select.value;
+                row.style.display = match ? '' : 'none';
+                if (match) visible++;
+            });
+            document.getElementById('invoiceFilterCount').textContent = `${visible} dari ${rows.length} invoice`;
+            document.getElementById('invoiceFilterEmpty').style.display = rows.length && !visible ? '' : 'none';
+            document.dispatchEvent(new Event('invoice:filtered'));
+        }
+        document.addEventListener('DOMContentLoaded', function() {
+            const select = document.getElementById('invoiceSubFilter');
+            const labels = new Map(Array.from(document.querySelectorAll('#to_sub option')).filter(o => o.value).map(
+                o => [o.value.trim().toLowerCase(), o.textContent.trim()]));
+            document.querySelectorAll('#invoiceTableBody tr[data-invoice-id]').forEach(row => {
+                const key = row.dataset.toSub;
+                if (key && !labels.has(key)) labels.set(key, key);
+            });
+            Array.from(labels).sort((a, b) => a[1].localeCompare(b[1])).forEach(([value, label]) => select.add(
+                new Option(label, value)));
+            filterInvoiceBySub();
+        });
     </script>
 
 @endsection

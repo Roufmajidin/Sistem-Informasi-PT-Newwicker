@@ -29,6 +29,7 @@
         $tabs = [
             'semua' => 'SEMUA',
             'finishing' => 'FINISHING TOMO',
+            'subandi' => 'SUBANDI FINISHING',
             'darto' => 'DARTO',
             'produksi' => 'PRODUKSI',
             'sample' => 'SAMPLE',
@@ -43,6 +44,11 @@
 
             if ($text === '') {
                 return null;
+            }
+
+            // Subandi harus dicek sebelum kategori FINISHING umum.
+            if (str_contains($text, 'SUBANDI')) {
+                return 'subandi';
             }
 
             // TOMO / FINISHING masuk ke satu tab FINISHING TOMO.
@@ -240,6 +246,9 @@
 
         $bagianAliases = [
             'tomo' => 'finishing',
+            'subandi' => 'subandi',
+            'subandi finishing' => 'subandi',
+            'subandi-finishing' => 'subandi',
             'finishing' => 'finishing',
             'darto' => 'darto',
             'produksi' => 'produksi',
@@ -1044,10 +1053,7 @@
     /* Clone THEAD, dipakai saat THEAD asli sudah keluar viewport */
     #invoiceStickyHeader {
         position: fixed;
-        top: calc(
-            var(--monitoring-topbar-height) +
-            var(--monitoring-tabbar-height)
-        );
+        top: calc(var(--monitoring-topbar-height) + var(--monitoring-tabbar-height));
         z-index: 1040;
         display: none;
         overflow: hidden;
@@ -1596,7 +1602,7 @@
     |--------------------------------------------------------------------------
     */
 
-    (function () {
+    (function() {
 
         const TOPBAR_HEIGHT = 48;
 
@@ -1627,18 +1633,18 @@
                 '#ledgerTabContent .tab-pane.show.active'
             );
 
-            const table = activePane
-                ? activePane.querySelector('.ledger-table')
-                : null;
+            const table = activePane ?
+                activePane.querySelector('.ledger-table') :
+                null;
 
             const sticky = document.getElementById('invoiceStickyHeader');
-            const stickyRow = sticky
-                ? sticky.querySelector('thead tr')
-                : null;
+            const stickyRow = sticky ?
+                sticky.querySelector('thead tr') :
+                null;
 
-            const originalRow = table
-                ? table.querySelector('thead tr')
-                : null;
+            const originalRow = table ?
+                table.querySelector('thead tr') :
+                null;
 
             if (!table || !sticky || !stickyRow || !originalRow) {
                 if (sticky) {
@@ -1649,7 +1655,7 @@
 
             stickyRow.innerHTML = '';
 
-            Array.from(originalRow.children).forEach(function (th) {
+            Array.from(originalRow.children).forEach(function(th) {
                 const clone = th.cloneNode(true);
 
                 // Clone hanya untuk visual, tidak menerima event.
@@ -1666,22 +1672,22 @@
                 '#ledgerTabContent .tab-pane.show.active'
             );
 
-            const table = activePane
-                ? activePane.querySelector('.ledger-table')
-                : null;
+            const table = activePane ?
+                activePane.querySelector('.ledger-table') :
+                null;
 
             const sticky = document.getElementById('invoiceStickyHeader');
-            const stickyTable = sticky
-                ? sticky.querySelector('table')
-                : null;
+            const stickyTable = sticky ?
+                sticky.querySelector('table') :
+                null;
 
-            const stickyRow = sticky
-                ? sticky.querySelector('thead tr')
-                : null;
+            const stickyRow = sticky ?
+                sticky.querySelector('thead tr') :
+                null;
 
-            const originalRow = table
-                ? table.querySelector('thead tr')
-                : null;
+            const originalRow = table ?
+                table.querySelector('thead tr') :
+                null;
 
             if (
                 !table ||
@@ -1720,7 +1726,7 @@
             const originalCells = Array.from(originalRow.children);
             const stickyCells = Array.from(stickyRow.children);
 
-            originalCells.forEach(function (cell, index) {
+            originalCells.forEach(function(cell, index) {
 
                 const clone = stickyCells[index];
 
@@ -1750,14 +1756,15 @@
             buildStickyThead();
         }
 
-        document.addEventListener('DOMContentLoaded', function () {
+        document.addEventListener('DOMContentLoaded', function() {
 
             refreshSticky();
 
             window.addEventListener(
                 'scroll',
-                syncStickyThead,
-                { passive: true }
+                syncStickyThead, {
+                    passive: true
+                }
             );
 
             window.addEventListener(
@@ -1773,7 +1780,7 @@
             const tabs = document.getElementById('ledgerTabs');
 
             if (tabs) {
-                tabs.addEventListener('click', function () {
+                tabs.addEventListener('click', function() {
 
                     setTimeout(refreshSticky, 50);
                     setTimeout(refreshSticky, 250);
