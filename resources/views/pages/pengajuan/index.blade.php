@@ -3105,7 +3105,10 @@
                 try {
                     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
                     if (seq !== nwEditSequence) return;
-                    const res = await (nwEditRequest = $.get('/pengajuan/detail/' + Number(id)));
+                    const res = await (nwEditRequest = $.ajax({url: '/pengajuan/detail/' + Number(id), data: {mode: 'full_edit'}, dataType: 'json', timeout: 30000}));
+                    $('#nw-edit-loading').contents().filter(function(){ return this.nodeType === 3; }).remove();
+                    $('#nw-edit-loading').append(document.createTextNode(' Menyiapkan form edit...'));
+                    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
                     if (seq !== nwEditSequence) return;
                     const kind = String(res.request_type || '').trim().toLowerCase();
                     if (!res.can_approver_edit || res.type_pengajuan !== 'All Divisi' || res.parent_pengajuan_id || ![
@@ -3150,7 +3153,6 @@
                             .append(nwExistingPhoto(f)));
                     });
                     nwBorongan();
-                    nwPrCalc();
                     $('#divisi-section select').prop('disabled', false).val(res.divisi_id).css('pointer-events', 'none');
                     form.find('[name="pr_date"]').val(String(res.request_date || '').slice(0, 10));
                     form.find('[name="pr_need"]').val(String(res.need_date || '').slice(0, 10));
@@ -3161,6 +3163,9 @@
                     const grid = $('<div class="nw-edit-sign-grid">').appendTo(sign);
                     const owner = Number(res.user_id) === Number(window.authUserId);
                     let editSeq = 0;
+                    const editOptions = document.createDocumentFragment();
+                    editOptions.appendChild(new Option('Pilih approver', ''));
+                    nwSignUsers.forEach(u => editOptions.appendChild(new Option(u.name+' — '+u.divisi, u.id)));
                     function addEditApprover(st) {
                         const n = editSeq++;
                         const card = $('<div class="nw-edit-sign-card nw-edit-pending">').appendTo(grid);
@@ -3168,8 +3173,7 @@
                         $('<input class="form-control form-control-sm" maxlength="100" required>').attr('name',`edit_approval_rows[${n}][role]`).val(st.step_name || 'Approved By').appendTo(card);
                         $('<div class="nw-edit-sign-space">').text('Waiting Signature').appendTo(card);
                         const sel = $('<select class="form-control form-control-sm" required>').attr('name',`edit_approval_rows[${n}][user_id]`).appendTo(card);
-                        sel.append($('<option value="">').text('Pilih approver'));
-                        nwSignUsers.forEach(u => sel.append($('<option>').val(u.id).text(u.name+' — '+u.divisi)));
+                        sel[0].appendChild(editOptions.cloneNode(true));
                         if (st.approver_user_id && !sel.find('option').filter(function(){return Number(this.value)===Number(st.approver_user_id)}).length) sel.append($('<option>').val(st.approver_user_id).text(st.user_name));
                         sel.val(String(st.approver_user_id || ''));
                         $('<button type="button" class="btn btn-sm btn-outline-danger mt-2">Hapus</button>').appendTo(card).on('click',function(){if(grid.find('.nw-edit-pending').length > 1) card.remove(); else Swal.fire('Minimal satu approver','','warning');});

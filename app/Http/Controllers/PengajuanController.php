@@ -1059,8 +1059,39 @@ class PengajuanController extends Controller
         return 'data:' . $mime . ';base64,' . base64_encode($bytes);
     }
 
+    // Lightweight payload exclusively for the full Edit form.
+    private function fullEditDetail($id)
+    {
+        $start = microtime(true);
+        $data = Pengajuan::with(['approvalSteps', 'files'])->findOrFail($id);
+        $steps = $data->approvalSteps->sortBy('step_order')->values();
+        abort_unless($this->canApproverEdit($data, $steps)
+            && $data->type_pengajuan === 'All Divisi'
+            && !$data->parent_pengajuan_id
+            && in_array($data->request_type, ['purchase_request', 'payment_request', 'photo_request'], true), 403);
+        $items = DB::table('pengajuan_divisi')->where('pengajuan_id', $id)->orderBy('id')->get();
+        $approval = $steps->map(function ($step) {
+            return [
+                'id' => $step->id, 'step_name' => $step->step_name,
+                'status' => $step->status, 'user_name' => $step->user_name,
+                'approver_user_id' => $step->approver_user_id,
+                'dynamic_signature' => $this->directorSignatureData((int) $step->approver_user_id, $step),
+            ];
+        });
+        $payload = $data->only(['id', 'user_id', 'type_pengajuan', 'request_type', 'parent_pengajuan_id', 'divisi_id', 'request_date', 'need_date', 'keterangan', 'urgent']);
+        $payload['can_approver_edit'] = true;
+        $payload['pr_items'] = $items;
+        $payload['approval_steps'] = $approval;
+        $payload['files'] = $data->files->map(fn($file) => $file->only(['id', 'type', 'file_path', 'pengajuan_divisi_id']));
+        return response()->json($payload)->header('Cache-Control', 'private, no-store')
+            ->header('Server-Timing', 'pengajuan_edit;dur=' . round((microtime(true) - $start) * 1000, 1));
+    }
+
     public function detail($id)
     {
+        if (request()->query('mode') === 'full_edit') {
+            return $this->fullEditDetail($id);
+        }
         $data = Pengajuan::with([
             'user',
             'files',
