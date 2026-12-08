@@ -3208,7 +3208,35 @@
                     const sign = $('<div id="nw-edit-signatures" class="mt-3">').append('<h5>Approval Signature</h5>');
                     const grid = $('<div class="nw-edit-sign-grid">').appendTo(sign);
                     const owner = Number(res.user_id) === Number(window.authUserId);
+                    let editSeq = 0;
+
+                    function addEditApprover(st) {
+                        const n = editSeq++;
+                        const card = $('<div class="nw-edit-sign-card nw-edit-pending">').appendTo(grid);
+                        $('<input type="hidden">').attr('name', `edit_approval_rows[${n}][id]`).val(st.id || '').appendTo(
+                            card);
+                        $('<input class="form-control form-control-sm" maxlength="100" required>').attr('name',
+                            `edit_approval_rows[${n}][role]`).val(st.step_name || 'Approved By').appendTo(card);
+                        $('<div class="nw-edit-sign-space">').text('Waiting Signature').appendTo(card);
+                        const sel = $('<select class="form-control form-control-sm" required>').attr('name',
+                            `edit_approval_rows[${n}][user_id]`).appendTo(card);
+                        sel.append($('<option value="">').text('Pilih approver'));
+                        nwSignUsers.forEach(u => sel.append($('<option>').val(u.id).text(u.name + ' — ' + u.divisi)));
+                        if (st.approver_user_id && !sel.find('option').filter(function() {
+                                return Number(this.value) === Number(st.approver_user_id)
+                            }).length) sel.append($('<option>').val(st.approver_user_id).text(st.user_name));
+                        sel.val(String(st.approver_user_id || ''));
+                        $('<button type="button" class="btn btn-sm btn-outline-danger mt-2">Hapus</button>').appendTo(card)
+                            .on('click', function() {
+                                if (grid.find('.nw-edit-pending').length > 1) card.remove();
+                                else Swal.fire('Minimal satu approver', '', 'warning');
+                            });
+                    }
                     (res.approval_steps || []).forEach((st, idx) => {
+                        if (owner && idx > 0 && st.status === 'pending') {
+                            addEditApprover(st);
+                            return;
+                        }
                         const card = $('<div class="nw-edit-sign-card">').appendTo(grid);
                         $('<strong>').text(st.step_name).appendTo(card);
                         const space = $('<div class="nw-edit-sign-space">').appendTo(card);
@@ -3216,17 +3244,13 @@
                                 st.dynamic_signature || '')) $('<img alt="Signature">').attr('src', st
                             .dynamic_signature).appendTo(space);
                         else space.text(st.status === 'approved' ? 'Signed' : 'Waiting Signature');
-                        if (owner && idx > 0 && st.status === 'pending') {
-                            const sel = $('<select class="form-control form-control-sm">').attr('name',
-                                `edit_approvers[${Number(st.id)}]`).appendTo(card);
-                            nwSignUsers.forEach(u => sel.append($('<option>').val(u.id).text(u.name + ' — ' + u
-                                .divisi)));
-                            if (!sel.find('option').filter(function() {
-                                    return Number(this.value) === Number(st.approver_user_id)
-                                }).length) sel.append($('<option>').val(st.approver_user_id).text(st.user_name));
-                            sel.val(String(st.approver_user_id));
-                        } else $('<div>').text(st.user_name || '—').appendTo(card);
+                        $('<div>').text(st.user_name || '—').appendTo(card);
                     });
+                    if (owner) $(
+                            '<button type="button" class="btn btn-outline-primary btn-sm mt-2">+ Add Approver</button>')
+                        .appendTo(sign).on('click', function() {
+                            if (grid.find('.nw-edit-pending').length < 15) addEditApprover({});
+                        });
                     $('#nw-pr-section .nw-sign-panel').after(sign);
 
                     type.prop('disabled', true);
