@@ -6,7 +6,7 @@ class KreditorController extends Controller
 {
     private function guardFinance(): void
     {
-        abort_unless(auth()->check() && in_array(strtolower(trim((string) auth()->user()->role)), ['fin', 'finance', 'finance acc', 'fin acc','IT'], true), 403);
+        abort_unless(auth()->check() && in_array(strtolower(trim((string) auth()->user()->role)), ['fin', 'finance', 'finance acc', 'fin acc',], true), 403);
     }
     public function index(Request $r)
     {
@@ -211,7 +211,7 @@ class KreditorController extends Controller
 
 public function hutang(\Illuminate\Http\Request $request)
 {
-    $this->guardFinance();
+    // $this->guardFinance();
 
     $today = now()->startOfDay();
     $rows = collect();
