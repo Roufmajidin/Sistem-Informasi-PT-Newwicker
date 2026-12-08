@@ -3,56 +3,7 @@
 
 @section('content')
     <style>
-        .nw-attachment-section {
-            width: 100%;
-            margin: 18px 0
-        }
-
-        .nw-attachment-grid,
-        .nw-edit-sign-grid {
-            display: flex;
-            flex-wrap: wrap;
-            gap: 12px
-        }
-
-        .nw-attachment-thumb {
-            background: white;
-            border: 1px solid #ddd;
-            padding: 5px;
-            cursor: zoom-in;
-            width: 150px;
-            max-width: 100%
-        }
-
-        .nw-attachment-thumb img {
-            width: 100%;
-            height: 110px;
-            object-fit: contain
-        }
-
-        .nw-attachment-thumb small {
-            display: block;
-            color: #555
-        }
-
-        .nw-edit-sign-card {
-            flex: 1 1 180px;
-            max-width: 280px;
-            border: 1px solid #ddd;
-            padding: 10px;
-            text-align: center
-        }
-
-        .nw-edit-sign-space {
-            height: 80px;
-            display: grid;
-            place-items: center
-        }
-
-        .nw-edit-sign-space img {
-            max-width: 100%;
-            max-height: 76px
-        }
+        .nw-attachment-section{width:100%;margin:18px 0}.nw-attachment-grid,.nw-edit-sign-grid{display:flex;flex-wrap:wrap;gap:12px}.nw-attachment-thumb{background:white;border:1px solid #ddd;padding:5px;cursor:zoom-in;width:150px;max-width:100%}.nw-attachment-thumb img{width:100%;height:110px;object-fit:contain}.nw-attachment-thumb small{display:block;color:#555}.nw-edit-sign-card{flex:1 1 180px;max-width:280px;border:1px solid #ddd;padding:10px;text-align:center}.nw-edit-sign-space{height:80px;display:grid;place-items:center}.nw-edit-sign-space img{max-width:100%;max-height:76px}
 
         .pg-toolbar {
             position: sticky;
@@ -2658,7 +2609,7 @@
                 $('#nw-pr-total').text(total.toLocaleString('id-ID'));
             }
 
-            function nwPrRow(src = {}) {
+            function nwPrRow(src = {}, deferCalc = false) {
                 const key = nwPrSeq++,
                     tr = $('<tr>'),
                     pay = $('#nw-pr-type').val() === 'payment_request';
@@ -2714,8 +2665,7 @@
                     $('#divisi-section select').val(src.divisi_id);
                 }
                 $('#nw-pr-rows').append(tr);
-                nwBorongan();
-                nwPrCalc();
+                if (!deferCalc) { nwBorongan(); nwPrCalc(); }
             }
 
             function nwBorongan() {
@@ -3099,43 +3049,22 @@
 
             function nwExistingPhoto(f) {
                 const url = f.director_url || '/storage/' + encodeURI(String(f.file_path));
-                return $('<button type="button" class="nw-attachment-thumb">').attr('data-url', url).append($(
-                    '<img alt="Attachment">').attr('src', url), $('<small>').text('Klik untuk zoom'));
+                return $('<button type="button" class="nw-attachment-thumb">').attr('data-url',url).append($('<img alt="Attachment" loading="lazy" decoding="async">').attr('src',url),$('<small>').text('Klik untuk zoom'));
             }
-            $(document).on('click', '.nw-attachment-thumb', function() {
-                const url = this.dataset.url;
-                Swal.fire({
-                    title: 'Attachment',
-                    width: 'min(1100px,96vw)',
-                    html: '<div class="nw-zoom-stage" style="overflow:auto;height:65vh;background:#eee"><img alt="Attachment" style="display:block;width:100%;max-width:none;height:auto;margin:auto"></div><div class="mt-2"><button type="button" data-z="-1">−</button> <button type="button" data-z="0">Reset</button> <button type="button" data-z="1">+</button></div>',
-                    confirmButtonText: 'Close',
-                    didOpen: () => {
-                        const root = Swal.getPopup(),
-                            stage = root.querySelector('.nw-zoom-stage'),
-                            img = stage.querySelector('img');
-                        let zoom = 1;
-                        img.src = url;
-                        const change = d => {
-                            zoom = d === 0 ? 1 : Math.max(1, Math.min(5, zoom + d * .25));
-                            img.style.width = (zoom * 100) + '%';
-                        };
-                        root.querySelectorAll('[data-z]').forEach(btn => btn.onclick = () => change(Number(
-                            btn.dataset.z)));
-                        stage.addEventListener('wheel', e => {
-                            e.preventDefault();
-                            change(e.deltaY < 0 ? 1 : -1);
-                        }, {
-                            passive: false
-                        });
-                    }
-                });
+            $(document).on('click','.nw-attachment-thumb',function(){
+                const url=this.dataset.url;
+                Swal.fire({title:'Attachment',width:'min(1100px,96vw)',html:'<div class="nw-zoom-stage" style="overflow:auto;height:65vh;background:#eee"><img alt="Attachment" style="display:block;width:100%;max-width:none;height:auto;margin:auto"></div><div class="mt-2"><button type="button" data-z="-1">−</button> <button type="button" data-z="0">Reset</button> <button type="button" data-z="1">+</button></div>',confirmButtonText:'Close',didOpen:()=>{
+                    const root=Swal.getPopup(), stage=root.querySelector('.nw-zoom-stage'), img=stage.querySelector('img'); let zoom=1; img.src=url;
+                    const change=d=>{zoom=d===0?1:Math.max(1,Math.min(5,zoom+d*.25));img.style.width=(zoom*100)+'%';};
+                    root.querySelectorAll('[data-z]').forEach(btn=>btn.onclick=()=>change(Number(btn.dataset.z)));
+                    stage.addEventListener('wheel',e=>{e.preventDefault();change(e.deltaY<0?1:-1);},{passive:false});
+                }});
             });
-
-            function nwAttachmentGrid(files) {
-                const box = $('<section class="nw-attachment-section">').append('<h5>Attachment</h5>');
-                const grid = $('<div class="nw-attachment-grid">').appendTo(box);
-                files.filter(f => f.type === 'image' && f.file_path).forEach(f => grid.append(nwExistingPhoto(f)));
-                if (!grid.children().length) grid.text('Tidak ada attachment');
+            function nwAttachmentGrid(files){
+                const box=$('<section class="nw-attachment-section">').append('<h5>Attachment</h5>');
+                const grid=$('<div class="nw-attachment-grid">').appendTo(box);
+                files.filter(f=>f.type==='image'&&f.file_path).forEach(f=>grid.append(nwExistingPhoto(f)));
+                if(!grid.children().length) grid.text('Tidak ada attachment');
                 return box.prop('outerHTML');
             }
 
@@ -3152,9 +3081,32 @@
                 $('#btn-submit').text('Simpan Pengajuan');
                 $('#form-pengajuan [name="type_pengajuan"]').trigger('change');
             }
+            let nwEditRequest = null, nwEditSequence = 0;
+            function nwCancelEditLoading() {
+                ++nwEditSequence;
+                if (nwEditRequest) nwEditRequest.abort();
+                nwEditRequest = null;
+                $('#nw-edit-loading').remove();
+                $('#form-pengajuan').show();
+                $('#director-header-save').prop('disabled', false);
+            }
             async function nwOpenFullEdit(id) {
+                nwCancelEditLoading();
+                const seq = nwEditSequence;
+                ++nwDetailSequence;
+                if (nwDetailRequest) nwDetailRequest.abort();
+                nwClearFullEdit();
+                $('#modal-view').removeClass('active');
+                $('#modal-pengajuan').addClass('active');
+                $('#modal-pengajuan .nw-pengajuan-title-wrap h4').text('Edit Pengajuan A-' + id);
+                $('#form-pengajuan').hide();
+                $('#director-header-save').prop('disabled', true);
+                $('<div id="nw-edit-loading" role="status" style="padding:48px;text-align:center"><span class="spinner-border spinner-border-sm"></span> Memuat data edit...</div>').prependTo('#modal-pengajuan .modal-body');
                 try {
-                    const res = await $.get('/pengajuan/detail/' + Number(id));
+                    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+                    if (seq !== nwEditSequence) return;
+                    const res = await (nwEditRequest = $.get('/pengajuan/detail/' + Number(id)));
+                    if (seq !== nwEditSequence) return;
                     const kind = String(res.request_type || '').trim().toLowerCase();
                     if (!res.can_approver_edit || res.type_pengajuan !== 'All Divisi' || res.parent_pengajuan_id || ![
                             'purchase_request', 'payment_request', 'photo_request'
@@ -3192,7 +3144,7 @@
                             edit_id: i.id,
                             description: i.description || i.nama_barang,
                             invoice_date: String(i.invoice_date || '').slice(0, 10)
-                        });
+                        }, true);
                         const cell = $('#nw-pr-rows tr:last input[type=file]').first().closest('td');
                         existingPhotos.filter(f => Number(f.pengajuan_divisi_id) === Number(i.id)).forEach(f => cell
                             .append(nwExistingPhoto(f)));
@@ -3209,48 +3161,29 @@
                     const grid = $('<div class="nw-edit-sign-grid">').appendTo(sign);
                     const owner = Number(res.user_id) === Number(window.authUserId);
                     let editSeq = 0;
-
                     function addEditApprover(st) {
                         const n = editSeq++;
                         const card = $('<div class="nw-edit-sign-card nw-edit-pending">').appendTo(grid);
-                        $('<input type="hidden">').attr('name', `edit_approval_rows[${n}][id]`).val(st.id || '').appendTo(
-                            card);
-                        $('<input class="form-control form-control-sm" maxlength="100" required>').attr('name',
-                            `edit_approval_rows[${n}][role]`).val(st.step_name || 'Approved By').appendTo(card);
+                        $('<input type="hidden">').attr('name',`edit_approval_rows[${n}][id]`).val(st.id || '').appendTo(card);
+                        $('<input class="form-control form-control-sm" maxlength="100" required>').attr('name',`edit_approval_rows[${n}][role]`).val(st.step_name || 'Approved By').appendTo(card);
                         $('<div class="nw-edit-sign-space">').text('Waiting Signature').appendTo(card);
-                        const sel = $('<select class="form-control form-control-sm" required>').attr('name',
-                            `edit_approval_rows[${n}][user_id]`).appendTo(card);
+                        const sel = $('<select class="form-control form-control-sm" required>').attr('name',`edit_approval_rows[${n}][user_id]`).appendTo(card);
                         sel.append($('<option value="">').text('Pilih approver'));
-                        nwSignUsers.forEach(u => sel.append($('<option>').val(u.id).text(u.name + ' — ' + u.divisi)));
-                        if (st.approver_user_id && !sel.find('option').filter(function() {
-                                return Number(this.value) === Number(st.approver_user_id)
-                            }).length) sel.append($('<option>').val(st.approver_user_id).text(st.user_name));
+                        nwSignUsers.forEach(u => sel.append($('<option>').val(u.id).text(u.name+' — '+u.divisi)));
+                        if (st.approver_user_id && !sel.find('option').filter(function(){return Number(this.value)===Number(st.approver_user_id)}).length) sel.append($('<option>').val(st.approver_user_id).text(st.user_name));
                         sel.val(String(st.approver_user_id || ''));
-                        $('<button type="button" class="btn btn-sm btn-outline-danger mt-2">Hapus</button>').appendTo(card)
-                            .on('click', function() {
-                                if (grid.find('.nw-edit-pending').length > 1) card.remove();
-                                else Swal.fire('Minimal satu approver', '', 'warning');
-                            });
+                        $('<button type="button" class="btn btn-sm btn-outline-danger mt-2">Hapus</button>').appendTo(card).on('click',function(){if(grid.find('.nw-edit-pending').length > 1) card.remove(); else Swal.fire('Minimal satu approver','','warning');});
                     }
                     (res.approval_steps || []).forEach((st, idx) => {
-                        if (owner && idx > 0 && st.status === 'pending') {
-                            addEditApprover(st);
-                            return;
-                        }
+                        if (owner && idx > 0 && st.status === 'pending') { addEditApprover(st); return; }
                         const card = $('<div class="nw-edit-sign-card">').appendTo(grid);
                         $('<strong>').text(st.step_name).appendTo(card);
                         const space = $('<div class="nw-edit-sign-space">').appendTo(card);
-                        if (st.status === 'approved' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(
-                                st.dynamic_signature || '')) $('<img alt="Signature">').attr('src', st
-                            .dynamic_signature).appendTo(space);
+                        if (st.status === 'approved' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(st.dynamic_signature || '')) $('<img alt="Signature">').attr('src',st.dynamic_signature).appendTo(space);
                         else space.text(st.status === 'approved' ? 'Signed' : 'Waiting Signature');
                         $('<div>').text(st.user_name || '—').appendTo(card);
                     });
-                    if (owner) $(
-                            '<button type="button" class="btn btn-outline-primary btn-sm mt-2">+ Add Approver</button>')
-                        .appendTo(sign).on('click', function() {
-                            if (grid.find('.nw-edit-pending').length < 15) addEditApprover({});
-                        });
+                    if (owner) $('<button type="button" class="btn btn-outline-primary btn-sm mt-2">+ Add Approver</button>').appendTo(sign).on('click',function(){if(grid.find('.nw-edit-pending').length < 15) addEditApprover({});});
                     $('#nw-pr-section .nw-sign-panel').after(sign);
 
                     type.prop('disabled', true);
@@ -3262,7 +3195,11 @@
                     const existingBox = $('<div id="nw-edit-existing-files">').html(nwAttachmentGrid(existingPhotos));
                     $('#nw-edit-signatures').before(existingBox);
                 } catch (e) {
+                    if (seq !== nwEditSequence) return;
+                    $('#modal-pengajuan').removeClass('active');
                     Swal.fire('Gagal', e.responseJSON?.message || e.message || 'Gagal membuka edit', 'error');
+                } finally {
+                    if (seq === nwEditSequence) nwCancelEditLoading();
                 }
             }
             $(document).on('click', '.nw-full-edit', function() {
@@ -3272,6 +3209,7 @@
             $(document).on('click', '#btn-add', function(e) {
                 e.preventDefault();
                 e.stopPropagation();
+                nwCancelEditLoading();
                 nwClearFullEdit();
                 $('#modal-pengajuan').addClass('active');
                 $('[name="type_pengajuan"]').trigger('change');
@@ -3281,6 +3219,7 @@
                 e.preventDefault();
                 e.stopPropagation();
                 $('#modal-pengajuan').removeClass('active');
+                nwCancelEditLoading();
                 nwClearFullEdit();
             });
 
@@ -4271,7 +4210,7 @@
                 if (params.get('tab') === 'vendor-payment') $('#vp-tab').trigger('click');
                 const id = params.get('finance_detail');
                 if (!params.get('ref') && !params.get('pengajuan_id') && id && /^\d+$/.test(id)) openPengajuanDetail(
-                    id);
+                id);
             });
             $(document).on('click', '#vp-tab', () => {
                 $('#vp-original').hide();
@@ -4638,7 +4577,7 @@
                 $('#view-meta').empty();
                 $('#view-content').html(
                     '<div role="status" style="padding:40px;text-align:center;color:#007bff"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Memuat detail pengajuan...</div>'
-                );
+                    );
                 $('#modal-view').addClass('active');
                 nwDetailRequest = $.ajax({
                         url: '/pengajuan/detail/' + id,
@@ -4700,12 +4639,12 @@
                             if (Number(res.user_id) === Number(window.authUserIdd)) {
                                 $('#view-meta').prepend($(
                                     '<button type="button" class="btn btn-outline-primary btn-sm mb-2 mr-2 nw-copy-pengajuan"><i class="fa fa-link"></i> Copy Link</button>'
-                                ).attr('data-id', Number(res.id)));
+                                    ).attr('data-id', Number(res.id)));
                             }
                             if (res.can_approver_edit) {
                                 const edit = $(
                                     '<button type="button" class="btn btn-warning btn-sm mb-2">Edit Pengajuan</button>'
-                                );
+                                    );
                                 if (Number(res.user_id) === Number(window.authUserIdd)) edit.text(
                                     'Edit Pengajuan (Made By)');
                                 edit.on('click', async function() {
@@ -4717,10 +4656,10 @@
                                     const form = $('<div style="text-align:left">').append($('<label>')
                                         .text('Keterangan'), $(
                                             '<textarea class="form-control" id="nw-edit-note" maxlength="2000" rows="4">'
-                                        ).val(res.keterangan || ''), $('<label class="mt-2">').text(
+                                            ).val(res.keterangan || ''), $('<label class="mt-2">').text(
                                             'Need by Date'), $(
                                             '<input type="date" class="form-control" id="nw-edit-need">'
-                                        ).val(String(res.need_date || '').slice(0, 10)));
+                                            ).val(String(res.need_date || '').slice(0, 10)));
                                     if (res.type_pengajuan === 'All Divisi') form.append($(
                                         '<label class="mt-2">').text('Priority'), $(
                                         '<select class="form-control" id="nw-edit-urgent">').append(
@@ -5240,8 +5179,7 @@
                     // =========================
                     // RENDER FINAL
                     // =========================
-                    $('#view-content').html(contentHtml + (res.type_pengajuan === 'All Divisi' && res.pr_items ?
-                        nwAttachmentGrid(res.files || []) : '') + approvalHtml); $('#view-content .nw-pr-print').on('click',
+                    $('#view-content').html(contentHtml + (res.type_pengajuan === 'All Divisi' && res.pr_items ? nwAttachmentGrid(res.files || []) : '') + approvalHtml); $('#view-content .nw-pr-print').on('click',
                         function() {
                             const mode = this.dataset.mode;
                             const win = window.open('', '_blank');
