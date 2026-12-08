@@ -1071,8 +1071,8 @@
                              </li>
                              {{-- PPS - BERDASARKAN ACCESS CONTROL --}}
                              @if (Auth::user()->accessModules()->where('name', 'PPS')->exists())
-                                 <li class="{{ request()->is('pps', 'pps/*') ? 'active' : '' }}">
-                                     <a href="{{ url('/pps') }}">
+                                 <li class="{{ request()->is('pre-production-samples', 'pre-production-samples/*') ? 'active' : '' }}">
+                                     <a href="{{ url('/pre-production-samples') }}">
                                          <span class="nav-icon">
                                              <i class="material-icons">assignment</i>
                                          </span>
