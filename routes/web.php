@@ -2008,12 +2008,13 @@ Route::middleware('auth')
         ])->whereNumber('id');
 
     });
-Route::middleware('auth')->prefix('pre-production-samples')->name('pre-production-samples.')->group(function(){
- Route::get('/',[PpsController::class,'index'])->name('index');
- Route::post('/',[PpsController::class,'store'])->name('store');
- Route::get('/{pps}',[PpsController::class,'show'])->whereNumber('pps')->name('show');
- Route::put('/{pps}',[PpsController::class,'update'])->whereNumber('pps')->name('update');
- Route::get('/{pps}/excel',[PpsController::class,'excel'])->whereNumber('pps')->name('excel');
+Route::middleware('auth')->prefix('pre-production-samples')->name('pre-production-samples.')->group(function () {
+    Route::get('/', [PpsController::class, 'index'])->name('index');
+    Route::post('/', [PpsController::class, 'store'])->name('store');
+    Route::get('/{pps}', [PpsController::class, 'show'])->whereNumber('pps')->name('show');
+    Route::put('/{pps}', [PpsController::class, 'update'])->whereNumber('pps')->name('update');
+    Route::get('/{pps}/excel', [PpsController::class, 'excel'])->whereNumber('pps')->name('excel');
 });
 Route::get('/cad-article-search', [\App\Http\Controllers\CadController::class, 'searchArticles'])->middleware('auth');
 Route::post('/cad-article-update', [\App\Http\Controllers\CadController::class, 'updateArticle'])->middleware('auth');
+\Illuminate\Support\Facades\Route::middleware('auth')->get('/hutang', [\App\Http\Controllers\KreditorController::class, 'hutang'])->name('hutang.index');
