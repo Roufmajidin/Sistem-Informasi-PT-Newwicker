@@ -58,6 +58,8 @@ use App\Http\Controllers\SignatureController;
 use App\Http\Controllers\UpahActiveController;
 use App\Http\Controllers\PackingController;
 use App\Http\Controllers\KreditorController;
+use App\Http\Controllers\PpsController;
+
 Route::prefix('produksi/packing')->group(function () {
     Route::get('/', [PackingController::class, 'index'])->name('produksi.packing');
     Route::post('/unlock', [PackingController::class, 'unlock'])->middleware('throttle:5,1')->name('produksi.packing.unlock');
@@ -2006,3 +2008,12 @@ Route::middleware('auth')
         ])->whereNumber('id');
 
     });
+Route::middleware('auth')->prefix('pre-production-samples')->name('pre-production-samples.')->group(function(){
+ Route::get('/',[PpsController::class,'index'])->name('index');
+ Route::post('/',[PpsController::class,'store'])->name('store');
+ Route::get('/{pps}',[PpsController::class,'show'])->whereNumber('pps')->name('show');
+ Route::put('/{pps}',[PpsController::class,'update'])->whereNumber('pps')->name('update');
+ Route::get('/{pps}/excel',[PpsController::class,'excel'])->whereNumber('pps')->name('excel');
+});
+Route::get('/cad-article-search', [\App\Http\Controllers\CadController::class, 'searchArticles'])->middleware('auth');
+Route::post('/cad-article-update', [\App\Http\Controllers\CadController::class, 'updateArticle'])->middleware('auth');

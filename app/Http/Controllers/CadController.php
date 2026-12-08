@@ -26,18 +26,13 @@ class CadController extends Controller
 
                 $detail = $row->detail ?? [];
 
-                $article =
-                    $detail['article_nr_']
-                    ?? $detail['article_nr_nw']
-                    ?? null;
-
-                $name =
-                    $detail['description']
-                    ?? '-';
-
-                return $article
-                    ? [$article => $name]
-                    : [];
+                $name = $detail['description'] ?? $detail['nw_description'] ?? '-';
+                $map = [];
+                foreach (['article_nr_', 'article_nr_nw', 'nw_code'] as $key) {
+                    $code = trim((string) ($detail[$key] ?? ''));
+                    if ($code !== '' && $code !== '-') $map[$code] = $name;
+                }
+                return $map;
 
             });
 
@@ -208,11 +203,44 @@ class CadController extends Controller
             'bom'
         ));
     }
+    public function searchArticles(Request $request)
+    {
+        $request->validate(['q' => 'required|string|max:150']);
+        $q = mb_strtolower(trim($request->q));
+        if ($q === '') return response()->json([]);
+        return response()->json(DetailPo::query()->where(function ($query) use ($q) {
+            foreach (['nw_code', 'article_nr_', 'article_nr_nw', 'description'] as $key) {
+                $query->orWhereRaw("LOWER(JSON_UNQUOTE(JSON_EXTRACT(detail, '$.$key'))) LIKE ?", ["%{$q}%"]);
+            }
+        })->orderByRaw("CASE WHEN LOWER(TRIM(JSON_UNQUOTE(JSON_EXTRACT(detail, '$.nw_code')))) = ? THEN 0 ELSE 1 END", [$q])
+          ->orderByDesc('id')->limit(100)->get()->map(function ($row) {
+            $d = $row->detail ?? [];
+            return ['nw_code' => trim((string) ($d['nw_code'] ?? '')), 'article' => $d['article_nr_'] ?? $d['article_nr_nw'] ?? '', 'name' => $d['description'] ?? $d['nw_description'] ?? '-'];
+        })->filter(fn ($row) => !in_array($row['nw_code'], ['', '-'], true))->unique('nw_code')->take(10)->values());
+    }
+
+    public function updateArticle(Request $request)
+    {
+        $data = $request->validate(['old_code' => 'required|string|max:150', 'nw_code' => 'required|string|max:150|not_in:-']);
+        $old = trim($data['old_code']); $new = trim($data['nw_code']);
+        abort_unless(DetailPo::whereRaw("TRIM(JSON_UNQUOTE(JSON_EXTRACT(detail, '$.nw_code'))) = ?", [$new])->exists(), 422, 'NW Code tidak ditemukan.');
+        return DB::transaction(function () use ($old, $new) {
+            $rows = CadModel::where('article_code', $old)->lockForUpdate()->get();
+            abort_if($rows->isEmpty(), 404, 'Article tidak ditemukan.');
+            if ($old !== $new) {
+                abort_if(CadModel::where('article_code', $new)->exists(), 409, 'NW Code sudah memiliki CAD. Penggabungan history tidak diizinkan.');
+                CadModel::where('article_code', $old)->update(['article_code' => $new]);
+            }
+            return response()->json(['success' => true]);
+        });
+    }
+
     public function upload(Request $request)
     {
+        $request->merge(['article_code' => is_string($request->article_code) ? trim($request->article_code) : $request->article_code]);
         $request->validate([
             'file' => 'required|file|max:10240',
-            'article_code' => 'required',
+            'article_code' => 'required|string|not_in:-',
         ]);
 
         $file = $request->file('file');

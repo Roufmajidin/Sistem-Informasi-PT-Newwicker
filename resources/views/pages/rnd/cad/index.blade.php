@@ -1319,6 +1319,28 @@
                 width: 100%;
             }
         }
+    
+        /* PPS-style flat table; drawer and modal retain existing layout. */
+        .cad-page { padding: 12px; background: #f5f5f5; }
+        .cad-shell { max-width: none; }
+        .cad-main-card { border-radius: 0; box-shadow: none; border: 1px solid #cbd0d6; }
+        .cad-main-header, .cad-toolbar { padding: 10px 12px; }
+        .cad-main-table { font-family: Poppins, Arial, sans-serif; }
+        .cad-main-table thead th { background: #30343a !important; color: #fff !important; height: 40px; font-size: 12px !important; font-weight: 600 !important; text-transform: none; letter-spacing: 0; border-right: 1px solid #626971 !important; box-shadow: none; }
+        .cad-main-table tbody td { height: 46px; padding: 7px 10px !important; font-size: 12px; border-right: 1px solid #cbd0d6 !important; border-bottom: 1px solid #cbd0d6 !important; }
+        .cad-main-table tbody tr:nth-child(even) { background: #f5f5f5; }
+        .cad-main-table tbody tr:hover { background: #e9edf0; }
+        .cad-main-table tbody tr.cad-row-active { background: #e4e9ef; }
+        .cad-main-table .cad-number { color: #333 !important; font-size: 12px !important; }
+        .cad-main-table .cad-article { color: #222 !important; }
+        .cad-main-table .history-btn, .cad-main-table .delete-btn, .cad-add-row { height: 32px; border: 1px solid #c9cdd2 !important; border-radius: 3px !important; background: #fff !important; color: #30343a !important; box-shadow: none; font-size: 12px !important; }
+        .cad-main-table .delete-btn:hover { color: #b91c1c !important; background: #fff1f1 !important; }
+        .cad-add-row { width: 32px; padding: 0 !important; margin-right: 4px; }
+        .cad-main-table .cad-uploader-name { font-size: 12px; font-weight: 500; }
+        .cad-upload-btn { background: #30343a !important; border-radius: 3px !important; box-shadow: none; }
+        .cad-search input { border-radius: 3px !important; }
+        .cad-table-container { max-height: calc(100vh - 250px); }
+
     </style>
 
 
@@ -1450,7 +1472,7 @@
 
 
 
-                            <th width="80">
+                            <th width="105">
                                 Action
                             </th>
 
@@ -1501,6 +1523,7 @@
                                     <span class="cad-article" title="{{ $articleCode ?: '-' }}">
                                         {{ $articleCode ?: '-' }}
                                     </span>
+                                    <button type="button" class="btn btn-sm cad-edit-code" data-code="{{ $articleCode }}" title="Edit Article Code"><i class="fa fa-pencil"></i></button>
                                 </td>
 
                                 <td>
@@ -1562,6 +1585,7 @@
                                 {{-- ACTION --}}
                                 <td>
 
+                                    <button type="button" class="btn cad-add-row btn-add-article" data-article="{{ $articleCode }}" title="Add CAD to this article" aria-label="Add CAD to this article"><i class="fa fa-plus"></i></button>
                                     <button type="button" class="btn delete-btn btn-delete"
                                         data-id="{{ $cad->id }}" title="Delete CAD">
 
@@ -1595,7 +1619,7 @@
 
                             <tr>
 
-                                <td colspan="8" class="cad-empty">
+                                <td colspan="7" class="cad-empty">
 
                                     <div class="cad-empty-icon">
                                         <i class="fa fa-folder-open-o"></i>
@@ -1775,6 +1799,12 @@
 
 
         <div class="cad-upload-modal-body">
+            <div class="cad-form-group">
+                <label for="cad-article-code">ARTICLE CODE / NR.</label>
+                <input type="text" id="cad-article-code" class="form-control" placeholder="Enter Article Code" autocomplete="off" required>
+                <div id="cad-upload-suggest" class="cad-code-suggest" aria-live="polite"></div>
+            </div>
+
 
             <div class="cad-form-group">
 
@@ -1894,7 +1924,11 @@
        MAIN UPLOAD MODAL
     ========================================================= */
 
-    function openCadUploadModal() {
+    function openCadUploadModal(article = '') {
+        $('#cad-article-code').val(article).prop('readonly', article !== '');
+        $('#cad-upload-suggest').empty();
+        $('#cad-file, #master-sample').val('');
+        $('.cad-progress').hide();
 
         $('#modal-upload')
             .css('display', 'flex')
@@ -1927,6 +1961,12 @@
 
     });
 
+
+    $(document).on('click', '.btn-add-article', function(e) {
+        e.preventDefault();
+        e.stopPropagation();
+        openCadUploadModal($(this).attr('data-article') || '');
+    });
 
     $(document).on(
         'click',
@@ -1974,6 +2014,12 @@
 
     $(document).on('click', '#btn-submit-upload', function() {
 
+        const articleCode = String($('#cad-article-code').val() || '').trim();
+        if (!articleCode || articleCode === '-') {
+            Toast.fire({icon: 'warning', title: 'Isi Article Code terlebih dahulu.'});
+            $('#cad-article-code').trigger('focus');
+            return;
+        }
         let fileInput = $('#cad-file')[0];
 
         let file =
@@ -2006,7 +2052,7 @@
 
         formData.append(
             'article_code',
-            @json($articleFallback)
+            articleCode
         );
 
         formData.append(
@@ -2241,7 +2287,7 @@
 
 
             let article =
-                $(this).data('article');
+                $(this).attr('data-article');
 
 
             let row =
@@ -2842,4 +2888,51 @@
     }
 </script>
 
+<style>
+.cad-edit-code{color:#475569;background:transparent;padding:3px 7px!important}
+.cad-code-suggest{max-height:220px;overflow:auto;font-size:12px}
+.cad-code-result{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:9px;border-bottom:1px solid #e2e8f0;text-align:left}
+.cad-code-result small{display:block;color:#64748b;white-space:normal}
+</style>
+<script>
+(function(){
+ const searchUrl = @json(url('/cad-article-search'));
+ const updateUrl = @json(url('/cad-article-update'));
+ function bindSearch(input, panel, select){
+   let timer, request, generation=0;
+   function run(){
+     clearTimeout(timer); if(request) request.abort(); const token=++generation;
+     const q=input.val().trim(); panel.empty(); if(!q || input.prop('readonly')) return;
+     panel.text('Searching...');
+     timer=setTimeout(function(){
+       request=$.getJSON(searchUrl,{q:q}).done(function(rows){
+         if(token!==generation || input.val().trim()!==q) return;
+         panel.empty(); if(!rows.length){panel.text('NW Code tidak ditemukan');return;}
+         rows.forEach(function(row){
+           const line=$('<div class="cad-code-result">');
+           const info=$('<div>').append($('<strong>').text(row.nw_code),$('<small>').text(row.name+' | Article: '+row.article));
+           const btn=$('<button type="button" class="btn btn-sm btn-primary">Select</button>').on('click',function(){input.val(row.nw_code);panel.empty();select(row);});
+           line.append(info,btn).appendTo(panel);
+         });
+       }).fail(function(xhr,status){if(status!=='abort' && token===generation)panel.text('Pencarian gagal. Coba lagi.');});
+     },250);
+   }
+   input.on('input',run).on('keydown',function(e){if(e.key==='Enter'){e.preventDefault();run();}});
+ }
+ bindSearch($('#cad-article-code'),$('#cad-upload-suggest'),function(){});
+ $(document).on('click','.cad-edit-code',function(){
+   const old=String($(this).attr('data-code')); let selected=null;
+   Swal.fire({title:'Edit Article Code',html:'<input id="cad-edit-input" class="swal2-input" autocomplete="off" placeholder="Search NW Code"><div id="cad-edit-suggest" class="cad-code-suggest"></div>',showCancelButton:true,confirmButtonText:'Save',didOpen:function(){
+     const input=$('#cad-edit-input').val(old); input.on('input',function(){selected=null;}); bindSearch(input,$('#cad-edit-suggest'),function(row){selected=row.nw_code;});
+   },preConfirm:function(){
+     if(!selected || $('#cad-edit-input').val()!==selected){Swal.showValidationMessage('Pilih NW Code melalui tombol Select.');return false;}
+     return selected;
+   }}).then(function(result){if(!result.isConfirmed)return;
+     Swal.fire({title:'Pindahkan seluruh history CAD?',text:old+' → '+result.value,showCancelButton:true,confirmButtonText:'Ya, simpan'}).then(function(confirm){if(!confirm.isConfirmed)return;
+       $.ajax({url:updateUrl,method:'POST',data:{_token:@json(csrf_token()),old_code:old,nw_code:result.value}}).done(function(){location.reload();}).fail(function(xhr){Swal.fire('Gagal',xhr.responseJSON?.message || 'Update gagal','error');});
+     });
+   });
+ });
+})();
+</script>
 @endsection
