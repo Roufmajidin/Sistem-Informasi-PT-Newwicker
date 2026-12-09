@@ -22,6 +22,7 @@ class KreditorMutasi extends Model
         'void_by',
         'void_at',
         'void_reason',
+        'source',
     ];
 
     protected $casts = [

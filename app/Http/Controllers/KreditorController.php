@@ -29,7 +29,17 @@ class KreditorController extends Controller
             $q->where(function ($q) use ($r) {
                 $q->where('kreditor.supplier', 'like', '%' . $r->q . '%')->orWhere('kreditor.description', 'like', '%' . $r->q . '%')->orWhere('kreditor.pengajuan_id', $r->q);
             });
-        $rows = $q->leftJoin('pengajuans as p', 'p.id', '=', 'kreditor.pengajuan_id')->select('kreditor.*', 'p.request_date as tgl_pengajuan', 'p.approved_date')->orderByDesc('kreditor.id')->paginate(25)->withQueryString();
+        if ($tab === 'nota' && $r->filled('focus')) {
+            $q->where('kreditor.pengajuan_id', (int) $r->query('focus'));
+        }
+        $grouped = in_array($tab, ['nota', 'purchase'], true) && $r->query('mode') === 'group';
+        $groups = null;
+        if ($grouped) {
+            $groups = (clone $q)->select('pengajuan_id')->whereNotNull('pengajuan_id')->groupBy('pengajuan_id')->orderByDesc(DB::raw('MAX(id)'))->paginate(25)->withQueryString();
+            $q = DB::table('kreditor')->where('source_type', $tab === 'purchase' ? 'purchase_request' : 'nota')->whereIn('pengajuan_id', $groups->pluck('pengajuan_id'));
+        }
+        $rowQuery = $q->leftJoin('pengajuans as p', 'p.id', '=', 'kreditor.pengajuan_id')->select('kreditor.*', 'p.request_date as tgl_pengajuan', 'p.approved_date', 'p.parent_pengajuan_id as source_pr_id')->orderByDesc('kreditor.id');
+        $rows = $grouped ? $rowQuery->get() : $rowQuery->paginate(25)->withQueryString();
         // Resolve phone numbers in one query, preserving database name matching.
         $names = null;
         foreach ($rows as $row) {
@@ -57,7 +67,18 @@ class KreditorController extends Controller
         $history = DB::table('kreditor_mutasi')->whereIn('kreditor_id', $rows->pluck('id'))->orderBy('tanggal')->orderBy('id')->get()->groupBy('kreditor_id');
         $vendors = DB::table('pengajuan_vendor as v')->leftJoin('pengajuans as f', 'f.id', '=', 'v.finance_pengajuan_id')->whereIn('v.id', $history->flatten()->pluck('pengajuan_vendor_id')->filter())->select('v.*', 'f.status as finance_status', 'f.created_at as finance_date')->get()->keyBy('id');
         $finance = DB::table('pengajuans')->whereIn('id', $history->flatten()->pluck('finance_pengajuan_id')->filter())->get()->keyBy('id');
-        return view('pages.kreditor.index', compact('rows', 'history', 'vendors', 'finance', 'tab'));
+        $linkedPayments = collect();
+        if ($tab === 'purchase') {
+            $linkedPayments = DB::table('pengajuan_divisi as d')
+                ->join('pengajuans as p', 'p.id', '=', 'd.pengajuan_id')
+                ->whereIn('d.source_detail_id', $rows->pluck('pengajuan_divisi_id')->filter())
+                ->where('p.request_type', 'payment_request')
+                ->whereIn('p.status', ['pending', 'approved'])
+                ->where('d.approval_status', '!=', 'rejected')
+                ->select('d.source_detail_id', 'p.id as payment_id', 'p.status')
+                ->distinct()->get()->groupBy('source_detail_id');
+        }
+        return view('pages.kreditor.index', compact('rows', 'history', 'vendors', 'finance', 'tab', 'grouped', 'groups', 'linkedPayments'));
     }
     public function kontrabon(Request $r)
     {
@@ -131,6 +152,7 @@ class KreditorController extends Controller
             'tanggal' => 'required|date_format:Y-m-d',
             'nominal' => ['required', 'numeric', 'gt:0', 'decimal:0,2', 'regex:/^\d{1,16}(?:\.\d{1,2})?$/'],
             'keterangan' => 'nullable|string|max:2000',
+            'source' => 'nullable|in:Petty Cash,TRF',
         ]);
 
         return DB::transaction(function () use ($r, $id, $v) {
@@ -140,6 +162,10 @@ class KreditorController extends Controller
             abort_unless($pengajuan && $pengajuan->status === 'approved', 422, 'Pengajuan belum final approved.');
             $kreditor = DB::table('kreditor')->where('id', $id)->lockForUpdate()->first();
             abort_unless($kreditor && $kreditor->pengajuan_id == $pengajuan->id, 422, 'Data kreditor berubah.');
+
+            if (in_array($kreditor->source_type, ['nota', 'purchase_request'], true)) {
+                $r->validate(['source' => 'required|in:Petty Cash,TRF']);
+            }
 
             // Serialize direct PR payments and creation of linked Payment Requests on the source item.
             if ($kreditor->pengajuan_divisi_id) {
@@ -189,6 +215,7 @@ class KreditorController extends Controller
                 'tanggal' => $v['tanggal'],
                 'nominal' => $v['nominal'],
                 'keterangan' => $v['keterangan'] ?? null,
+                'source' => $v['source'] ?? null,
                 'status' => 'pending',
                 'user_id' => auth()->id(),
                 'created_at' => now(),
@@ -207,759 +234,782 @@ class KreditorController extends Controller
 
     // Salin method ini ke dalam class KreditorController.
 
-    
 
-public function hutang(\Illuminate\Http\Request $request)
-{
-    // $this->guardFinance();
 
-    $today = now()->startOfDay();
-    $rows = collect();
+    public function hutang(\Illuminate\Http\Request $request)
+    {
+        // $this->guardFinance();
 
-    // ==========================================
-    // DEFAULT PPN SPK
-    // ==========================================
-    $defaultPpnRate = 11;
+        $today = now()->startOfDay();
+        $rows = collect();
 
-    // ==========================================
-    // HELPER BOOLEAN
-    // ==========================================
-    $toBool = static function ($value) {
-        return filter_var(
-            $value,
-            FILTER_VALIDATE_BOOLEAN
-        );
-    };
+        // ==========================================
+        // DEFAULT PPN SPK
+        // ==========================================
+        $defaultPpnRate = 11;
 
-    // ==========================================
-    // HELPER NORMALISASI PPN
-    // ==========================================
-    $normalizePpn = static function (
-        $enabled,
-        $rate
-    ) use ($toBool, $defaultPpnRate) {
-
-        if (!$toBool($enabled)) {
-            return 0;
-        }
-
-        $rate = (float) $rate;
-
-        // PPN aktif tetapi rate kosong atau 0
-        if ($rate <= 0) {
-            return $defaultPpnRate;
-        }
-
-        // Format 0.11 menjadi 11%
-        if ($rate > 0 && $rate < 1) {
-            $rate *= 100;
-        }
-
-        return $rate;
-    };
-
-    // ==========================================
-    // HELPER PARSE TANGGAL
-    // ==========================================
-    $parseDate = static function ($value) {
-
-        if (!$value) {
-            return null;
-        }
-
-        $value = str_ireplace(
-            [
-                'Januari',
-                'Februari',
-                'Maret',
-                'Mei',
-                'Juni',
-                'Juli',
-                'Agustus',
-                'Oktober',
-                'Desember'
-            ],
-            [
-                'January',
-                'February',
-                'March',
-                'May',
-                'June',
-                'July',
-                'August',
-                'October',
-                'December'
-            ],
-            trim((string) $value)
-        );
-
-        $value = preg_replace('/\s*-\s*/', '-', $value);
-
-        foreach ([
-            'Y-m-d',
-            'd/m/Y',
-            'd/m/y',
-            'd-M-Y',
-            'd-F-Y',
-            'd-m-Y'
-        ] as $format) {
-
-            $date = \DateTimeImmutable::createFromFormat(
-                '!' . $format,
-                $value
+        // ==========================================
+        // HELPER BOOLEAN
+        // ==========================================
+        $toBool = static function ($value) {
+            return filter_var(
+                $value,
+                FILTER_VALIDATE_BOOLEAN
             );
+        };
 
-            $errors = \DateTimeImmutable::getLastErrors();
+        // ==========================================
+        // HELPER NORMALISASI PPN
+        // ==========================================
+        $normalizePpn = static function ($enabled, $rate) use ($toBool, $defaultPpnRate) {
 
-            if (
-                $date &&
-                (
-                    !$errors ||
-                    (
-                        !$errors['warning_count'] &&
-                        !$errors['error_count']
-                    )
-                )
-            ) {
-                return \Carbon\Carbon::instance($date)
-                    ->startOfDay();
-            }
-        }
-
-        return null;
-    };
-
-    // ==========================================
-    // AMBIL SELURUH SPK
-    // TANPA FILTER STATUS APPROVED
-    // ==========================================
-    $spks = \App\Models\Spk::query()
-        ->select('id', 'data', 'status')
-        ->lazyById(200);
-
-    foreach ($spks as $spk) {
-
-        $d = $spk->data ?? [];
-
-        if (is_string($d)) {
-            $d = json_decode($d, true) ?: [];
-        }
-
-        if (!is_array($d)) {
-            $d = [];
-        }
-
-        // ======================================
-        // INITIAL VALUE
-        // ======================================
-        $subtotal = 0;
-        $customTotal = 0;
-
-        $ppnSpk = 0;
-        $ppnCustom = 0;
-        $totalPpn = 0;
-
-        $purchase = 0;
-        $payment = 0;
-        $returnBahan = 0;
-
-        $totalHold = 0;
-        $totalNotHold = 0;
-        $totalAdjustment = 0;
-
-        $history = [];
-        $purchaseHistory = [];
-
-        // ======================================
-        // PPN HEADER SPK
-        // ======================================
-        $ppnEnabled = $toBool(
-            $d['ppn_enabled'] ?? false
-        );
-
-        $ppnRateOriginal = (float) (
-            $d['ppn_rate'] ?? 0
-        );
-
-        $ppnRate = $normalizePpn(
-            $ppnEnabled,
-            $ppnRateOriginal
-        );
-
-        $ppnDefaultApplied = (
-            $ppnEnabled &&
-            $ppnRateOriginal <= 0
-        );
-
-        // ======================================
-        // TOTAL ITEM SPK
-        // ======================================
-        foreach (($d['items'] ?? []) as $item) {
-
-            if (!is_array($item)) {
-                continue;
+            if (!$toBool($enabled)) {
+                return 0;
             }
 
-            $itemTotal = (float) (
-                $item['total'] ?? 0
+            $rate = (float) $rate;
+
+            // PPN aktif tetapi rate kosong atau 0
+            if ($rate <= 0) {
+                return $defaultPpnRate;
+            }
+
+            // Format 0.11 menjadi 11%
+            if ($rate > 0 && $rate < 1) {
+                $rate *= 100;
+            }
+
+            return $rate;
+        };
+
+        // ==========================================
+        // HELPER PARSE TANGGAL
+        // ==========================================
+        $parseDate = static function ($value) {
+
+            if (!$value) {
+                return null;
+            }
+
+            $value = str_ireplace(
+                [
+                    'Januari',
+                    'Februari',
+                    'Maret',
+                    'Mei',
+                    'Juni',
+                    'Juli',
+                    'Agustus',
+                    'Oktober',
+                    'Desember'
+                ],
+                [
+                    'January',
+                    'February',
+                    'March',
+                    'May',
+                    'June',
+                    'July',
+                    'August',
+                    'October',
+                    'December'
+                ],
+                trim((string) $value)
             );
 
-            $subtotal += $itemTotal;
+            $value = preg_replace('/\s*-\s*/', '-', $value);
 
-            $itemPpn = 0;
+            foreach ([
+                'Y-m-d',
+                'd/m/Y',
+                'd/m/y',
+                'd-M-Y',
+                'd-F-Y',
+                'd-m-Y'
+            ] as $format) {
 
-            if ($ppnEnabled && $ppnRate > 0) {
-
-                $itemPpn = round(
-                    $itemTotal * ($ppnRate / 100),
-                    2
+                $date = \DateTimeImmutable::createFromFormat(
+                    '!' . $format,
+                    $value
                 );
+
+                $errors = \DateTimeImmutable::getLastErrors();
+
+                if (
+                    $date &&
+                    (
+                        !$errors ||
+                        (
+                            !$errors['warning_count'] &&
+                            !$errors['error_count']
+                        )
+                    )
+                ) {
+                    return \Carbon\Carbon::instance($date)
+                        ->startOfDay();
+                }
             }
 
-            // ==================================
-            // PURCHASE HISTORY ITEM
-            // ==================================
-            $purchaseHistory[] = [
-                'type' => 'item',
+            return null;
+        };
 
-                'kode' => $item['kode'] ?? '',
+        // ==========================================
+        // AMBIL SELURUH SPK
+        // TANPA FILTER STATUS APPROVED
+        // ==========================================
+        $spks = \App\Models\Spk::query()
+            ->select('id', 'data', 'status')
+            ->lazyById(200);
 
-                'nama' => $item['nama'] ?? '',
+        foreach ($spks as $spk) {
 
-                'qty' => (float) (
-                    $item['qty'] ?? 0
-                ),
+            $d = $spk->data ?? [];
 
-                'harga' => (float) (
-                    $item['harga'] ?? 0
-                ),
+            if (is_string($d)) {
+                $d = json_decode($d, true) ?: [];
+            }
 
-                'total' => $itemTotal,
+            if (!is_array($d)) {
+                $d = [];
+            }
 
-                'ppn_enabled' => $ppnEnabled,
+            // ======================================
+            // INITIAL VALUE
+            // ======================================
+            $subtotal = 0;
+            $customTotal = 0;
 
-                'ppn_rate' => $ppnRate,
+            $ppnSpk = 0;
+            $ppnCustom = 0;
+            $totalPpn = 0;
 
-                'ppn' => $itemPpn,
+            $purchase = 0;
+            $payment = 0;
+            $returnBahan = 0;
 
-                'grand_total' => round(
-                    $itemTotal + $itemPpn,
-                    2
-                ),
-            ];
+            $totalHold = 0;
+            $totalNotHold = 0;
+            $totalAdjustment = 0;
+            $totalAllocated = 0;
 
-            // ==================================
-            // CUSTOM COLUMNS
-            // ==================================
-            foreach (
-                ($item['custom_columns'] ?? []) as $extra
-            ) {
+            $history = [];
+            $purchaseHistory = [];
 
-                if (!is_array($extra) || empty($extra)) {
+            // ======================================
+            // PPN HEADER SPK
+            // ======================================
+            $ppnEnabled = $toBool(
+                $d['ppn_enabled'] ?? false
+            );
+
+            $ppnRateOriginal = (float) (
+                $d['ppn_rate'] ?? 0
+            );
+
+            $ppnRate = $normalizePpn(
+                $ppnEnabled,
+                $ppnRateOriginal
+            );
+
+            $ppnDefaultApplied = (
+                $ppnEnabled &&
+                $ppnRateOriginal <= 0
+            );
+
+            // ======================================
+            // TOTAL ITEM SPK
+            // ======================================
+            foreach (($d['items'] ?? []) as $item) {
+
+                if (!is_array($item)) {
                     continue;
                 }
 
-                $extraTotal = (float) (
-                    $extra['total'] ?? 0
+                $itemTotal = (float) (
+                    $item['total'] ?? 0
                 );
 
-                $customTotal += $extraTotal;
+                $subtotal += $itemTotal;
 
-                // ==============================
-                // PPN CUSTOM COLUMNS
-                // ==============================
-                $extraPpnEnabled = $toBool(
-                    $extra['ppn_enabled'] ?? false
-                );
+                $itemPpn = 0;
 
-                $extraPpnRate = $normalizePpn(
-                    $extraPpnEnabled,
-                    $extra['ppn_rate'] ?? 0
-                );
+                if ($ppnEnabled && $ppnRate > 0) {
 
-                $extraPpn = 0;
-
-                if (
-                    $extraPpnEnabled &&
-                    $extraPpnRate > 0
-                ) {
-
-                    $extraPpn = round(
-                        $extraTotal * (
-                            $extraPpnRate / 100
-                        ),
+                    $itemPpn = round(
+                        $itemTotal * ($ppnRate / 100),
                         2
                     );
-
-                    $ppnCustom += $extraPpn;
                 }
 
-                // ==============================
-                // PURCHASE HISTORY CUSTOM
-                // ==============================
-                if ($extraTotal != 0) {
+                // ==================================
+                // PURCHASE HISTORY ITEM
+                // ==================================
+                $purchaseHistory[] = [
+                    'type' => 'item',
 
-                    $purchaseHistory[] = [
-                        'type' => 'custom',
+                    'kode' => $item['kode'] ?? '',
 
-                        'kode' => $item['kode'] ?? '',
+                    'nama' => $item['nama'] ?? '',
 
-                        'nama' => $item['nama'] ?? '',
+                    'qty' => (float) (
+                        $item['qty'] ?? 0
+                    ),
 
-                        'proses' => (
-                            $extra['proses'] ?? ''
-                        ),
+                    'harga' => (float) (
+                        $item['harga'] ?? 0
+                    ),
 
-                        'pcs' => (
-                            $extra['pcs'] ?? 0
-                        ),
+                    'total' => $itemTotal,
 
-                        'set' => (
-                            $extra['set'] ?? 0
-                        ),
+                    'ppn_enabled' => $ppnEnabled,
 
-                        'harga' => (float) (
-                            $extra['harga'] ?? 0
-                        ),
+                    'ppn_rate' => $ppnRate,
 
-                        'total' => $extraTotal,
+                    'ppn' => $itemPpn,
 
-                        'ppn_enabled' => (
-                            $extraPpnEnabled
-                        ),
+                    'grand_total' => round(
+                        $itemTotal + $itemPpn,
+                        2
+                    ),
+                ];
 
-                        'ppn_rate' => $extraPpnRate,
+                // ==================================
+                // CUSTOM COLUMNS
+                // ==================================
+                foreach (
+                    ($item['custom_columns'] ?? []) as $extra
+                ) {
 
-                        'ppn' => $extraPpn,
+                    if (!is_array($extra) || empty($extra)) {
+                        continue;
+                    }
 
-                        'grand_total' => round(
-                            $extraTotal + $extraPpn,
+                    $extraTotal = (float) (
+                        $extra['total'] ?? 0
+                    );
+
+                    $customTotal += $extraTotal;
+
+                    // ==============================
+                    // PPN CUSTOM COLUMNS
+                    // ==============================
+                    $extraPpnEnabled = $toBool(
+                        $extra['ppn_enabled'] ?? false
+                    );
+
+                    $extraPpnRate = $normalizePpn(
+                        $extraPpnEnabled,
+                        $extra['ppn_rate'] ?? 0
+                    );
+
+                    $extraPpn = 0;
+
+                    if (
+                        $extraPpnEnabled &&
+                        $extraPpnRate > 0
+                    ) {
+
+                        $extraPpn = round(
+                            $extraTotal * (
+                                $extraPpnRate / 100
+                            ),
                             2
-                        ),
-                    ];
+                        );
+
+                        $ppnCustom += $extraPpn;
+                    }
+
+                    // ==============================
+                    // PURCHASE HISTORY CUSTOM
+                    // ==============================
+                    if ($extraTotal != 0) {
+
+                        $purchaseHistory[] = [
+                            'type' => 'custom',
+
+                            'kode' => $item['kode'] ?? '',
+
+                            'nama' => $item['nama'] ?? '',
+
+                            'proses' => (
+                                $extra['proses'] ?? ''
+                            ),
+
+                            'pcs' => (
+                                $extra['pcs'] ?? 0
+                            ),
+
+                            'set' => (
+                                $extra['set'] ?? 0
+                            ),
+
+                            'harga' => (float) (
+                                $extra['harga'] ?? 0
+                            ),
+
+                            'total' => $extraTotal,
+
+                            'ppn_enabled' => (
+                                $extraPpnEnabled
+                            ),
+
+                            'ppn_rate' => $extraPpnRate,
+
+                            'ppn' => $extraPpn,
+
+                            'grand_total' => round(
+                                $extraTotal + $extraPpn,
+                                2
+                            ),
+                        ];
+                    }
                 }
             }
-        }
 
-        // ======================================
-        // HITUNG PPN UTAMA SPK
-        // ======================================
-        if ($ppnEnabled && $ppnRate > 0) {
+            // ======================================
+            // HITUNG PPN UTAMA SPK
+            // ======================================
+            if ($ppnEnabled && $ppnRate > 0) {
 
-            $ppnSpk = round(
-                $subtotal * ($ppnRate / 100),
+                $ppnSpk = round(
+                    $subtotal * ($ppnRate / 100),
+                    2
+                );
+            }
+
+            // ======================================
+            // TOTAL PPN
+            // ======================================
+            $totalPpn = round(
+                $ppnSpk + $ppnCustom,
                 2
             );
-        }
 
-        // ======================================
-        // TOTAL PPN
-        // ======================================
-        $totalPpn = round(
-            $ppnSpk + $ppnCustom,
-            2
-        );
-
-        // ======================================
-        // NILAI SPK TERMASUK PPN
-        // SEBELUM RETURN BAHAN
-        // ======================================
-        $nilaiSpk = round(
-            $subtotal +
-            $customTotal +
-            $totalPpn,
-            2
-        );
-
-        // ======================================
-        // MUTASI PEMBAYARAN SPK
-        // ======================================
-        foreach (($d['payments'] ?? []) as $p) {
-
-            if (!is_array($p)) {
-                continue;
-            }
-
-            $amount = (float) (
-                $p['amount'] ?? 0
+            // ======================================
+            // NILAI SPK TERMASUK PPN
+            // SEBELUM RETURN BAHAN
+            // ======================================
+            $nilaiSpk = round(
+                $subtotal +
+                $customTotal +
+                $totalPpn,
+                2
             );
 
-            $adjustment = (float) (
-                $p['adjustment'] ?? 0
-            );
+            // ======================================
+            // MUTASI PEMBAYARAN SPK
+            // ======================================
+            foreach (($d['payments'] ?? []) as $p) {
 
-            $jenis = strtolower(
-                trim((string) ($p['note'] ?? ''))
-            );
+                if (!is_array($p)) {
+                    continue;
+                }
 
-            // Normalisasi jenis mutasi
-            $jenis = preg_replace(
-                '/[\s\-]+/',
-                '_',
-                $jenis
-            );
+                $amount = (float) (
+                    $p['amount'] ?? 0
+                );
 
-            $isHold = $toBool(
-                $p['recon_hold'] ?? false
-            );
+                $adjustment = (float) (
+                    $p['adjustment'] ?? 0
+                );
 
-            $isRequest = $toBool(
-                $p['is_request'] ?? false
-            );
+                $jenis = strtolower(
+                    trim((string) ($p['note'] ?? ''))
+                );
 
-            $isReturn = (
-                $jenis === 'return_bahan'
-            );
+                // Normalisasi jenis mutasi
+                $jenis = preg_replace(
+                    '/[\s\-]+/',
+                    '_',
+                    $jenis
+                );
 
-            $totalAdjustment += $adjustment;
+                $isHold = $toBool(
+                    $p['recon_hold'] ?? false
+                );
 
-            // ==================================
-            // RETURN BAHAN MENAMBAH HUTANG
-            // ==================================
-            if ($isReturn) {
+                $isRequest = $toBool(
+                    $p['is_request'] ?? false
+                );
 
-                $returnBahan += $amount;
+                $isReturn = (
+                    $jenis === 'return_bahan'
+                );
 
-            } else {
+                $isAllocated = ($p['finance_status'] ?? '') === 'allocated';
+                $allocated = $isAllocated ? max(0, (float) ($p['allocated_amount'] ?? 0)) : 0;
+                $actual = $isAllocated || $isHold ? 0 : ($adjustment > 0 ? $adjustment : $amount);
+                $totalAllocated += $allocated;
+                $totalAdjustment += $isAllocated ? 0 : $adjustment;
 
-                // DP
-                // Kasbon
-                // Bahan
-                // Pelunasan
-                // Mutasi pembayaran lainnya
+                // ==================================
+                // RETURN BAHAN MENAMBAH HUTANG
+                // ==================================
+                if ($isAllocated) {
+                    // Reservation only; never count as payment or return.
+                } elseif ($isReturn) {
 
-                $payment += $amount;
-
-                if ($isHold) {
-
-                    $totalHold += $amount;
+                    $returnBahan += $actual;
 
                 } else {
 
-                    $totalNotHold += $amount;
+                    // DP
+                    // Kasbon
+                    // Bahan
+                    // Pelunasan
+                    // Mutasi pembayaran lainnya
+
+                    $payment += $actual;
+
+                    if ($isHold) {
+
+                        $totalHold += $amount;
+
+                    } else {
+
+                        $totalNotHold += $actual;
+                    }
                 }
+
+                // ==================================
+                // PAYMENT HISTORY
+                // ==================================
+                $history[] = [
+
+                    'date' => $p['date'] ?? '',
+
+                    'note' => $p['note'] ?? '',
+
+                    'description' => (
+                        $p['note_tambahan'] ?? ''
+                    ),
+
+                    'amount' => $isAllocated ? $allocated : $amount,
+                    'allocated' => $allocated,
+                    'actual' => $isReturn ? 0 : $actual,
+                    'is_allocated' => $isAllocated,
+                    'finance_id' => $p['finance_pengajuan_id'] ?? null,
+
+                    'adjustment' => $adjustment,
+
+                    'hold' => !$isAllocated && $isHold,
+
+                    'request' => $isRequest,
+
+                    'pr_id' => (
+                        $p['pr_id'] ?? null
+                    ),
+
+                    'payment_id' => (
+                        $p['payment_id'] ?? null
+                    ),
+
+                    'payment_request_amount' => (float) (
+                        $p['payment_request_amount'] ?? 0
+                    ),
+
+                    'remaining_amount' => (float) (
+                        $p['remaining_amount'] ?? 0
+                    ),
+
+                    'is_return_bahan' => $isReturn,
+
+                    'mutation_type' => $isReturn
+                        ? 'debit'
+                        : 'credit',
+
+                    'effect' => $isReturn
+                        ? 'Menambah Hutang'
+                        : 'Mengurangi Hutang',
+                ];
             }
 
-            // ==================================
-            // PAYMENT HISTORY
-            // ==================================
-            $history[] = [
+            // Legacy reservations stored outside payments. Deduplicate by mapping ID.
+            $paymentIds = array_column(array_filter($d['payments'] ?? [], 'is_array'), 'payment_id');
+            foreach (($d['finance_pending_allocations'] ?? []) as $key => $a) {
+                if (!is_array($a) || in_array((string) $key, $paymentIds, true)) continue;
+                $allocated = max(0, (float) ($a['amount'] ?? 0));
+                if (!$allocated) continue;
+                $totalAllocated += $allocated;
+                $history[] = ['date'=>'', 'note'=>'Finance', 'description'=>'Allocated By Finance',
+                    'amount'=>$allocated, 'adjustment'=>0, 'hold'=>false, 'request'=>true,
+                    'pr_id'=>null, 'allocated'=>$allocated, 'actual'=>0, 'is_allocated'=>true,
+                    'finance_id'=>$a['finance_pengajuan_id'] ?? null];
+            }
 
-                'date' => $p['date'] ?? '',
+            // ======================================
+            // FINAL TOTAL PEMBELIAN
+            //
+            // SUBTOTAL ITEM
+            // + CUSTOM COLUMNS
+            // + PPN SPK
+            // + PPN CUSTOM
+            // + RETURN BAHAN
+            // ======================================
+            $purchase = round(
+                $nilaiSpk + $returnBahan,
+                2
+            );
 
-                'note' => $p['note'] ?? '',
+            $payment = round($payment, 2);
 
-                'description' => (
-                    $p['note_tambahan'] ?? ''
+            $returnBahan = round($returnBahan, 2);
+
+            $totalHold = round($totalHold, 2);
+
+            $totalNotHold = round($totalNotHold, 2);
+
+            $totalAdjustment = round(
+                $totalAdjustment,
+                2
+            );
+
+            // ======================================
+            // SALDO AKHIR
+            // ======================================
+            $balance = round(
+                $purchase - $payment,
+                2
+            );
+
+            // ======================================
+            // TANGGAL INVOICE DAN JATUH TEMPO
+            // ======================================
+            $date = $parseDate(
+                $d['tgl_selesai'] ?? null
+            );
+
+            // ======================================
+            // STATUS TERM
+            // ======================================
+            if ($balance < 0) {
+
+                $term = 'Lebih Bayar';
+
+            } elseif ($balance == 0) {
+
+                $term = 'Lunas';
+
+            } elseif (!$date) {
+
+                $term = 'Tanggal JT Belum Ada';
+
+            } elseif ($date->lte($today)) {
+
+                $term = 'Sudah Jatuh Tempo';
+
+            } else {
+
+                $term = 'Belum Jatuh Tempo';
+            }
+
+            // ======================================
+            // DATA UNTUK BLADE
+            // ======================================
+            $rows->push([
+
+                'spk_id' => $spk->id,
+
+                'category' => 'SPK',
+
+                'status' => $spk->status,
+
+                'kategori_spk' => (
+                    $d['kategori'] ?? ''
                 ),
 
-                'amount' => $amount,
-
-                'adjustment' => $adjustment,
-
-                'hold' => $isHold,
-
-                'request' => $isRequest,
-
-                'pr_id' => (
-                    $p['pr_id'] ?? null
+                'date' => (
+                    $date?->format('d/m/Y') ?? ''
                 ),
 
-                'payment_id' => (
-                    $p['payment_id'] ?? null
+                'invoice' => (
+                    $d['no_spk'] ?? ''
                 ),
 
-                'payment_request_amount' => (float) (
-                    $p['payment_request_amount'] ?? 0
+                'po' => (
+                    $d['no_po'] ?? ''
                 ),
 
-                'remaining_amount' => (float) (
-                    $p['remaining_amount'] ?? 0
+                'due' => (
+                    $date?->format('d/m/Y') ?? ''
                 ),
 
-                'is_return_bahan' => $isReturn,
+                'supplier' => (
+                    $d['sup'] ?? ''
+                ),
 
-                'mutation_type' => $isReturn
-                    ? 'debit'
-                    : 'credit',
+                'supplier_id' => (
+                    $d['sup_id'] ?? null
+                ),
 
-                'effect' => $isReturn
-                    ? 'Menambah Hutang'
-                    : 'Mengurangi Hutang',
-            ];
+                // ==============================
+                // BREAKDOWN PEMBELIAN
+                // ==============================
+                'subtotal' => round($subtotal, 2),
+
+                'custom_total' => round(
+                    $customTotal,
+                    2
+                ),
+
+                'ppn_enabled' => $ppnEnabled,
+
+                'ppn_rate_original' => (
+                    $ppnRateOriginal
+                ),
+
+                'ppn_rate' => $ppnRate,
+
+                'ppn_default_applied' => (
+                    $ppnDefaultApplied
+                ),
+
+                'ppn_spk' => $ppnSpk,
+
+                'ppn_custom' => $ppnCustom,
+
+                'total_ppn' => $totalPpn,
+
+                'nilai_spk' => $nilaiSpk,
+
+                'return_bahan' => $returnBahan,
+
+                // ==============================
+                // MUTASI
+                // ==============================
+                'purchase' => $purchase,
+
+                'payment' => $payment,
+                'allocated' => round($totalAllocated, 2),
+
+                'total_hold' => $totalHold,
+
+                'total_not_hold' => $totalNotHold,
+
+                'total_adjustment' => (
+                    $totalAdjustment
+                ),
+
+                'balance' => $balance,
+
+                'term' => $term,
+
+                // ==============================
+                // HISTORY MODAL
+                // ==============================
+                'history' => $history,
+
+                'purchase_history' => (
+                    $purchaseHistory
+                ),
+            ]);
         }
 
-        // ======================================
-        // FINAL TOTAL PEMBELIAN
-        //
-        // SUBTOTAL ITEM
-        // + CUSTOM COLUMNS
-        // + PPN SPK
-        // + PPN CUSTOM
-        // + RETURN BAHAN
-        // ======================================
-        $purchase = round(
-            $nilaiSpk + $returnBahan,
-            2
-        );
+        // ==========================================
+        // SORTING BERDASARKAN SUPPLIER
+        // ==========================================
+        $rows = $rows
+            ->sortBy(
+                'supplier',
+                SORT_NATURAL | SORT_FLAG_CASE
+            )
+            ->values();
 
-        $payment = round($payment, 2);
+        // ==========================================
+        // GRAND TOTAL
+        // ==========================================
+        $summary = [
 
-        $returnBahan = round($returnBahan, 2);
+            'total_spk' => $rows->count(),
+            'allocated' => round($rows->sum('allocated'), 2),
 
-        $totalHold = round($totalHold, 2);
-
-        $totalNotHold = round($totalNotHold, 2);
-
-        $totalAdjustment = round(
-            $totalAdjustment,
-            2
-        );
-
-        // ======================================
-        // SALDO AKHIR
-        // ======================================
-        $balance = round(
-            $purchase - $payment,
-            2
-        );
-
-        // ======================================
-        // TANGGAL INVOICE DAN JATUH TEMPO
-        // ======================================
-        $date = $parseDate(
-            $d['tgl_selesai'] ?? null
-        );
-
-        // ======================================
-        // STATUS TERM
-        // ======================================
-        if ($balance < 0) {
-
-            $term = 'Lebih Bayar';
-
-        } elseif ($balance == 0) {
-
-            $term = 'Lunas';
-
-        } elseif (!$date) {
-
-            $term = 'Tanggal JT Belum Ada';
-
-        } elseif ($date->lte($today)) {
-
-            $term = 'Sudah Jatuh Tempo';
-
-        } else {
-
-            $term = 'Belum Jatuh Tempo';
-        }
-
-        // ======================================
-        // DATA UNTUK BLADE
-        // ======================================
-        $rows->push([
-
-            'spk_id' => $spk->id,
-
-            'category' => 'SPK',
-
-            'status' => $spk->status,
-
-            'kategori_spk' => (
-                $d['kategori'] ?? ''
-            ),
-
-            'date' => (
-                $date?->format('d/m/Y') ?? ''
-            ),
-
-            'invoice' => (
-                $d['no_spk'] ?? ''
-            ),
-
-            'po' => (
-                $d['no_po'] ?? ''
-            ),
-
-            'due' => (
-                $date?->format('d/m/Y') ?? ''
-            ),
-
-            'supplier' => (
-                $d['sup'] ?? ''
-            ),
-
-            'supplier_id' => (
-                $d['sup_id'] ?? null
-            ),
-
-            // ==============================
-            // BREAKDOWN PEMBELIAN
-            // ==============================
-            'subtotal' => round($subtotal, 2),
-
-            'custom_total' => round(
-                $customTotal,
+            'subtotal' => round(
+                $rows->sum('subtotal'),
                 2
             ),
 
-            'ppn_enabled' => $ppnEnabled,
-
-            'ppn_rate_original' => (
-                $ppnRateOriginal
+            'custom_total' => round(
+                $rows->sum('custom_total'),
+                2
             ),
 
-            'ppn_rate' => $ppnRate,
-
-            'ppn_default_applied' => (
-                $ppnDefaultApplied
+            'total_ppn' => round(
+                $rows->sum('total_ppn'),
+                2
             ),
 
-            'ppn_spk' => $ppnSpk,
-
-            'ppn_custom' => $ppnCustom,
-
-            'total_ppn' => $totalPpn,
-
-            'nilai_spk' => $nilaiSpk,
-
-            'return_bahan' => $returnBahan,
-
-            // ==============================
-            // MUTASI
-            // ==============================
-            'purchase' => $purchase,
-
-            'payment' => $payment,
-
-            'total_hold' => $totalHold,
-
-            'total_not_hold' => $totalNotHold,
-
-            'total_adjustment' => (
-                $totalAdjustment
+            'return_bahan' => round(
+                $rows->sum('return_bahan'),
+                2
             ),
 
-            'balance' => $balance,
-
-            'term' => $term,
-
-            // ==============================
-            // HISTORY MODAL
-            // ==============================
-            'history' => $history,
-
-            'purchase_history' => (
-                $purchaseHistory
+            'purchase' => round(
+                $rows->sum('purchase'),
+                2
             ),
-        ]);
-    }
 
-    // ==========================================
-    // SORTING BERDASARKAN SUPPLIER
-    // ==========================================
-    $rows = $rows
-        ->sortBy(
-            'supplier',
-            SORT_NATURAL | SORT_FLAG_CASE
-        )
-        ->values();
+            'payment' => round(
+                $rows->sum('payment'),
+                2
+            ),
 
-    // ==========================================
-    // GRAND TOTAL
-    // ==========================================
-    $summary = [
+            'total_hold' => round(
+                $rows->sum('total_hold'),
+                2
+            ),
 
-        'total_spk' => $rows->count(),
+            'total_not_hold' => round(
+                $rows->sum('total_not_hold'),
+                2
+            ),
 
-        'subtotal' => round(
-            $rows->sum('subtotal'),
-            2
-        ),
+            'total_adjustment' => round(
+                $rows->sum('total_adjustment'),
+                2
+            ),
 
-        'custom_total' => round(
-            $rows->sum('custom_total'),
-            2
-        ),
+            'balance' => round(
+                $rows->sum('balance'),
+                2
+            ),
 
-        'total_ppn' => round(
-            $rows->sum('total_ppn'),
-            2
-        ),
-
-        'return_bahan' => round(
-            $rows->sum('return_bahan'),
-            2
-        ),
-
-        'purchase' => round(
-            $rows->sum('purchase'),
-            2
-        ),
-
-        'payment' => round(
-            $rows->sum('payment'),
-            2
-        ),
-
-        'total_hold' => round(
-            $rows->sum('total_hold'),
-            2
-        ),
-
-        'total_not_hold' => round(
-            $rows->sum('total_not_hold'),
-            2
-        ),
-
-        'total_adjustment' => round(
-            $rows->sum('total_adjustment'),
-            2
-        ),
-
-        'balance' => round(
-            $rows->sum('balance'),
-            2
-        ),
-
-        'hutang_positif' => round(
-            $rows
-                ->filter(
-                    fn ($row) => $row['balance'] > 0
-                )
-                ->sum('balance'),
-            2
-        ),
-
-        'lebih_bayar' => round(
-            abs(
+            'hutang_positif' => round(
                 $rows
                     ->filter(
-                        fn ($row) => $row['balance'] < 0
+                        fn($row) => $row['balance'] > 0
                     )
-                    ->sum('balance')
+                    ->sum('balance'),
+                2
             ),
-            2
-        ),
 
-        'total_spk_ppn' => $rows
-            ->where('ppn_enabled', true)
-            ->count(),
+            'lebih_bayar' => round(
+                abs(
+                    $rows
+                        ->filter(
+                            fn($row) => $row['balance'] < 0
+                        )
+                        ->sum('balance')
+                ),
+                2
+            ),
 
-        'total_spk_ppn_default' => $rows
-            ->where('ppn_default_applied', true)
-            ->count(),
-    ];
+            'total_spk_ppn' => $rows
+                ->where('ppn_enabled', true)
+                ->count(),
 
-    // ==========================================
-    // RETURN VIEW
-    // ==========================================
-    return view(
-        'pages.kreditor.hutang',
-        compact('rows', 'summary')
-    );
-}
+            'total_spk_ppn_default' => $rows
+                ->where('ppn_default_applied', true)
+                ->count(),
+        ];
+
+        // ==========================================
+        // RETURN VIEW
+        // ==========================================
+        return view(
+            'pages.kreditor.hutang',
+            compact('rows', 'summary')
+        );
+    }
 
 
 

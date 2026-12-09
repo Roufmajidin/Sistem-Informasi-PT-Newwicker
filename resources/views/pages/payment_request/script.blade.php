@@ -477,7 +477,7 @@
                         class="form-control form-control-sm finance-adjustment"
                         data-spk="${item.spk_id}"
                         data-payment="${item.payment_id}"
-                        ${Number(item.finance_followup || 0)>0 ? 'readonly title="Recon awal dikunci setelah transfer By Finance"' : ''}
+                        ${(Number(item.finance_followup || 0)>0 || (item.finance_ids || []).length>0) ? 'readonly title="Recon awal dikunci setelah transfer By Finance"' : ''}
                         data-saved="${item.recon_hold ? '0' : (Number(item.adjustment || 0) ? Number(item.adjustment) : '')}"
                         placeholder="${Number(item.payment_amount || 0)}"
                         value="${item.recon_hold ? '0' : (Number(item.adjustment || 0) ? Number(item.adjustment) : '')}">
@@ -487,7 +487,7 @@
                 `
             }
             </td>
-            <td class="recon-remaining text-end">Rp ${ (Math.max(0, Number(item.payment_amount || 0) - Number(item.payment_request_amount ?? item.payment_amount ?? 0) - Number(item.finance_followup || 0))).toLocaleString('id-ID')}</td>
+            <td class="recon-remaining text-end">Rp ${ (Math.max(0, Number(item.payment_amount || 0) - Number(item.payment_request_amount ?? item.payment_amount ?? 0) - Number(item.finance_followup || 0) - Number(item.finance_allocated || 0))).toLocaleString('id-ID')}</td>
         </tr>
     `;
                     });

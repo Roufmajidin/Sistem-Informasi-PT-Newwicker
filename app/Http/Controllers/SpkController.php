@@ -8261,7 +8261,9 @@ class SpkController extends Controller
 
                             'spk_id' => $request->spk_id,
                             'finance_followup' => collect($spkData['payments'] ?? [])->where('finance_parent', $request->payment_id)->sum('amount'),
-                            'finance_history' => collect($spkData['payments'] ?? [])->where('finance_parent', $request->payment_id)->values()->all(),
+                            'finance_allocated' => collect($spkData['finance_pending_allocations'] ?? [])->where('parent', $request->payment_id)->sum('amount') + collect($spkData['payments'] ?? [])->where('finance_parent', $request->payment_id)->where('finance_status','allocated')->sum('allocated_amount'),
+                            'finance_ids' => collect($spkData['finance_pending_allocations'] ?? [])->where('parent', $request->payment_id)->pluck('finance_pengajuan_id')->merge(collect($spkData['payments'] ?? [])->where('finance_parent', $request->payment_id)->pluck('finance_pengajuan_id')->filter())->merge(DB::table('finance_spk_sources')->where('spk_id', $request->spk_id)->where('payment_id', $request->payment_id)->pluck('finance_pengajuan_id'))->unique()->values()->all(),
+                            'finance_history' => collect($spkData['payments'] ?? [])->where('finance_parent', $request->payment_id)->filter(fn($p) => ($p['finance_status'] ?? null) !== 'allocated')->values()->all(),
                             'recon_hold' => (bool) ($payment['recon_hold'] ?? false),
                             'recon_amount' => !empty($payment['recon_hold']) ? 0 : ((float) ($payment['adjustment'] ?? 0) > 0 ? (float) $payment['adjustment'] : (float) ($payment['amount'] ?? 0)),
                             'payment_amount' =>
@@ -9843,6 +9845,8 @@ class SpkController extends Controller
                     'payment_id' => $request->payment_id,
                     'adjustment' => $payment['adjustment'] ?? 0,
                     'finance_followup' => collect($spkData['payments'] ?? [])->where('finance_parent', $request->payment_id)->sum('amount'),
+                            'finance_allocated' => collect($spkData['finance_pending_allocations'] ?? [])->where('parent', $request->payment_id)->sum('amount') + collect($spkData['payments'] ?? [])->where('finance_parent', $request->payment_id)->where('finance_status','allocated')->sum('allocated_amount'),
+                            'finance_ids' => collect($spkData['finance_pending_allocations'] ?? [])->where('parent', $request->payment_id)->pluck('finance_pengajuan_id')->merge(collect($spkData['payments'] ?? [])->where('finance_parent', $request->payment_id)->pluck('finance_pengajuan_id')->filter())->merge(DB::table('finance_spk_sources')->where('spk_id', $request->spk_id)->where('payment_id', $request->payment_id)->pluck('finance_pengajuan_id'))->unique()->values()->all(),
                     'payment_amount' => (float) ($payment['amount'] ?? 0),
                     'recon_hold' => (bool) ($payment['recon_hold'] ?? false),
                     'payment_request_amount' => !empty($payment['recon_hold']) ? 0 : (!empty($payment['adjustment'])
@@ -10378,7 +10382,7 @@ class SpkController extends Controller
             $original = (float) ($parent['amount'] ?? 0);
             $recon = !empty($parent['recon_hold']) ? 0 : ((float) ($parent['adjustment'] ?? 0) > 0 ? (float) $parent['adjustment'] : $original);
             $follow = collect($payments)->where('finance_parent', $v['payment_id'])->sum('amount');
-            abort_if($v['transfer_amount'] > max(0, $original - $recon - $follow), 422, 'Nominal melebihi sisa pengajuan.');
+            abort_if($v['transfer_amount'] > max(0, $original - $recon - $follow - collect($data['finance_pending_allocations'] ?? [])->where('parent', $v['payment_id'])->sum('amount') - collect($payments)->where('finance_parent', $v['payment_id'])->where('finance_status','allocated')->sum('allocated_amount')), 422, 'Nominal melebihi sisa pengajuan.');
             $payments[] = [
                 'payment_id' => $id,
                 'finance_parent' => $v['payment_id'],
@@ -10413,6 +10417,7 @@ class SpkController extends Controller
         ]);
         return DB::transaction(function () use ($validated) {
             $spk = Spk::lockForUpdate()->findOrFail($validated['spk_id']);
+            abort_if(DB::table('finance_spk_sources')->where('spk_id',$spk->id)->where('payment_id',$validated['payment_id'])->exists(),409,'SPK sudah disubmit ke Finance; adjustment dikunci.');
             $data = is_string($spk->data) ? json_decode($spk->data, true) : $spk->data;
             $value = $validated['adjustment'] ?? null;
             foreach ($data['payments'] ?? [] as $key => $payment) {

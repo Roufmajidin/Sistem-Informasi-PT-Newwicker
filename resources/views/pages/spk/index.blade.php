@@ -3046,17 +3046,19 @@
                                     @foreach ($payments as $pay)
                                         @php
                                             $paymentId = $pay['payment_id'] ?? 'pay_' . uniqid();
+                                            $isFinanceAllocated = ($pay['finance_status'] ?? '') === 'allocated';
+                                            $allocatedAmount = max(0, (float) ($pay['allocated_amount'] ?? 0));
                                         @endphp
-                                        <tr class="payment-row" data-adjustment="{{ $pay['adjustment'] ?? 0 }}" data-recon-hold="{{ !empty($pay['recon_hold']) ? 1 : 0 }}"
+                                        <tr class="payment-row" data-finance-allocated="{{ $isFinanceAllocated ? 1 : 0 }}" data-allocated-amount="{{ $allocatedAmount }}" data-adjustment="{{ $pay['adjustment'] ?? 0 }}" data-recon-hold="{{ !empty($pay['recon_hold']) ? 1 : 0 }}"
                                             data-payment-id="{{ $paymentId }}"
                                             data-pr-id="{{ $pay['pr_id'] ?? '' }}">
                                             <td class="text-center">
                                                 <input type="checkbox" class="payment-request-check"
-                                                    {{ $pay['is_request'] ?? false ? 'checked' : '' }}>
+                                                    {{ $pay['is_request'] ?? false ? 'checked' : '' }} {{ $isFinanceAllocated ? 'disabled' : '' }}>
                                             </td>
-                                            <td class="editable total-amount" contenteditable="true">
+                                            <td class="editable total-amount" contenteditable="{{ $isFinanceAllocated ? 'false' : 'true' }}">
                                                 @php
-                                                    $amount = $pay['amount'] ?? '';
+                                                    $amount = $isFinanceAllocated ? $allocatedAmount : ($pay['amount'] ?? '');
                                                     if ($amount !== '' && $amount !== null) {
                                                         $amount = preg_replace('/[^\d-]/', '', (string) $amount);
                                                         $amount = (int) $amount;
@@ -3064,11 +3066,11 @@
                                                 @endphp
                                                 {{ $amount !== '' ? number_format($amount, 0, ',', '.') : '' }}
                                             </td>
-                                            <td class="editable date-isian" contenteditable="true">
+                                            <td class="editable date-isian" contenteditable="{{ $isFinanceAllocated ? 'false' : 'true' }}">
                                                 {{ $pay['date'] ?? '' }}
                                             </td>
                                             <td>
-                                                <select class="payment-type">
+                                                <select class="payment-type" {{ $isFinanceAllocated ? 'disabled' : '' }}>
                                                     <option value="">-- Pilih --</option>
                                                     <option value="angsuran"
                                                         {{ ($pay['note'] ?? '') == 'angsuran' ? 'selected' : '' }}>Angsuran
@@ -3095,11 +3097,18 @@
                                                     </option>
                                                 </select>
                                             </td>
-                                            <td class="editable note-tambahan" contenteditable="true">
+                                            <td class="editable note-tambahan" contenteditable="{{ $isFinanceAllocated ? 'false' : 'true' }}">
                                                 {{ $pay['note_tambahan'] ?? '' }}
+                                                @if ($isFinanceAllocated && !empty($pay['finance_pengajuan_id']))
+                                                    <div>FIN #{{ $pay['finance_pengajuan_id'] }}</div>
+                                                @endif
                                             </td>
                                             <td>
-                                                @if (!empty($pay['recon_hold']))
+                                                @if ($isFinanceAllocated)
+                                                    <span style="color:#0891b2;font-weight:700;">ALLOCATED</span>
+                                                    <div>Alokasi: Rp {{ number_format($allocatedAmount, 0, ',', '.') }}</div>
+                                                    <div>Bayar: Rp 0</div>
+                                                @elseif (!empty($pay['recon_hold']))
                                                     <span style="color:#dc2626;font-weight:700;">HOLD</span>
                                                     <div>Bayar: Rp 0</div>
                                                     <div>Sisa: Rp {{ number_format($pay['amount'] ?? 0, 0, ',', '.') }}</div>
@@ -6247,6 +6256,7 @@
 
             let totalPayment = 0;
             document.querySelectorAll('.payment-row').forEach(row => {
+                if (row.dataset.financeAllocated === '1') return;
                 let originalAmount = parseNumber(row.querySelector('.total-amount')?.innerText);
                 let adjustment = parseFloat(row.dataset.adjustment || 0);
                 let amount = row.dataset.reconHold === '1' ? 0 : (adjustment > 0 ? adjustment : originalAmount);
@@ -6281,7 +6291,7 @@
 
             try {
 
-                if (!row) {
+                if (!row || row.dataset.financeAllocated === '1') {
                     return;
                 }
 
@@ -6625,6 +6635,7 @@
                 totalKasbon = 0;
 
             document.querySelectorAll('.payment-row').forEach(row => {
+                if (row.dataset.financeAllocated === '1') return;
                 let originalAmount = parseNumber(row.querySelector('.total-amount')?.innerText);
                 let adjustment = parseFloat(row.dataset.adjustment || 0);
                 let amount = row.dataset.reconHold === '1' ? 0 : (adjustment > 0 ? adjustment : originalAmount);
@@ -6639,6 +6650,8 @@
                 if (type === 'kasbon') totalKasbon += amount;
             });
 
+            const totalAllocatedFinance = Array.from(document.querySelectorAll('.payment-row[data-finance-allocated="1"]'))
+                .reduce((sum, row) => sum + (Number(row.dataset.allocatedAmount) || 0), 0);
             let bahanBersih = Math.max(0, totalBahan - totalReturnBahan);
             let grandTotalSetelahPpn = grandTotal + totalPpn;
             let sisaPelunasan = grandTotalSetelahPpn - totalDp - bahanBersih - totalKasbon - totalPelunasan - totalAngsuran;
@@ -6679,6 +6692,9 @@
                     `<div style="display:flex; justify-content:space-between; margin-bottom:3px; color:#2563eb;"><span>Total PPN:</span> <b>Rp ${formatRupiah(totalPpn)}</b></div>`;
             }
 
+            if (totalAllocatedFinance > 0) {
+                summary += `<div style="display:flex;justify-content:space-between;color:#0891b2;"><span>Allocated Finance (belum transfer):</span><b>Rp ${formatRupiah(totalAllocatedFinance)}</b></div>`;
+            }
             summary += `
                 <div style="margin-top:8px; padding:6px 10px; border-radius:4px; background:#fff0f0; border:1px solid #fecaca; display:flex; justify-content:space-between; align-items:center;">
                     <span style="font-weight:700; color:#dc2626; font-size:11px;">⚠ Sisa Pelunasan :</span>
@@ -6722,7 +6738,7 @@
             }
 
             document.querySelectorAll('.payment-row').forEach(row => {
-                let originalAmount = parseNumber(row.querySelector('.total-amount')?.innerText);
+                let originalAmount = row.dataset.financeAllocated === '1' ? 0 : parseNumber(row.querySelector('.total-amount')?.innerText);
                 let adjustment = parseFloat(row.dataset.adjustment || 0);
 
                 payments.push({
@@ -6988,6 +7004,7 @@
             });
 
             document.querySelectorAll('.payment-row').forEach(row => {
+                if (row.dataset.financeAllocated === '1') return;
                 data.payments.push({
                     amount: row.querySelector('.total-amount')?.innerText.trim() || '',
                     date: row.querySelector('.date-isian')?.innerText.trim() || '',
@@ -7582,6 +7599,7 @@
             });
 
             document.querySelectorAll('.payment-row').forEach(row => {
+                if (row.dataset.financeAllocated === '1') return;
                 data.payments.push({
                     amount: cleanText(row.querySelector('.total-amount')?.innerText),
                     date: cleanText(row.querySelector('.date-isian')?.innerText),

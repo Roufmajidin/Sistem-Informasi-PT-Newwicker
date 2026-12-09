@@ -218,6 +218,11 @@
             top: 0
         }
 
+        #ht-history .allocated {
+            color: #1759aa;
+            font-weight: bold;
+        }
+
         #ht-history .hold {
             color: #a16207;
             background: #fff0ce;
@@ -265,6 +270,10 @@
                     <td class="num" id="ht-summary-payment">0.00</td>
                 </tr>
                 <tr>
+                    <td>ALLOCATED FINANCE</td>
+                    <td class="num" id="ht-summary-allocated">0.00</td>
+                </tr>
+                <tr>
                     <td>SALDO / HUTANG</td>
                     <td class="num" id="ht-summary-balance">0.00</td>
                 </tr>
@@ -290,19 +299,21 @@
                         <th rowspan="2">NO. PO</th>
                         <th rowspan="2">TANGGAL JT</th>
                         <th rowspan="2">NAMA SUPPLIER/PENGESUB</th>
-                        <th colspan="2">MUTASI</th>
+                        <th colspan="3">MUTASI</th>
                         <th rowspan="2">SALDO AKHIR</th>
                         <th rowspan="2">TERM</th>
                     </tr>
                     <tr>
                         <th>PEMBELIAN</th>
-                        <th>PEMBAYARAN</th>
+                        <th>PEMBAYARAN AKTUAL</th>
+                        <th>ALLOCATED FINANCE</th>
                     </tr>
                 </thead>
                 <tbody>
                     @forelse($rows as $r)
                         <tr data-purchase="{{ $r['purchase'] }}" data-payment="{{ $r['payment'] }}"
-                            data-balance="{{ $r['balance'] }}" data-term="{{ $r['term'] }}">
+                            data-allocated="{{ $r['allocated'] }}" data-balance="{{ $r['balance'] }}"
+                            data-term="{{ $r['term'] }}">
                             <td>{{ $loop->iteration }}</td>
                             <td>{{ $r['category'] }}</td>
                             <td>{{ $r['date'] ?: '-' }}</td>
@@ -314,11 +325,14 @@
                             <td class="num"><button type="button" class="ht-history-link"
                                     data-spk="{{ $r['spk_id'] }}">{{ number_format($r['payment'], 2, '.', ',') }}</button>
                             </td>
+                            <td class="num"><button type="button" class="ht-history-link"
+                                    data-spk="{{ $r['spk_id'] }}">{{ number_format($r['allocated'], 2, '.', ',') }}</button>
+                            </td>
                             <td class="num">{{ number_format($r['balance'], 2, '.', ',') }}</td>
                             <td>{{ $r['term'] }}</td>
                         </tr>
                     @empty<tr>
-                            <td colspan="11">Tidak ada data SPK.</td>
+                            <td colspan="12">Tidak ada data SPK.</td>
                         </tr>
                     @endforelse
                 </tbody>
@@ -327,6 +341,7 @@
                         <td colspan="7" style="text-align:right">GRAND TOTAL (FILTER)</td>
                         <td class="num" id="ht-purchase">0</td>
                         <td class="num" id="ht-payment">0</td>
+                        <td class="num" id="ht-allocated">0</td>
                         <td class="num" id="ht-balance">0</td>
                         <td></td>
                     </tr>
@@ -351,7 +366,8 @@
                         <th>Keterangan</th>
                         <th>Nominal</th>
                         <th>Adjustment</th>
-                        <th>Status Hold</th>
+                        <th>Aktual</th>
+                        <th>Status</th>
                         <th>Request</th>
                     </tr>
                 </thead>
@@ -361,17 +377,23 @@
                         <td colspan="4">TOTAL MUTASI</td>
                         <td id="hh-total" class="num"></td>
                         <td id="hh-adjust" class="num"></td>
+                        <td id="hh-actual" class="num"></td>
                         <td colspan="2"></td>
                     </tr>
                     <tr>
                         <td colspan="4">TOTAL HOLD</td>
                         <td id="hh-hold" class="num"></td>
-                        <td colspan="3"></td>
+                        <td colspan="4"></td>
                     </tr>
                     <tr>
-                        <td colspan="4">TOTAL NOT HOLD</td>
+                        <td colspan="4">TOTAL TERBAYAR</td>
                         <td id="hh-free" class="num"></td>
-                        <td colspan="3"></td>
+                        <td colspan="4"></td>
+                    </tr>
+                    <tr>
+                        <td colspan="4">TOTAL ALLOCATED FINANCE</td>
+                        <td id="hh-allocated" class="num"></td>
+                        <td colspan="4"></td>
                     </tr>
                 </tfoot>
             </table>
@@ -392,6 +414,7 @@
                 let p = 0,
                     m = 0,
                     b = 0,
+                    a = 0,
                     count = 0;
                 const q = get('search').value.trim().toLowerCase(),
                     term = get('term').value;
@@ -404,12 +427,15 @@
                         p += Number(r.dataset.purchase);
                         m += Number(r.dataset.payment);
                         b += Number(r.dataset.balance);
+                        a += Number(r.dataset.allocated);
                     }
                 });
                 for (const [k, v] of Object.entries({
                         purchase: p,
                         payment: m,
                         balance: b,
+                        allocated: a,
+                        "summary-allocated": a,
                         "summary-purchase": p,
                         "summary-payment": m,
                         "summary-balance": b
@@ -439,20 +465,27 @@
                 let total = 0,
                     adjust = 0,
                     hold = 0,
-                    free = 0;
+                    free = 0,
+                    actual = 0,
+                    allocated = 0;
                 data.history.forEach((p, i) => {
-                    total += p.amount;
+                    total += p.is_allocated ? 0 : Number(p.amount);
+                    actual += Number(p.actual || 0);
+                    allocated += Number(p.allocated || 0);
                     adjust += p.adjustment;
                     if (p.hold) hold += p.amount;
-                    else free += p.amount;
+                    else free += Number(p.actual || 0);
                     const tr = document.createElement('tr');
-                    [i + 1, p.date || '-', p.note || '-', p.description || '-', fmt(p.amount), fmt(p
-                        .adjustment), p.hold ? 'HOLD' : 'NOT HOLD', p.request ? 'Request' + (p
+                    [i + 1, p.date || '-', p.note || '-', (p.description || '-') + (p.finance_id ?
+                        ' · FIN #' + p.finance_id : ''), fmt(p.amount), fmt(p
+                        .adjustment), fmt(Number(p.actual || 0)), p.is_allocated ? 'ALLOCATED' : (p
+                        .hold ? 'HOLD' : 'NOT HOLD'), p.request ? 'Request' + (p
                         .pr_id ? ' #' + p.pr_id : '') : 'Non-request'].forEach((v, j) => {
                         const td = document.createElement('td');
                         td.textContent = v;
-                        if (j === 4 || j === 5) td.className = 'num';
-                        if (j === 6) td.className = p.hold ? 'hold' : 'not-hold';
+                        if (j === 4 || j === 5 || j === 6) td.className = 'num';
+                        if (j === 7) td.className = p.is_allocated ? 'allocated' : (p.hold ?
+                            'hold' : 'not-hold');
                         tr.append(td);
                     });
                     el('rows').append(tr);
@@ -460,7 +493,7 @@
                 if (!data.history.length) {
                     const tr = document.createElement('tr'),
                         td = document.createElement('td');
-                    td.colSpan = 8;
+                    td.colSpan = 9;
                     td.textContent = 'Belum ada mutasi pembayaran.';
                     tr.append(td);
                     el('rows').append(tr);
@@ -469,7 +502,9 @@
                         total,
                         adjust,
                         hold,
-                        free
+                        free,
+                        actual,
+                        allocated
                     })) el(k).textContent = fmt(v);
                 if (!dialog.open) dialog.showModal();
             });

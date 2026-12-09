@@ -2031,3 +2031,5 @@ Route::get('/cek-php', function () {
     ]);
 })->middleware('auth');
 Route::post('/pengajuan/{id}/hidden', [PengajuanController::class, 'setHidden'])->middleware('auth');
+Route::get('/pengajuan/spk-drafts', [PengajuanController::class, 'spkFinanceDrafts']);
+Route::get('/pengajuan/spk-drafts/{id}', [PengajuanController::class, 'spkFinanceDetail'])->whereNumber('id');

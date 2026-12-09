@@ -129,14 +129,44 @@ class PengajuanController extends Controller
             return response()->json(['success' => true, 'message' => 'Approval tersimpan']);
         });
     }
+    private const PURCHASING_SOURCE_DIVISIONS = ['produksi', 'admin produksi'];
+
+    private function isPurchasing(): bool
+    {
+        return strtolower(trim((string) auth()->user()?->karyawan?->divisi?->nama)) === 'purchasing';
+    }
+
+    private function purchasingSourceIds()
+    {
+        return Divisi::whereIn(DB::raw('LOWER(TRIM(nama))'), self::PURCHASING_SOURCE_DIVISIONS)->pluck('id');
+    }
+
+    private function purchasingSource($pr): bool
+    {
+        return $this->isPurchasing() && $pr->type_pengajuan === 'All Divisi'
+            && $pr->request_type === 'purchase_request'
+            && $this->purchasingSourceIds()->contains($pr->divisi_id);
+    }
+
+    private function purchasingPrApproved($pr): bool
+    {
+        $steps = DB::table('pengajuan_approval_steps')->where('pengajuan_id', $pr->id)->orderBy('step_order')->get();
+        return $steps->isNotEmpty() && $steps->every(fn($s) => $s->status === 'approved')
+            && (int) ($steps->last()->acted_by_user_id ?: $steps->last()->approver_user_id) === 190;
+    }
+
     private function prAccess(): void
     {
-        abort_unless(auth()->user()?->hasAccess('pengajuan_all_divisi'), 403);
+        abort_unless(auth()->user()?->hasAccess('pengajuan_all_divisi') || $this->isPurchasing(), 403);
     }
     public function approvedPr(Request $r)
     {
         $this->prAccess();
-        $parents = DB::table('pengajuans')->where('request_type', 'purchase_request')->where('status', 'approved')->where('user_id', auth()->id())->get();
+        $parents = DB::table('pengajuans')->where('request_type', 'purchase_request')->where('status', 'approved')->where('is_hidden', 0)->where(function ($q) {
+            $q->where('user_id', auth()->id());
+            if ($this->isPurchasing())
+                $q->orWhere(fn($x) => $x->where('type_pengajuan', 'All Divisi')->whereIn('divisi_id', $this->purchasingSourceIds()));
+        })->get()->filter(fn($pr) => !$this->purchasingSource($pr) || $this->purchasingPrApproved($pr));
         $items = DB::table('pengajuan_divisi')->whereIn('pengajuan_id', $parents->pluck('id'))->where('approval_status', 'approved')->get();
         $this->attachAvailablePrQty($items);
         return response()->json($items->filter(fn($i) => $i->available_qty > 0)->values());
@@ -218,13 +248,21 @@ class PengajuanController extends Controller
                             ->where('k.pengajuan_divisi_id', $src->id)->whereIn('m.status', ['pending', 'hold', 'posted'])
                             ->lockForUpdate()->first(['m.id']);
                         abort_if($direct, 422, 'Item PR sudah memiliki Record Payment langsung. Lanjutkan pembayaran melalui Kreditor PR.');
-                        $pr = DB::table('pengajuans')->where('id', $src->pengajuan_id)->where('request_type', 'purchase_request')->where('status', 'approved')->where('user_id', auth()->id())->first();
-                        abort_unless($pr && (!$parent || $parent == $pr->id) && $pr->divisi_id == $v['divisi_id'], 422, 'Pilih item dari satu PR dan divisi yang sama');
+                        $pr = DB::table('pengajuans')->where('id', $src->pengajuan_id)->where('request_type', 'purchase_request')->where('status', 'approved')->where('is_hidden', 0)->first();
+                        abort_unless($pr && (!$parent || $parent == $pr->id), 422, 'Pilih item dari satu PR');
+                        $purchasing = $this->purchasingSource($pr);
+                        abort_unless($purchasing ? $this->purchasingPrApproved($pr) : ((int) $pr->user_id === (int) auth()->id() && $pr->divisi_id == $v['divisi_id']), 403, 'PR tidak tersedia atau belum disetujui CO/CEO');
                         $parent = $pr->id;
                         $qty = collect($v['pr_items'])->where('source_detail_id', $src->id)->sum('qty');
                         abort_if($qty > $this->availablePrQty($src), 422, 'Qty melebihi sisa PR');
                         // abort_if((float)$i['price']!==(float)$src->price && empty(trim($i['keterangan']??'')),422,'Remark adjustment harga wajib');
                     }
+                }
+                if ($from && !empty($purchasing)) {
+                    $approvers = $r->validate(['nw_approvers' => 'required|array|size:1', 'nw_approvers.*.user_id' => 'required|integer|exists:users,id'])['nw_approvers'];
+                    $ids = array_column($approvers, 'user_id');
+                    $last = User::with('karyawan.divisi')->find(end($ids));
+                    abort_unless($last && (strtolower(trim((string) $last->role)) === 'finance acc' || strtolower(trim((string) $last->karyawan?->divisi?->nama)) === 'finance acc') && !in_array(190, array_map('intval', $ids), true), 422, 'Approver terakhir wajib Finance ACC, tanpa CO/CEO');
                 }
                 $id = DB::table('pengajuans')->insertGetId(['type_pengajuan' => 'All Divisi', 'request_type' => $v['request_type'], 'parent_pengajuan_id' => $parent, 'urgent' => (int) ($v['urgent'] ?? 0), 'user_id' => auth()->id(), 'divisi_id' => $v['divisi_id'], 'status' => 'pending', 'request_date' => $v['pr_date'], 'need_date' => $v['pr_need'] ?? null, 'keterangan' => $r->keterangan, 'created_at' => now(), 'updated_at' => now()]);
                 $this->saveDynamicApprovers($r, $id);
@@ -431,6 +469,14 @@ class PengajuanController extends Controller
                 $meta = json_decode($request->meta_json, true);
                 $details = json_decode($request->details_json, true) ?? [];
                 $approval = json_decode($request->approval_json, true) ?? [];
+                $spkRows = $this->lockSpkFinanceRows($request);
+                if ($spkRows) {
+                    if (!$meta || empty($meta['nomor']))
+                        $meta = ['nomor' => 'SPK-' . Str::uuid(), 'tanggal' => now()->format('d/m/Y'), 'type_pembayaran' => 'TRANSFER'];
+                    $sum = array_sum(array_column($spkRows, 'amount'));
+                    $meta['grand_total'] = (float) ($meta['grand_total'] ?? 0) + $sum;
+                    $meta['transfer'] = (float) ($meta['transfer'] ?? 0) + $sum;
+                }
                 $vendorIds = $request->input('vendor_ids', []);
                 $vendorDrafts = collect();
                 if (!empty($vendorIds)) {
@@ -579,14 +625,14 @@ class PengajuanController extends Controller
 
                         'date' => $detailDate,
 
-                        'no_po' => $d['no_po'] ?? '',
+                        'no_po' => mb_strtoupper((string) ($d['no_po'] ?? '')),
 
-                        'no_inv' => $d['no_inv'] ?? '',
+                        'no_inv' => mb_strtoupper((string) ($d['no_inv'] ?? '')),
 
-                        'type_biaya' => $d['type_biaya'] ?? '',
+                        'type_biaya' => mb_strtoupper((string) ($d['type_biaya'] ?? '')),
                         'no_telp' => mb_substr((string) ($d['no_telp'] ?? ''), 0, 30),
 
-                        'nama_barang' => $d['nama_barang'] ?? '',
+                        'nama_barang' => mb_strtoupper((string) ($d['nama_barang'] ?? '')),
 
                         'qty' => $d['qty'] ?? 0,
 
@@ -607,11 +653,52 @@ class PengajuanController extends Controller
 
                     PengajuanDetail::insert($insertDetails);
                 }
+                foreach ($spkRows as $row) {
+                    $r = $row['source'];
+                    $d = $row['data'];
+                    $pay = $row['payment'];
+                    $detailId = DB::table('pengajuan_details')->insertGetId([
+                        'pengajuan_id' => $pengajuan->id,
+                        'no' => count($insertDetails) + 1,
+                        'date' => now()->toDateString(),
+                        'no_po' => mb_substr(mb_strtoupper($d['no_po'] ?? ''), 0, 255),
+                        'no_inv' => mb_substr(mb_strtoupper($d['no_spk'] ?? ''), 0, 255),
+                        'type_biaya' => mb_strtoupper($r['type_biaya']),
+                        'nama_barang' => mb_substr(mb_strtoupper(($d['sup'] ?? '') . ' (' . ($pay['note'] ?? '') . ')'), 0, 255),
+                        'qty' => 1,
+                        'harga_satuan' => $row['amount'],
+                        'total_harga' => $row['amount'],
+                        'created_at' => now(),
+                        'updated_at' => now()
+                    ]);
+                    $spk = \App\Models\Spk::lockForUpdate()->findOrFail($r['spk_id']);
+                    $current = is_string($spk->data) ? json_decode($spk->data, true) : $spk->data;
+                    $mappingId = $r['payment_id'];
+                    if (!empty($r['pending'])) {
+                        $mappingId = 'fin_alloc_' . Str::uuid();
+                        $current['payments'][] = ['payment_id' => $mappingId, 'finance_parent' => $r['payment_id'], 'finance_draft_id' => $r['draft_id'], 'amount' => 0, 'adjustment' => 0, 'allocated_amount' => $row['amount'], 'finance_status' => 'allocated', 'recon_hold' => true, 'date' => now()->format('d/m/Y'), 'note' => $pay['note'] ?? '', 'note_tambahan' => 'Allocated By Finance', 'is_request' => true, 'pr_id' => null, 'finance_approved' => false, 'finance_pengajuan_id' => $pengajuan->id, 'finance_detail_id' => $detailId];
+                    } else {
+                        foreach ($current['payments'] as &$payment) {
+                            if ((string) ($payment['payment_id'] ?? '') !== $r['payment_id'])
+                                continue;
+                            $current['finance_original_recon'][$mappingId] = array_intersect_key($payment, array_flip(['adjustment', 'recon_hold', 'adjustment_by', 'adjustment_at']));
+                            $payment['adjustment'] = $row['amount'];
+                            $payment['recon_hold'] = $row['amount'] == 0;
+                            $payment['adjustment_by'] = auth()->id();
+                            $payment['adjustment_at'] = now()->format('Y-m-d H:i:s');
+                            break;
+                        }
+                        unset($payment);
+                    }
+                    $spk->update(['data' => $current]);
+                    DB::table('finance_spk_sources')->insert(['spk_id' => $r['spk_id'], 'payment_id' => $mappingId, 'draft_id' => $r['draft_id'], 'finance_pengajuan_id' => $pengajuan->id, 'finance_detail_id' => $detailId]);
+                    $insertDetails[] = [];
+                }
                 $vendorEdits = json_decode($request->input('vendor_edits', '{}'), true) ?: [];
                 foreach ($vendorDrafts as $v) {
                     $edit = $vendorEdits[$v->id] ?? [];
                     $text = function ($key, $default) use ($edit) {
-                        return isset($edit[$key]) && is_string($edit[$key]) ? mb_substr($edit[$key], 0, 255) : $default;
+                        return mb_substr(mb_strtoupper(isset($edit[$key]) && is_string($edit[$key]) ? $edit[$key] : (string) $default), 0, 255);
                     };
                     $date = $v->payment_date;
                     if (!empty($edit['date']) && is_string($edit['date'])) {
@@ -629,7 +716,7 @@ class PengajuanController extends Controller
                         'no_inv' => $text('no_inv', $v->no_invoice_spk ?? ($v->id < 0 ? '' : ('Director #' . $v->pengajuan_id))),
                         'type_biaya' => $text('type_biaya', $v->kategori ?? ''),
                         'no_telp' => $v->no_telp ?? null,
-                        'nama_barang' => $text('nama_barang', mb_substr($this->vendorDescription($v), 0, 255)),
+                        'nama_barang' => $text('nama_barang', trim((string) ($v->vendor_name ?? '')) . ' (' . $this->vendorDescription($v) . ')'),
                         'qty' => 1,
                         'harga_satuan' => $v->amount,
                         'total_harga' => $v->amount,
@@ -974,7 +1061,12 @@ class PengajuanController extends Controller
         // =========================
         // 🔥 ADMIN HRD (25)
         // =========================
-        if ($divisiId == 25) {
+        if ($type === 'All Divisi' && $this->isPurchasing()) {
+            $query->where('type_pengajuan', 'All Divisi')->where(function ($q) use ($user) {
+                $q->where('user_id', $user->id)->orWhereHas('approvalSteps', fn($a) => $a->where('approver_user_id', $user->id))
+                    ->orWhere(fn($x) => $x->where('request_type', 'purchase_request')->whereIn('divisi_id', $this->purchasingSourceIds()));
+            });
+        } elseif ($divisiId == 25) {
 
             if ($type) {
                 // hanya boleh Finance & All Divisi
@@ -1183,6 +1275,7 @@ class PengajuanController extends Controller
             abort_unless($viewer, 403);
             $viewerDivisi = $viewer->karyawan?->divisi_id;
             abort_unless($this->canHidePengajuan()
+                || $this->purchasingSource($data)
                 || (int) $data->user_id === (int) $viewer->id
                 || in_array((int) $viewerDivisi, [25, 26, 38, 32, 46, 37], true)
                 || $data->approvalSteps->contains(fn($step) => (int) $step->approver_user_id === (int) $viewer->id), 403);
@@ -1216,7 +1309,9 @@ class PengajuanController extends Controller
             $items = DB::table('pengajuan_divisi')->where('pengajuan_id', $id)->get();
             if ($data->request_type === 'purchase_request') {
                 $this->attachAvailablePrQty($items);
-                $data->setAttribute('can_create_payment', (int) $data->user_id === auth()->id() && $data->status === 'approved' && $data->approvalSteps->isNotEmpty() && $data->approvalSteps->every(fn($s) => $s->status === 'approved') && $items->contains(fn($i) => $i->approval_status === 'approved' && $i->available_qty > 0));
+                $purchasing = $this->purchasingSource($data);
+                $data->setAttribute('purchasing_payment', $purchasing);
+                $data->setAttribute('can_create_payment', ($purchasing ? $this->purchasingPrApproved($data) : (int) $data->user_id === (int) auth()->id()) && $data->status === 'approved' && $data->approvalSteps->isNotEmpty() && $data->approvalSteps->every(fn($s) => $s->status === 'approved') && $items->contains(fn($i) => $i->approval_status === 'approved' && $i->available_qty > 0));
             }
             $data->load('divisi');
             $data->setAttribute('pr_items', $items);
@@ -1311,6 +1406,21 @@ class PengajuanController extends Controller
                     $detail->setAttribute('source_director_id', (int) $source->pengajuan_id);
                     $detail->setAttribute('attachment_count', $detail->attachment_count + (int) ($counts[$source->pengajuan_id] ?? 0));
                 }
+            }
+        }
+        if ($data->type_pengajuan === 'Finance' && $this->vendorFinance()) {
+            $linked = DB::table('kreditor_mutasi')->where('finance_pengajuan_id', $data->id)->whereNull('pengajuan_vendor_id')->get()->groupBy('finance_detail_id');
+            foreach ($data->details as $detail) {
+                $files = collect();
+                foreach ($linked->get($detail->id, collect()) as $m)
+                    $files = $files->concat($this->kreditorAttachmentFiles($m->kreditor_id));
+                $detail->setAttribute('attachment_count', (int) $detail->attachment_count + $files->unique('id')->count());
+            }
+        }
+        if ($data->type_pengajuan === 'Finance') {
+            $spkSources = DB::table('finance_spk_sources')->where('finance_pengajuan_id', $data->id)->pluck('spk_id', 'finance_detail_id');
+            foreach ($data->details as $detail) {
+                $detail->setAttribute('spk_id', (int) ($spkSources->get($detail->id) ?? 0));
             }
         }
         // 🔥 HITUNG ON HOLD
@@ -1583,6 +1693,102 @@ class PengajuanController extends Controller
         return response()->json(['message' => 'Note saved']);
     }
 
+    private function spkFinanceAccess(): void
+    {
+        abort_unless($this->vendorFinance() && in_array((int) auth()->id(), [215, 211, 134], true), 403);
+    }
+    public function spkFinanceDrafts(Request $request)
+    {
+        $this->spkFinanceAccess();
+        if ($request->boolean('pending')) {
+            $out = [];
+            $seen = [];
+            foreach (\App\Models\PaymentRequestSaved::latest('id')->cursor() as $draft) {
+                foreach (\App\Models\PaymentRequest::with('spk')->whereIn('id', $draft->payment_request_ids ?? [])->get() as $pr) {
+                    if (!$pr->spk)
+                        continue;
+                    $d = $pr->spk->data;
+                    if (is_string($d))
+                        $d = json_decode($d, true);
+                    $pay = collect($d['payments'] ?? [])->firstWhere('payment_id', $pr->payment_id);
+                    if (!$pay)
+                        continue;
+                    $original = (float) ($pay['amount'] ?? 0);
+                    $recon = !empty($pay['recon_hold']) ? 0 : ((float) ($pay['adjustment'] ?? 0) ?: $original);
+                    $remaining = max(0, $original - $recon - collect($d['payments'] ?? [])->where('finance_parent', $pr->payment_id)->sum('amount') - $this->spkPendingAllocated($d, (string) $pr->payment_id));
+                    $key = $pr->spk_id . ':' . $pr->payment_id;
+                    if ($remaining <= 0 || isset($seen[$key]))
+                        continue;
+                    $seen[$key] = true;
+                    $out[] = ['draft_id' => $draft->id, 'draft_no' => $draft->request_no, 'spk_id' => $pr->spk_id, 'payment_id' => (string) $pr->payment_id, 'supplier' => $d['sup'] ?? '-', 'no_po' => $d['no_po'] ?? '-', 'spk_no' => $d['no_spk'] ?? '-', 'payment_note' => $pay['note'] ?? '', 'date' => now()->toDateString(), 'payment_amount' => $original, 'recon' => $recon, 'remaining' => $remaining, 'recon_hold' => !empty($pay['recon_hold']), 'linked' => false];
+                }
+            }
+            return response()->json($out);
+        }
+        $drafts = \App\Models\PaymentRequestSaved::latest('id')->limit(50)
+            ->get(['id', 'request_no', 'production_code', 'status', 'created_by', 'request_date', 'need_date']);
+        $creators = \App\Models\User::with('karyawan')->whereIn('id', $drafts->pluck('created_by')->filter()->unique())->get()->keyBy('id');
+        return $drafts->map(function ($draft) use ($creators) {
+            $creator = $creators->get($draft->created_by);
+            return array_merge($draft->toArray(), [
+                'made_by' => $creator?->name ?: ($creator?->karyawan?->nama ?? '-'),
+                'request_date' => $draft->request_date?->format('d/m/Y'),
+                'need_date' => $draft->need_date?->format('d/m/Y'),
+            ]);
+        });
+    }
+    public function spkFinanceDetail($id)
+    {
+        $this->spkFinanceAccess();
+        $data = app(SpkController::class)->detailDraft($id)->getData(true);
+        foreach ($data['items'] as &$item) {
+            $item['finance_pengajuan_id'] = DB::table('finance_spk_sources')->where('spk_id', $item['spk_id'])->where('payment_id', $item['payment_id'])->value('finance_pengajuan_id');
+            $item['linked'] = $item['finance_pengajuan_id'] !== null;
+        }
+        return response()->json($data);
+    }
+    private function spkPendingAllocated(array $data, string $parent): float
+    {
+        return (float) collect($data['finance_pending_allocations'] ?? [])->where('parent', $parent)->sum('amount') + (float) collect($data['payments'] ?? [])->where('finance_parent', $parent)->where('finance_status', 'allocated')->sum('allocated_amount');
+    }
+    private function lockSpkFinanceRows(Request $request): array
+    {
+        $rows = json_decode($request->input('spk_rows', '[]'), true);
+        abort_unless(is_array($rows) && count($rows) <= 200, 422, 'Invalid SPK rows');
+        if (!$rows)
+            return [];
+        $this->spkFinanceAccess();
+        $rows = validator(['rows' => $rows], ['rows.*.pending' => 'sometimes|boolean', 'rows.*.draft_id' => 'required|integer', 'rows.*.spk_id' => 'required|integer', 'rows.*.payment_id' => 'required|string|max:191', 'rows.*.amount' => 'required|numeric|min:0', 'rows.*.original_recon' => 'required|numeric|min:0', 'rows.*.original_hold' => 'required|boolean', 'rows.*.original_remaining' => 'nullable|numeric|min:0', 'rows.*.type_biaya' => 'required|string|max:255'])->validate()['rows'];
+        usort($rows, fn($a, $b) => $a['spk_id'] <=> $b['spk_id']);
+        $out = [];
+        $seen = [];
+        foreach ($rows as $r) {
+            $draft = \App\Models\PaymentRequestSaved::findOrFail($r['draft_id']);
+            abort_unless(\App\Models\PaymentRequest::whereIn('id', $draft->payment_request_ids ?? [])->where('spk_id', $r['spk_id'])->where('payment_id', $r['payment_id'])->exists(), 422, 'SPK bukan anggota draft');
+            $spk = \App\Models\Spk::lockForUpdate()->findOrFail($r['spk_id']);
+            $key = $spk->id . ':' . $r['payment_id'];
+            abort_if(isset($seen[$key]) || (empty($r['pending']) && DB::table('finance_spk_sources')->where('spk_id', $spk->id)->where('payment_id', $r['payment_id'])->exists()), 409, 'SPK sudah masuk Finance');
+            $seen[$key] = true;
+            $data = is_string($spk->data) ? json_decode($spk->data, true) : $spk->data;
+            $payment = collect($data['payments'] ?? [])->first(fn($x) => (string) ($x['payment_id'] ?? '') === $r['payment_id']);
+            abort_unless($payment, 422, 'Payment tidak ditemukan');
+            if (empty($r['pending']))
+                abort_if(collect($data['payments'] ?? [])->contains('finance_parent', $r['payment_id']), 409, 'Sudah ada transfer By Finance');
+            $amount = !empty($payment['recon_hold']) ? 0 : (float) (!empty($payment['adjustment']) ? $payment['adjustment'] : ($payment['amount'] ?? 0));
+            abort_if(abs($amount - (float) $r['original_recon']) > 0.001 || (bool) ($payment['recon_hold'] ?? false) !== (bool) $r['original_hold'], 409, 'Recon berubah. Buka ulang draft SPK.');
+            if (!empty($r['pending'])) {
+                $remaining = max(0, (float) ($payment['amount'] ?? 0) - $amount - collect($data['payments'] ?? [])->where('finance_parent', $r['payment_id'])->sum('amount') - $this->spkPendingAllocated($data, $r['payment_id']));
+                abort_if(!isset($r['original_remaining']) || abs($remaining - (float) $r['original_remaining']) > 0.001 || $remaining <= 0 || $r['amount'] < 0 || $r['amount'] > $remaining, 409, 'Nominal melebihi sisa SPK.');
+                $amount = (float) $r['amount'];
+            } else {
+                abort_if((float) $r['amount'] > (float) ($payment['amount'] ?? 0), 422, 'Recon melebihi nominal awal.');
+                $amount = (float) $r['amount'];
+            }
+            $out[] = ['source' => $r, 'amount' => $amount, 'data' => $data, 'payment' => $payment];
+        }
+        return $out;
+    }
+
     private function vendorFinance(): bool
     {
         return auth()->check() && in_array(strtolower(trim((string) auth()->user()->role)), ['fin', 'finance', 'finance acc'], true);
@@ -1753,6 +1959,28 @@ class PengajuanController extends Controller
             DB::table('kreditor_mutasi')->where('pengajuan_vendor_id', $v->id)->update($data);
         }
     }
+    // Resolve only the paid item and its linked PR item, not other vendors' photos.
+    private function kreditorAttachmentFiles($kreditorId)
+    {
+        $item = DB::table('kreditor as k')->join('pengajuan_divisi as d', 'd.id', '=', 'k.pengajuan_divisi_id')
+            ->where('k.id', $kreditorId)->select('d.id', 'd.pengajuan_id', 'd.source_detail_id')->first();
+        if (!$item)
+            return collect();
+        $items = collect([$item]);
+        if ($item->source_detail_id) {
+            $source = DB::table('pengajuan_divisi')->where('id', $item->source_detail_id)->first();
+            if ($source)
+                $items->push($source);
+        }
+        return \App\Models\PengajuanFile::where('type', 'image')->where(function ($q) use ($items) {
+            foreach ($items as $i) {
+                $q->orWhere(function ($q) use ($i) {
+                    $q->where('pengajuan_id', $i->pengajuan_id)->where('pengajuan_divisi_id', $i->id);
+                });
+            }
+        })->whereIn('pengajuan_id', DB::table('pengajuans')->where('is_hidden', 0)->select('id'))->get();
+    }
+
     public function vendorDrafts()
     {
         abort_unless($this->vendorFinance(), 403);
@@ -1770,10 +1998,9 @@ class PengajuanController extends Controller
             $row->attachment_count = (int) ($counts[$row->pengajuan_id] ?? 0);
             $row->description = $this->vendorDescription($row);
         }
-        $kr = $this->kreditorDraftQuery()->orderByDesc('m.id')->get(['m.*', 'k.description', 'k.supplier as vendor_name', 'k.no_po', 'k.no_invoice_spk', 'k.kategori', 'k.bank_account'])->map(fn($m) => $this->kreditorDraftRow($m));
-        $kc = $this->directorAttachmentCounts($kr->pluck('pengajuan_id'));
+        $kr = $this->kreditorDraftQuery()->orderByDesc('m.id')->get(['m.*', 'k.description', 'k.supplier as vendor_name', 'k.no_po', 'k.no_invoice_spk', 'k.kategori', 'k.bank_account', 'p.request_type', 'p.type_pengajuan', 'k.source_type'])->map(fn($m) => $this->kreditorDraftRow($m));
         foreach ($kr as $m)
-            $m->attachment_count = (int) ($kc[$m->pengajuan_id] ?? 0);
+            $m->attachment_count = $this->kreditorAttachmentFiles($m->kreditor_id)->count();
         return response()->json($rows->concat($kr)->values());
     }
 
@@ -1858,6 +2085,64 @@ class PengajuanController extends Controller
             'updated' => $updated,
         ]);
     }
+    // Called inside the existing Finance transaction. Only mapped rows are affected.
+    private function reviseSpkAllocation($detail, ?float $amount): void
+    {
+        $source = DB::table('finance_spk_sources')->where('finance_detail_id', $detail->id)->first();
+        if (!$source)
+            return;
+        abort_if($amount !== null && ($amount < 0 || $amount > (float) $detail->total_harga), 422, 'Revisi SPK hanya boleh mengurangi nominal.');
+        $spk = \App\Models\Spk::lockForUpdate()->findOrFail($source->spk_id);
+        $data = is_string($spk->data) ? json_decode($spk->data, true) : $spk->data;
+        $key = $source->payment_id;
+        $childIndex = collect($data['payments'] ?? [])->search(fn($p) => ($p['payment_id'] ?? null) === $key && ($p['finance_status'] ?? null) === 'allocated');
+        if ($childIndex !== false) {
+            $child = $data['payments'][$childIndex];
+            abort_unless((int) $child['finance_detail_id'] === (int) $detail->id && (float) $child['allocated_amount'] === (float) $detail->total_harga, 409, 'Alokasi SPK tidak cocok.');
+            if ($amount === null) {
+                unset($data['payments'][$childIndex]);
+                $data['payments'] = array_values($data['payments']);
+            } else
+                $data['payments'][$childIndex]['allocated_amount'] = $amount;
+        } elseif (isset($data['finance_pending_allocations'][$key])) {
+            $allocation = $data['finance_pending_allocations'][$key];
+            abort_unless((int) $allocation['finance_detail_id'] === (int) $detail->id && (float) $allocation['amount'] === (float) $detail->total_harga, 409, 'Alokasi SPK tidak cocok.');
+            if ($amount === null)
+                unset($data['finance_pending_allocations'][$key]);
+            else
+                $data['finance_pending_allocations'][$key]['amount'] = $amount;
+        } else {
+            abort_if(str_starts_with($key, 'fin_alloc_'), 409, 'Alokasi tidak ditemukan atau sudah direalisasikan.');
+            abort_if(collect($data['payments'] ?? [])->contains('finance_parent', $key) || $this->spkPendingAllocated($data, $key) > 0, 409, 'SPK memiliki pembayaran lanjutan.');
+            $found = false;
+            foreach ($data['payments'] as &$payment) {
+                if ((string) ($payment['payment_id'] ?? '') !== $key)
+                    continue;
+                $found = true;
+                $current = !empty($payment['recon_hold']) ? 0 : (float) ($payment['adjustment'] ?: $payment['amount']);
+                abort_unless($current === (float) $detail->total_harga, 409, 'Recon SPK berubah.');
+                if ($amount === null) {
+                    abort_unless(isset($data['finance_original_recon'][$key]), 409, 'Snapshot Recon lama tidak tersedia; rekonsiliasi manual diperlukan.');
+                    foreach (['adjustment', 'recon_hold', 'adjustment_by', 'adjustment_at'] as $field)
+                        unset($payment[$field]);
+                    $payment = array_replace($payment, $data['finance_original_recon'][$key]);
+                    unset($data['finance_original_recon'][$key]);
+                } else {
+                    $payment['adjustment'] = $amount;
+                    $payment['recon_hold'] = $amount == 0;
+                    $payment['adjustment_by'] = auth()->id();
+                    $payment['adjustment_at'] = now()->toDateTimeString();
+                }
+                break;
+            }
+            unset($payment);
+            abort_unless($found, 409, 'Payment SPK tidak ditemukan.');
+        }
+        $spk->update(['data' => $data]);
+        if ($amount === null)
+            DB::table('finance_spk_sources')->where('id', $source->id)->delete();
+    }
+
     private function financeRevisionAction($parentId, $stepId)
     {
         $v = request()->validate(['finance_action' => 'required|in:reject,price', 'note' => 'required_if:finance_action,reject|nullable|string|max:2000', 'detail_id' => 'required_if:finance_action,price|nullable|integer', 'price' => 'required_if:finance_action,price|nullable|numeric|min:0|max:999999999999|decimal:0,2']);
@@ -1882,6 +2167,7 @@ class PengajuanController extends Controller
                 abort_if(DB::table($table)->where('finance_detail_id', $row->id)->exists(), 422, 'Item terhubung pembayaran. Revisi dari sumber pembayaran.');
             }
             abort_if(round((float) $row->harga_satuan, 2) === round((float) $v['price'], 2), 422, 'Harga belum berubah');
+            $this->reviseSpkAllocation($row, round($row->qty * $v['price'], 2));
             DB::table('pengajuan_details')->where('id', $row->id)->update(['harga_satuan' => $v['price'], 'total_harga' => round($row->qty * $v['price'], 2), 'updated_at' => now()]);
             if ($next->status === 'rejected') {
                 DB::table('pengajuan_approval_steps')->where('id', $stepId)->update(['status' => 'pending', 'updated_at' => now()]);
@@ -1971,6 +2257,8 @@ class PengajuanController extends Controller
                         return response()->json(['message' => 'Keputusan item tidak valid'], 422);
                     }
                     $acc += (int) ($decision === 'approved');
+                    if ($decision === 'rejected')
+                        $this->reviseSpkAllocation($item, null);
                     DB::table('pengajuan_details')->where('id', $item->id)->update(['approval_status' => $decision, 'approval_remark' => $decision === 'rejected' ? trim($remark) : null, 'approved_by' => auth()->id(), 'approved_at' => now()]);
                 }
                 if (!$acc) {
@@ -2141,6 +2429,12 @@ class PengajuanController extends Controller
                 }
             }
         }
+        if ($this->vendorFinance() && Pengajuan::whereKey($detail->pengajuan_id)->where('type_pengajuan', 'Finance')->exists()) {
+            foreach (DB::table('kreditor_mutasi')->where('finance_pengajuan_id', $detail->pengajuan_id)->where('finance_detail_id', $detailId)->whereNull('pengajuan_vendor_id')->get() as $m) {
+                $files = $files->concat($this->kreditorAttachmentFiles($m->kreditor_id));
+            }
+            $files = $files->unique('id')->values();
+        }
         if ($files->isEmpty())
             abort(404, 'Tidak ada gambar');
         if (Pengajuan::whereKey($detail->pengajuan_id)->where('type_pengajuan', 'Finance')->exists()) {
@@ -2158,7 +2452,11 @@ class PengajuanController extends Controller
         if ($parent->type_pengajuan === 'Director') {
             return $this->directorImage($parent->id, $file->id);
         }
-        abort_unless($parent->type_pengajuan === 'Finance', 404);
+        if ($parent->type_pengajuan !== 'Finance') {
+            abort_unless($this->vendorFinance() && $file->pengajuan_divisi_id && !(int) $parent->is_hidden, 403);
+            abort_unless(Storage::disk('public')->exists($file->file_path), 404);
+            return Storage::disk('public')->response($file->file_path);
+        }
         abort_unless(auth()->check(), 403);
         abort_if(!$this->canHidePengajuan() && (int) $parent->is_hidden === 1, 404);
         abort_unless(Storage::disk('public')->exists($file->file_path), 404);
@@ -2168,8 +2466,14 @@ class PengajuanController extends Controller
     public function vendorAttachmentViewer($id)
     {
         abort_unless($this->vendorFinance(), 403);
-        $director = Pengajuan::where('type_pengajuan', 'Director')->findOrFail($id);
-        $files = $director->files()->where('type', 'image')->get();
+        if ((int) $id < 0) {
+            $m = $this->kreditorDraftQuery()->where('m.id', abs((int) $id))->first(['m.kreditor_id']);
+            abort_unless($m, 404);
+            $files = $this->kreditorAttachmentFiles($m->kreditor_id);
+        } else {
+            $director = Pengajuan::where('type_pengajuan', 'Director')->findOrFail($id);
+            $files = $director->files()->where('type', 'image')->get();
+        }
         abort_if($files->isEmpty(), 404, 'Tidak ada gambar');
         foreach ($files as $file) {
             $file->setAttribute('preview_url', url('/pengajuan/finance-attachment-image/' . $file->id));
@@ -2386,6 +2690,8 @@ class PengajuanController extends Controller
         $data = $request->validate([
             'vendor_ids' => 'nullable|array|max:100',
             'vendor_ids.*' => 'integer|distinct',
+            'vendor_costs' => 'nullable|array|max:100',
+            'vendor_costs.*' => 'required|string|max:255',
             'manual' => 'nullable|array|max:100',
             'manual.*.date' => 'required|date_format:Y-m-d',
             'manual.*.no_po' => 'nullable|string|max:255',
@@ -2398,8 +2704,9 @@ class PengajuanController extends Controller
         ]);
         $ids = $data['vendor_ids'] ?? [];
         $manual = $data['manual'] ?? [];
-        abort_if(!$ids && !$manual, 422, 'Pilih draft atau isi baris manual.');
-        return DB::transaction(function () use ($id, $ids, $manual) {
+        $costs = $data['vendor_costs'] ?? [];
+        abort_if(!$ids && !$manual && $request->input('spk_rows', '[]') === '[]', 422, 'Pilih draft atau isi baris manual.');
+        return DB::transaction(function () use ($id, $ids, $manual, $costs, $request) {
             // Lock approval steps first, consistent with approveStep().
             PengajuanApprovalStep::where('pengajuan_id', $id)->orderBy('id')->lockForUpdate()->get();
             $parent = Pengajuan::whereKey($id)->lockForUpdate()->firstOrFail();
@@ -2417,7 +2724,46 @@ class PengajuanController extends Controller
                     'updated_at' => now(),
                 ]));
             };
+            $spkRows = $this->lockSpkFinanceRows($request);
+            abort_if(!$ids && !$manual && !$spkRows, 422, 'Tidak ada item.');
+            foreach ($spkRows as $row) {
+                $r = $row['source'];
+                $d = $row['data'];
+                $pay = $row['payment'];
+                $detailId = $insert([
+                    'date' => now()->toDateString(),
+                    'no_po' => mb_substr(mb_strtoupper($d['no_po'] ?? ''), 0, 255),
+                    'no_inv' => mb_substr(mb_strtoupper($d['no_spk'] ?? ''), 0, 255),
+                    'type_biaya' => mb_strtoupper($r['type_biaya']),
+                    'nama_barang' => mb_substr(mb_strtoupper(($d['sup'] ?? '') . ' (' . ($pay['note'] ?? '') . ')'), 0, 255),
+                    'qty' => 1,
+                    'harga_satuan' => $row['amount'],
+                    'total_harga' => $row['amount']
+                ]);
+                $spk = \App\Models\Spk::lockForUpdate()->findOrFail($r['spk_id']);
+                $current = is_string($spk->data) ? json_decode($spk->data, true) : $spk->data;
+                $mappingId = $r['payment_id'];
+                if (!empty($r['pending'])) {
+                    $mappingId = 'fin_alloc_' . Str::uuid();
+                    $current['payments'][] = ['payment_id' => $mappingId, 'finance_parent' => $r['payment_id'], 'finance_draft_id' => $r['draft_id'], 'amount' => 0, 'adjustment' => 0, 'allocated_amount' => $row['amount'], 'finance_status' => 'allocated', 'recon_hold' => true, 'date' => now()->format('d/m/Y'), 'note' => $pay['note'] ?? '', 'note_tambahan' => 'Allocated By Finance', 'is_request' => true, 'pr_id' => null, 'finance_approved' => false, 'finance_pengajuan_id' => $id, 'finance_detail_id' => $detailId];
+                } else {
+                    foreach ($current['payments'] as &$payment) {
+                        if ((string) ($payment['payment_id'] ?? '') !== $r['payment_id'])
+                            continue;
+                        $current['finance_original_recon'][$mappingId] = array_intersect_key($payment, array_flip(['adjustment', 'recon_hold', 'adjustment_by', 'adjustment_at']));
+                        $payment['adjustment'] = $row['amount'];
+                        $payment['recon_hold'] = $row['amount'] == 0;
+                        $payment['adjustment_by'] = auth()->id();
+                        $payment['adjustment_at'] = now()->format('Y-m-d H:i:s');
+                        break;
+                    }
+                    unset($payment);
+                }
+                $spk->update(['data' => $current]);
+                DB::table('finance_spk_sources')->insert(['spk_id' => $r['spk_id'], 'payment_id' => $mappingId, 'draft_id' => $r['draft_id'], 'finance_pengajuan_id' => $id, 'finance_detail_id' => $detailId]);
+            }
             foreach ($manual as $row) {
+                $row['type_biaya'] = mb_strtoupper(trim($row['type_biaya'] ?? ''));
                 $row['total_harga'] = round($row['qty'] * $row['harga_satuan'], 2);
                 $insert($row);
             }
@@ -2426,7 +2772,7 @@ class PengajuanController extends Controller
                     'date' => $v->payment_date,
                     'no_po' => $v->no_po ?? '',
                     'no_inv' => $v->no_invoice_spk ?? ($v->id < 0 ? '' : ('Director #' . $v->pengajuan_id)),
-                    'type_biaya' => $v->kategori ?? '',
+                    'type_biaya' => mb_strtoupper(trim($costs[$v->id] ?? $v->kategori ?? '')),
                     'no_telp' => $v->no_telp ?? null,
                     'nama_barang' => mb_substr($this->vendorDescription($v), 0, 255),
                     'qty' => 1,
@@ -2450,6 +2796,10 @@ class PengajuanController extends Controller
                 $rows = PengajuanDetail::where('pengajuan_id', $id)->lockForUpdate()->get();
                 $detail = $rows->firstWhere('id', $detailId);
                 abort_unless($detail, 404, 'Item tidak ditemukan');
+                if (DB::table('finance_spk_sources')->where('finance_detail_id', $detailId)->exists()) {
+                    abort_unless($parent->status === 'pending', 422, 'Pengajuan tidak pending');
+                    $this->reviseSpkAllocation($detail, null);
+                }
                 // Match both keys: never delete attachments belonging to another item.
                 $files = DB::table('pengajuan_files')->where('pengajuan_id', $id)->where('pengajuan_detail_id', $detailId);
                 $paths = $files->pluck('file_path')->unique()->values()->all();
@@ -2502,6 +2852,7 @@ class PengajuanController extends Controller
 
         try {
             $pengajuan = Pengajuan::with('files')->findOrFail($id);
+            abort_if(DB::table('finance_spk_sources')->where('finance_pengajuan_id', $id)->exists(), 422, 'SPK terhubung; rekonsiliasi dahulu.');
 
             if (in_array($pengajuan->request_type, ['purchase_request', 'payment_request'], true)) {
                 DB::rollBack();
