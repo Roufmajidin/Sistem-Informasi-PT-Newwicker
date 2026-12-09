@@ -3,6 +3,7 @@
 
 @section('content')
     <style>
+        .swal2-container { z-index: 2147483000 !important; }
         .nw-attachment-section{width:100%;margin:18px 0}.nw-attachment-grid,.nw-edit-sign-grid{display:flex;flex-wrap:wrap;gap:12px}.nw-attachment-thumb{background:white;border:1px solid #ddd;padding:5px;cursor:zoom-in;width:150px;max-width:100%}.nw-attachment-thumb img{width:100%;height:110px;object-fit:contain}.nw-attachment-thumb small{display:block;color:#555}.nw-edit-sign-card{flex:1 1 180px;max-width:280px;border:1px solid #ddd;padding:10px;text-align:center}.nw-edit-sign-space{height:80px;display:grid;place-items:center}.nw-edit-sign-space img{max-width:100%;max-height:76px}
 
         .pg-toolbar {
@@ -1293,7 +1294,7 @@
                         <div class="director-heading">
                             <div>
                                 <h4>Director Reimbursement</h4><small>Lengkapi informasi dan rincian reimbursement.</small>
-                            </div><span class="director-dept">Divisi: CEO</span>
+                            </div><span class="director-dept">Divisi: DIREKTUR</span>
                         </div>
                         <div class="director-meta">
                             <div class="director-field"><label>Request Date</label><input class="form-control"
@@ -3718,7 +3719,7 @@
                                 item.status === 'rejected' ?
                                 '<span class="badge badge-danger">Rejected</span>' :
                                 '<span class="badge badge-warning">Pending</span>';
-                            const divisionName = item.divisi?.nama || '-';
+                            const divisionName = item.type_pengajuan === 'Director' ? 'DIREKTUR' : (item.divisi?.nama || '-');
                             const waitingNames = (item.approval_steps || []).filter(x => x.status ===
                                     'pending')
                                 .sort((a, b) => a.step_order - b.step_order)
@@ -4735,19 +4736,14 @@
                                 const m = res.vendor_summary || {};
                                 const money = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
                                 contentHtml +=
-                                    `<div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:8px"><div><a class="btn btn-outline-primary" target="_blank" href="/pengajuan/director-print/${res.id}">Print PDF</a></div></div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;gap:8px;color:#111"><div><img src="{{ asset('/assets/images/NEWWICKER WHITE.png') }}" height="80" alt="NewWicker" style="max-width:100%;object-fit:contain"></div><h4 style="text-align:center;margin:0;font-weight:bold">REIMBURSEMENT</h4><div style="justify-self:end;border:1px solid #222;padding:6px 16px;text-align:center"><small>Need by Date</small><br><b>${esc(d.need)}</b></div></div><div style="display:grid;grid-template-columns:1fr 1fr;border:1px solid #222;font-size:12px;margin-top:8px"><div style="padding:6px;border-right:1px solid #222;border-bottom:1px solid #222">Requisition No: A-${res.id} | Date: ${esc(d.date)}</div><div style="padding:6px;border-bottom:1px solid #222">Department: ${esc(res.divisi?.nama)}</div><div style="padding:6px;border-right:1px solid #222">Vendor: ${esc(d.vendor)}</div><div style="padding:6px">No. Rek: ${esc(d.account)} | A/N: ${esc(d.account_name)}</div><div style="grid-column:1/-1;border-top:1px solid #222;padding:6px;white-space:pre-wrap;overflow-wrap:anywhere">Keterangan: ${esc(res.keterangan)}</div><div style="padding:6px;border-top:1px solid #222">Estimate Payment Date: ${res.can_vendor_finance ? `<input type="date" id="director-estimate" value="${esc((res.estimate_payment_date||'').slice(0,10))}">` : esc(res.estimate_payment_date)}</div><div style="padding:6px;border-top:1px solid #222">Actual Payment Date: ${res.can_vendor_finance ? `<input type="date" id="director-actual" readonly title="Otomatis saat lunas" value="${esc((res.actual_payment_date||'').slice(0,10))}"> <button class="btn btn-sm btn-primary director-save-dates" data-id="${res.id}">Save</button>` : esc(res.actual_payment_date)}</div></div><div style="overflow-x:auto;margin:12px 0"><table style="width:100%;min-width:950px;border-collapse:collapse;font-size:12px"><thead><tr style="background:#fff;color:#111">${['No', 'Category', 'Attachment', 'Description', 'Qty', 'Sat', 'Unit Price', 'Total', 'Keterangan', 'Approval Decision', 'Remark'].map(h => `<th style="border:1px solid #333;padding:9px;text-align:left">${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr style="background:#fff">${[i + 1, esc(r.category), (res.files || []).filter(f => f.type === 'image' && r.id != null && String(f.pengajuan_divisi_id) === String(r.id)).map(f=>directorSavedThumb(f,esc)).join('') || '-', esc(r.description), Number(r.qty||0).toLocaleString('id-ID',{maximumFractionDigits:2}), esc(r.unit), money(r.price), money(r.total), esc(r.keterangan), res.can_item_approve ? `<div class="director-choice" data-row="${Number(r.id)}" data-status="pending" style="min-width:160px;text-align:center;white-space:normal"><div role="group" aria-label="Approval decision" style="display:flex;gap:5px;justify-content:center"><button type="button" class="btn btn-outline-success btn-sm director-decision" data-status="approved" aria-pressed="false" style="white-space:nowrap;flex:1">✓ ACC</button><button type="button" class="btn btn-outline-danger btn-sm director-decision" data-status="rejected" aria-pressed="false" style="white-space:nowrap;flex:1">✕ Reject</button></div><small class="director-choice-label text-muted" aria-live="polite" style="display:block;margin-top:5px">Please select a decision</small></div>`:
+                                    `<div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:8px"><div><a class="btn btn-outline-primary" target="_blank" href="/pengajuan/director-print/${res.id}">Print PDF</a></div></div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;gap:8px;color:#111"><div><img src="{{ asset('/assets/images/NEWWICKER WHITE.png') }}" height="80" alt="NewWicker" style="max-width:100%;object-fit:contain"></div><h4 style="text-align:center;margin:0;font-weight:bold">REIMBURSEMENT</h4><div style="justify-self:end;border:1px solid #222;padding:6px 16px;text-align:center"><small>Need by Date</small><br><b>${esc(d.need)}</b></div></div><div style="display:grid;grid-template-columns:1fr 1fr;border:1px solid #222;font-size:12px;margin-top:8px"><div style="padding:6px;border-right:1px solid #222;border-bottom:1px solid #222">Requisition No: A-${res.id} | Date: ${esc(d.date)}</div><div style="padding:6px;border-bottom:1px solid #222">Department: DIREKTUR</div><div style="padding:6px;border-right:1px solid #222">Vendor: ${esc(d.vendor)}</div><div style="padding:6px">No. Rek: ${esc(d.account)} | A/N: ${esc(d.account_name)}</div><div style="grid-column:1/-1;border-top:1px solid #222;padding:6px;white-space:pre-wrap;overflow-wrap:anywhere">Keterangan: ${esc(res.keterangan)}</div><div style="padding:6px;border-top:1px solid #222">Estimate Payment Date: ${res.can_vendor_finance ? `<input type="date" id="director-estimate" value="${esc((res.estimate_payment_date||'').slice(0,10))}">` : esc(res.estimate_payment_date)}</div><div style="padding:6px;border-top:1px solid #222">Actual Payment Date: ${res.can_vendor_finance ? `<input type="date" id="director-actual" readonly title="Otomatis saat lunas" value="${esc((res.actual_payment_date||'').slice(0,10))}"> <button class="btn btn-sm btn-primary director-save-dates" data-id="${res.id}">Save</button>` : esc(res.actual_payment_date)}</div></div><div style="overflow-x:auto;margin:12px 0"><table style="width:100%;min-width:950px;border-collapse:collapse;font-size:12px"><thead><tr style="background:#fff;color:#111">${['No', 'Category', 'Attachment', 'Description', 'Qty', 'Sat', 'Unit Price', 'Total', 'Keterangan', 'Reviewer 2', 'Approval Decision', 'Remark'].map(h => `<th style="border:1px solid #333;padding:9px;text-align:left">${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr style="background:#fff">${[i + 1, esc(r.category), (res.files || []).filter(f => f.type === 'image' && r.id != null && String(f.pengajuan_divisi_id) === String(r.id)).map(f=>directorSavedThumb(f,esc)).join('') || '-', esc(r.description), Number(r.qty||0).toLocaleString('id-ID',{maximumFractionDigits:2}), esc(r.unit), money(r.price), money(r.total), esc(r.keterangan), res.can_reviewer2 ? `<div class="director-choice" data-row="${Number(r.id)}" data-total="${Number(r.total||0)}" data-status="pending"><button type="button" class="btn btn-outline-success btn-sm director-decision" data-status="approved">✓ ACC</button> <button type="button" class="btn btn-outline-danger btn-sm director-decision" data-status="rejected">✕ Reject</button><small class="director-choice-label d-block"></small></div><input class="form-control form-control-sm director-remark" maxlength="2000" data-row="${Number(r.id)}" placeholder="">` : `<span style="color:${r.reviewer2_status==='approved'?'#198754':r.reviewer2_status==='rejected'?'#dc3545':'#64748b'}">${esc(r.reviewer2_status||'pending')}</span><div>${esc(r.reviewer2_remark||'')}</div>`, res.can_item_approve ? `<div class="director-choice" data-row="${Number(r.id)}" data-total="${Number(r.total||0)}" data-status="pending" style="min-width:160px;text-align:center;white-space:normal"><div role="group" aria-label="Approval decision" style="display:flex;gap:5px;justify-content:center"><button type="button" class="btn btn-outline-success btn-sm director-decision" data-status="approved" aria-pressed="false" style="white-space:nowrap;flex:1">✓ ACC</button><button type="button" class="btn btn-outline-danger btn-sm director-decision" data-status="rejected" aria-pressed="false" style="white-space:nowrap;flex:1">✕ Reject</button></div><small class="director-choice-label text-muted" aria-live="polite" style="display:block;margin-top:5px"></small></div>`:
                                     `<span style="font-weight:600;color:${r.approval_status === 'approved' ? '#198754' : r.approval_status === 'rejected' ? '#dc3545' : '#64748b'}">${r.approval_status === 'approved' ? '✓ Approved' : r.approval_status === 'rejected' ? '✕ Rejected' : 'Pending'}</span>`,
                                     res.can_item_approve ?
-                                    `<input class="form-control form-control-sm director-remark" maxlength="2000" data-row="${Number(r.id)}" value="${esc(r.approval_remark).replace(/"/g,'&quot;')}">` :
+                                    `<input class="form-control form-control-sm director-remark" maxlength="2000" data-row="${Number(r.id)}" value="${esc(r.approval_remark ?? '').replace(/"/g,'&quot;')}">` :
                                     esc(r.approval_remark)].map((v, j) =>
                                 `<td style="border:1px solid #333;padding:8px;vertical-align:top;text-align:${[4, 6, 7].includes(j) ? 'right' : j === 0 ? 'center' : 'left'};${[4, 6, 7].includes(j) ? 'white-space:nowrap' : 'white-space:pre-wrap;overflow-wrap:anywhere'}">${v}</td>`
                             ).join('')
-                        } < /tr>`).join('')}</tbody > < tfoot > < tr style = "background:#fff" > < td colspan = "7"
-                style = "border:1px solid #333;padding:9px;text-align:right" > < b > Grand Total < /b></td > <
-                td style = "border:1px solid #333;padding:9px;text-align:right;white-space:nowrap" > < b > $ {
-                    money(rows.reduce((a, r) => a + Number(r.total || 0), 0))
-                } < /b></td > < td colspan = "3"
-                style = "border:1px solid #333" > < /td></tr > < /tfoot></table > < /div>`;
+                        }</tr>`).join('')}</tbody><tfoot><tr><td colspan="7" style="border:1px solid #333;padding:9px;text-align:right"><b>Grand Total</b></td><td style="border:1px solid #333;padding:9px;text-align:right"><b>${money(rows.reduce((a,r)=>a+Number(r.total||0),0))}</b></td><td colspan="4"></td></tr></tfoot></table></div><div style="text-align:right;padding:8px"><div>Reviewer 2 ACC: <b style="color:#198754">${money(rows.filter(r=>r.reviewer2_status==='approved').reduce((a,r)=>a+Number(r.total||0),0))}</b></div><div>Final ACC: <b style="color:#198754">${money(rows.filter(r=>r.approval_status==='approved').reduce((a,r)=>a+Number(r.total||0),0))}</b></div>${res.can_reviewer2||res.can_item_approve?'<div class="director-live-total">Selected ACC: Rp 0 | Reject: Rp 0</div>':''}</div>`;
                         contentHtml +=
                         `<div style="max-width:100%;overflow-x:auto"><h6>Record Finance</h6>${nwHistoryTable(res.record_payments||[])}</div>`;
                         if ((res.files || []).some(f => f.type === 'image' && !f.pengajuan_divisi_id)) contentHtml +=
@@ -4848,7 +4844,7 @@
                         <td>${vpEsc(d.type_biaya)}</td><td>${vpEsc(d.no_telp)}</td>
                         <td><div style="display:flex;align-items:center;gap:8px">${canDeleteRow ? `<button type="button" class="btn-delete-finance-row" style="flex:0 0 auto;display:inline-block;background:#fff;color:#b91c1c;border:1px solid #b91c1c;padding:4px 7px;cursor:pointer;font-size:12px" title="Hapus item" aria-label="Hapus item" data-parent="${res.id}" data-detail="${d.id}" data-allowed="${canDeleteRow ? '1' : '0'}" onclick="event.stopPropagation(); window.deleteFinanceRowAction(this)" ondblclick="event.stopPropagation()">Hapus</button>` : ''}<span>${vpEsc(d.nama_barang)}</span>${financeImageBadge(d.attachment_count)}</div></td>
                         <td>${d.qty}</td>
-                        <td>${formatRupiah(d.harga_satuan)}</td>
+                        <td>${formatRupiah(d.harga_satuan)} ${res.can_edit_finance_price && Number(d.qty)>0 && (res.approval_steps||[]).some(s=>s.status!=='approved') ? `<button type="button" class="btn btn-sm btn-outline-primary nw-fin-price" data-parent="${Number(res.id)}" data-step="${Number((res.approval_steps||[]).find(s=>s.status!=='approved').id)}" data-row="${Number(d.id)}" data-price="${Number(d.harga_satuan)}">Edit</button>`:''}</td>
                         <td>${formatRupiah(harga)}</td>
 
                     </tr>
@@ -5143,8 +5139,8 @@
                                     `<img src="${financeImage}" width="100" height="80" style="object-fit:contain" alt="Signature">` :
                                     '<span class="text-success">✓ Signed<br><small class="text-muted">Gambar TTD tidak tersedia</small></span>'
                                 ) : canApprove ?
-                                `<button type="button" class="btn btn-success btn-approve" data-id="${step.id}" style="padding:10px 16px;cursor:pointer">TAP APPROVE</button>` :
-                                `<span class="badge badge-secondary">Waiting</span><small style="display:block;margin-left:5px">${nwPrEsc(step.finance_approval_reason || '')}</small>`;
+                                `<div><button type="button" class="btn btn-success btn-approve" data-id="${step.id}">${step.finance_revised?'TAP APPROVE (UPDATE)':'TAP APPROVE'}</button> <button type="button" class="btn btn-danger nw-fin-reject" data-step="${Number(step.id)}" data-parent="${Number(res.id)}">REJECT</button></div>` :
+                                `<span class="badge ${step.status==='rejected'?'badge-danger':'badge-secondary'}">${step.status==='rejected'?'REJECTED — Waiting Revision':'Waiting'}</span><small style="display:block;margin-left:5px">${nwPrEsc(step.finance_approval_reason || '')}</small>`;
                             block =
                                 `<div style="flex:1 1 150px;min-width:150px;text-align:center;display:grid;grid-template-rows:minmax(36px,auto) 88px minmax(36px,auto);align-items:center;padding:8px 4px"><small style="font-weight:600">${role}</small><div style="display:flex;align-items:center;justify-content:center">${action}</div><div class="nw-approval-note-wrap" style="overflow-wrap:anywhere"><small>${name} ${an.btn}</small>${an.body}</div></div>`;
                         }
@@ -5442,6 +5438,11 @@
                 const selected = $(this).data('status');
                 const status = box.attr('data-status') === selected ? 'pending' : selected;
                 box.attr('data-status', status);
+                const scope = box.closest('table');
+                let acc=0, reject=0;
+                scope.find('.director-choice').each(function(){const n=Number(this.dataset.total||0);if(this.dataset.status==='approved') acc+=n; if(this.dataset.status==='rejected') reject+=n;});
+                $('.director-live-total').text('Selected ACC: Rp '+acc.toLocaleString('id-ID')+' | Reject: Rp '+reject.toLocaleString('id-ID'));
+
                 box.find('.director-decision').each(function() {
                     const active = $(this).data('status') === status;
                     const color = $(this).data('status') === 'approved' ? 'success' : 'danger';
@@ -5452,7 +5453,7 @@
                 box.find('.director-choice-label').removeClass('text-muted text-success text-danger').addClass(
                         status === 'approved' ? 'text-success' : status === 'rejected' ? 'text-danger' : 'text-muted')
                     .text(status === 'approved' ? 'Selected: Approved' : status === 'rejected' ? 'Selected: Rejected' :
-                        'Please select a decision');
+                        '');
             });
             $(document).on('click', '.director-save-dates', function() {
                 $.post('/kreditor/director/' + $(this).data('id') + '/dates', {
@@ -5463,6 +5464,19 @@
             });
             $(document).on('click', '.director-note-toggle', function() {
                 $(this).next('textarea').toggle().filter(':visible').focus();
+            });
+            $(document).off('click.nwFinanceRevision').on('click.nwFinanceRevision', '.nw-fin-price,.nw-fin-reject', async function(e) {
+                e.preventDefault();
+                e.stopImmediatePropagation();
+                const button = this, price = button.classList.contains('nw-fin-price'), d = button.dataset;
+                const result = await Swal.fire({title:price?'Revisi Estimasi Harga Satuan':'Reject Pengajuan',input:price?'number':'textarea',inputValue:price?d.price:'',inputAttributes:price?{min:'0',step:'0.01'}:{maxlength:'2000'},showCancelButton:true,inputValidator:v=>String(v).trim()===''?'Wajib diisi':undefined});
+                if (!result.isConfirmed) return;
+                button.disabled=true;
+                try {
+                    await $.post('/pengajuan/approve/'+d.step,{finance_action:price?'price':'reject',detail_id:price?d.row:undefined,price:price?result.value:undefined,note:price?undefined:result.value,_token:$('meta[name="csrf-token"]').attr('content')});
+                    openPengajuanDetail(d.parent);
+                } catch(xhr) { Swal.fire('Gagal',xhr.responseJSON?.message||'Tidak dapat menyimpan','error'); }
+                finally {button.disabled=false;}
             });
             $(document).on('click', '.btn-approve', function() {
 
