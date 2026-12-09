@@ -3,8 +3,60 @@
 
 @section('content')
     <style>
-        .swal2-container { z-index: 2147483000 !important; }
-        .nw-attachment-section{width:100%;margin:18px 0}.nw-attachment-grid,.nw-edit-sign-grid{display:flex;flex-wrap:wrap;gap:12px}.nw-attachment-thumb{background:white;border:1px solid #ddd;padding:5px;cursor:zoom-in;width:150px;max-width:100%}.nw-attachment-thumb img{width:100%;height:110px;object-fit:contain}.nw-attachment-thumb small{display:block;color:#555}.nw-edit-sign-card{flex:1 1 180px;max-width:280px;border:1px solid #ddd;padding:10px;text-align:center}.nw-edit-sign-space{height:80px;display:grid;place-items:center}.nw-edit-sign-space img{max-width:100%;max-height:76px}
+        .swal2-container {
+            z-index: 2147483000 !important;
+        }
+
+        .nw-attachment-section {
+            width: 100%;
+            margin: 18px 0
+        }
+
+        .nw-attachment-grid,
+        .nw-edit-sign-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 12px
+        }
+
+        .nw-attachment-thumb {
+            background: white;
+            border: 1px solid #ddd;
+            padding: 5px;
+            cursor: zoom-in;
+            width: 150px;
+            max-width: 100%
+        }
+
+        .nw-attachment-thumb img {
+            width: 100%;
+            height: 110px;
+            object-fit: contain
+        }
+
+        .nw-attachment-thumb small {
+            display: block;
+            color: #555
+        }
+
+        .nw-edit-sign-card {
+            flex: 1 1 180px;
+            max-width: 280px;
+            border: 1px solid #ddd;
+            padding: 10px;
+            text-align: center
+        }
+
+        .nw-edit-sign-space {
+            height: 80px;
+            display: grid;
+            place-items: center
+        }
+
+        .nw-edit-sign-space img {
+            max-width: 100%;
+            max-height: 76px
+        }
 
         .pg-toolbar {
             position: sticky;
@@ -172,7 +224,11 @@
                     <input id="pg-search" type="search" class="form-control" style="width:320px;max-width:100%"
                         placeholder="Cari ID, nama pengaju, keterangan" aria-label="Cari pengajuan">
                     @if (auth()->check() && strtolower(trim((string) auth()->user()->role)) === 'it')
-                        <select id="pg-visibility" class="form-control" style="width:130px"><option value="active">Aktif</option><option value="hidden">Hidden</option><option value="all">Semua</option></select>
+                        <select id="pg-visibility" class="form-control" style="width:130px">
+                            <option value="active">Aktif</option>
+                            <option value="hidden">Hidden</option>
+                            <option value="all">Semua</option>
+                        </select>
                     @endif
                     <!-- QR BUTTON -->
                     <div id="btn-qr"
@@ -405,7 +461,9 @@
                     <tr>
                         <th>No</th>
                         <th>No Pengajuan</th>
-                        @if (auth()->check() && strtolower(trim((string) auth()->user()->role)) === 'it')<th>Hide</th>@endif
+                        @if (auth()->check() && strtolower(trim((string) auth()->user()->role)) === 'it')
+                            <th>Hide</th>
+                        @endif
                         <th>Uploaded By</th>
                         <th>
                             <div style="display:flex;align-items:center;gap:6px;white-space:nowrap;">
@@ -2599,7 +2657,8 @@
                     if (typeof value !== 'string' || !value) continue;
                     try {
                         const url = new URL(value, window.location.origin);
-                        if (url.origin === window.location.origin && /\/signature\/\d+\/image$/.test(url.pathname)) return url.href;
+                        if (url.origin === window.location.origin && /\/signature\/\d+\/image$/.test(url.pathname))
+                        return url.href;
                     } catch (_) {}
                     if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(value)) return value;
                 }
@@ -2685,7 +2744,10 @@
                     $('#divisi-section select').val(src.divisi_id);
                 }
                 $('#nw-pr-rows').append(tr);
-                if (!deferCalc) { nwBorongan(); nwPrCalc(); }
+                if (!deferCalc) {
+                    nwBorongan();
+                    nwPrCalc();
+                }
             }
 
             function nwBorongan() {
@@ -3069,22 +3131,44 @@
 
             function nwExistingPhoto(f) {
                 const url = f.director_url || '/storage/' + encodeURI(String(f.file_path));
-                return $('<button type="button" class="nw-attachment-thumb">').attr('data-url',url).append($('<img alt="Attachment" loading="lazy" decoding="async">').attr('src',url),$('<small>').text('Klik untuk zoom'));
+                return $('<button type="button" class="nw-attachment-thumb">').attr('data-url', url).append($(
+                    '<img alt="Attachment" loading="lazy" decoding="async">').attr('src', url), $('<small>').text(
+                    'Klik untuk zoom'));
             }
-            $(document).on('click','.nw-attachment-thumb',function(){
-                const url=this.dataset.url;
-                Swal.fire({title:'Attachment',width:'min(1100px,96vw)',html:'<div class="nw-zoom-stage" style="overflow:auto;height:65vh;background:#eee"><img alt="Attachment" style="display:block;width:100%;max-width:none;height:auto;margin:auto"></div><div class="mt-2"><button type="button" data-z="-1">−</button> <button type="button" data-z="0">Reset</button> <button type="button" data-z="1">+</button></div>',confirmButtonText:'Close',didOpen:()=>{
-                    const root=Swal.getPopup(), stage=root.querySelector('.nw-zoom-stage'), img=stage.querySelector('img'); let zoom=1; img.src=url;
-                    const change=d=>{zoom=d===0?1:Math.max(1,Math.min(5,zoom+d*.25));img.style.width=(zoom*100)+'%';};
-                    root.querySelectorAll('[data-z]').forEach(btn=>btn.onclick=()=>change(Number(btn.dataset.z)));
-                    stage.addEventListener('wheel',e=>{e.preventDefault();change(e.deltaY<0?1:-1);},{passive:false});
-                }});
+            $(document).on('click', '.nw-attachment-thumb', function() {
+                const url = this.dataset.url;
+                Swal.fire({
+                    title: 'Attachment',
+                    width: 'min(1100px,96vw)',
+                    html: '<div class="nw-zoom-stage" style="overflow:auto;height:65vh;background:#eee"><img alt="Attachment" style="display:block;width:100%;max-width:none;height:auto;margin:auto"></div><div class="mt-2"><button type="button" data-z="-1">−</button> <button type="button" data-z="0">Reset</button> <button type="button" data-z="1">+</button></div>',
+                    confirmButtonText: 'Close',
+                    didOpen: () => {
+                        const root = Swal.getPopup(),
+                            stage = root.querySelector('.nw-zoom-stage'),
+                            img = stage.querySelector('img');
+                        let zoom = 1;
+                        img.src = url;
+                        const change = d => {
+                            zoom = d === 0 ? 1 : Math.max(1, Math.min(5, zoom + d * .25));
+                            img.style.width = (zoom * 100) + '%';
+                        };
+                        root.querySelectorAll('[data-z]').forEach(btn => btn.onclick = () => change(Number(
+                            btn.dataset.z)));
+                        stage.addEventListener('wheel', e => {
+                            e.preventDefault();
+                            change(e.deltaY < 0 ? 1 : -1);
+                        }, {
+                            passive: false
+                        });
+                    }
+                });
             });
-            function nwAttachmentGrid(files){
-                const box=$('<section class="nw-attachment-section">').append('<h5>Attachment</h5>');
-                const grid=$('<div class="nw-attachment-grid">').appendTo(box);
-                files.filter(f=>f.type==='image'&&f.file_path).forEach(f=>grid.append(nwExistingPhoto(f)));
-                if(!grid.children().length) grid.text('Tidak ada attachment');
+
+            function nwAttachmentGrid(files) {
+                const box = $('<section class="nw-attachment-section">').append('<h5>Attachment</h5>');
+                const grid = $('<div class="nw-attachment-grid">').appendTo(box);
+                files.filter(f => f.type === 'image' && f.file_path).forEach(f => grid.append(nwExistingPhoto(f)));
+                if (!grid.children().length) grid.text('Tidak ada attachment');
                 return box.prop('outerHTML');
             }
 
@@ -3101,7 +3185,9 @@
                 $('#btn-submit').text('Simpan Pengajuan');
                 $('#form-pengajuan [name="type_pengajuan"]').trigger('change');
             }
-            let nwEditRequest = null, nwEditSequence = 0;
+            let nwEditRequest = null,
+                nwEditSequence = 0;
+
             function nwCancelEditLoading() {
                 ++nwEditSequence;
                 if (nwEditRequest) nwEditRequest.abort();
@@ -3121,12 +3207,22 @@
                 $('#modal-pengajuan .nw-pengajuan-title-wrap h4').text('Edit Pengajuan A-' + id);
                 $('#form-pengajuan').hide();
                 $('#director-header-save').prop('disabled', true);
-                $('<div id="nw-edit-loading" role="status" style="padding:48px;text-align:center"><span class="spinner-border spinner-border-sm"></span> Memuat data edit...</div>').prependTo('#modal-pengajuan .modal-body');
+                $('<div id="nw-edit-loading" role="status" style="padding:48px;text-align:center"><span class="spinner-border spinner-border-sm"></span> Memuat data edit...</div>')
+                    .prependTo('#modal-pengajuan .modal-body');
                 try {
                     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
                     if (seq !== nwEditSequence) return;
-                    const res = await (nwEditRequest = $.ajax({url: '/pengajuan/detail/' + Number(id), data: {mode: 'full_edit'}, dataType: 'json', timeout: 30000}));
-                    $('#nw-edit-loading').contents().filter(function(){ return this.nodeType === 3; }).remove();
+                    const res = await (nwEditRequest = $.ajax({
+                        url: '/pengajuan/detail/' + Number(id),
+                        data: {
+                            mode: 'full_edit'
+                        },
+                        dataType: 'json',
+                        timeout: 30000
+                    }));
+                    $('#nw-edit-loading').contents().filter(function() {
+                        return this.nodeType === 3;
+                    }).remove();
                     $('#nw-edit-loading').append(document.createTextNode(' Menyiapkan form edit...'));
                     await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
                     if (seq !== nwEditSequence) return;
@@ -3185,30 +3281,47 @@
                     let editSeq = 0;
                     const editOptions = document.createDocumentFragment();
                     editOptions.appendChild(new Option('Pilih approver', ''));
-                    nwSignUsers.forEach(u => editOptions.appendChild(new Option(u.name+' — '+u.divisi, u.id)));
+                    nwSignUsers.forEach(u => editOptions.appendChild(new Option(u.name + ' — ' + u.divisi, u.id)));
+
                     function addEditApprover(st) {
                         const n = editSeq++;
                         const card = $('<div class="nw-edit-sign-card nw-edit-pending">').appendTo(grid);
-                        $('<input type="hidden">').attr('name',`edit_approval_rows[${n}][id]`).val(st.id || '').appendTo(card);
-                        $('<input class="form-control form-control-sm" maxlength="100" required>').attr('name',`edit_approval_rows[${n}][role]`).val(st.step_name || 'Approved By').appendTo(card);
+                        $('<input type="hidden">').attr('name', `edit_approval_rows[${n}][id]`).val(st.id || '').appendTo(
+                            card);
+                        $('<input class="form-control form-control-sm" maxlength="100" required>').attr('name',
+                            `edit_approval_rows[${n}][role]`).val(st.step_name || 'Approved By').appendTo(card);
                         $('<div class="nw-edit-sign-space">').text('Waiting Signature').appendTo(card);
-                        const sel = $('<select class="form-control form-control-sm" required>').attr('name',`edit_approval_rows[${n}][user_id]`).appendTo(card);
+                        const sel = $('<select class="form-control form-control-sm" required>').attr('name',
+                            `edit_approval_rows[${n}][user_id]`).appendTo(card);
                         sel[0].appendChild(editOptions.cloneNode(true));
-                        if (st.approver_user_id && !sel.find('option').filter(function(){return Number(this.value)===Number(st.approver_user_id)}).length) sel.append($('<option>').val(st.approver_user_id).text(st.user_name));
+                        if (st.approver_user_id && !sel.find('option').filter(function() {
+                                return Number(this.value) === Number(st.approver_user_id)
+                            }).length) sel.append($('<option>').val(st.approver_user_id).text(st.user_name));
                         sel.val(String(st.approver_user_id || ''));
-                        $('<button type="button" class="btn btn-sm btn-outline-danger mt-2">Hapus</button>').appendTo(card).on('click',function(){if(grid.find('.nw-edit-pending').length > 1) card.remove(); else Swal.fire('Minimal satu approver','','warning');});
+                        $('<button type="button" class="btn btn-sm btn-outline-danger mt-2">Hapus</button>').appendTo(card)
+                            .on('click', function() {
+                                if (grid.find('.nw-edit-pending').length > 1) card.remove();
+                                else Swal.fire('Minimal satu approver', '', 'warning');
+                            });
                     }
                     (res.approval_steps || []).forEach((st, idx) => {
-                        if (owner && idx > 0 && st.status === 'pending') { addEditApprover(st); return; }
+                        if (owner && idx > 0 && st.status === 'pending') {
+                            addEditApprover(st);
+                            return;
+                        }
                         const card = $('<div class="nw-edit-sign-card">').appendTo(grid);
                         $('<strong>').text(st.step_name).appendTo(card);
                         const space = $('<div class="nw-edit-sign-space">').appendTo(card);
                         const editSignature = nwAllDivisiSignature(st);
-                        if (editSignature) $('<img alt="Signature">').attr('src',editSignature).appendTo(space);
+                        if (editSignature) $('<img alt="Signature">').attr('src', editSignature).appendTo(space);
                         else space.text(st.status === 'approved' ? 'Signed' : 'Waiting Signature');
                         $('<div>').text(st.user_name || '—').appendTo(card);
                     });
-                    if (owner) $('<button type="button" class="btn btn-outline-primary btn-sm mt-2">+ Add Approver</button>').appendTo(sign).on('click',function(){if(grid.find('.nw-edit-pending').length < 15) addEditApprover({});});
+                    if (owner) $(
+                            '<button type="button" class="btn btn-outline-primary btn-sm mt-2">+ Add Approver</button>')
+                        .appendTo(sign).on('click', function() {
+                            if (grid.find('.nw-edit-pending').length < 15) addEditApprover({});
+                        });
                     $('#nw-pr-section .nw-sign-panel').after(sign);
 
                     type.prop('disabled', true);
@@ -3649,13 +3762,27 @@
             $('#pg-visibility').on('change', () => pgLoad(true));
             $(document).on('change', '.nw-hide-pengajuan', function(e) {
                 e.stopPropagation();
-                const el = this, checked = el.checked;
+                const el = this,
+                    checked = el.checked;
                 el.disabled = true;
-                $.ajax({url: '/pengajuan/'+Number(el.dataset.id)+'/hidden', method:'POST', data:{is_hidden: checked ? 1 : 0, _token: @json(csrf_token())}})
+                $.ajax({
+                        url: '/pengajuan/' + Number(el.dataset.id) + '/hidden',
+                        method: 'POST',
+                        data: {
+                            is_hidden: checked ? 1 : 0,
+                            _token: @json(csrf_token())
+                        }
+                    })
                     .done(() => pgLoad(true))
-                    .fail(xhr => { el.checked = !checked; Swal.fire('Gagal', xhr.responseJSON?.message || 'Gagal menyimpan status hide', 'error'); })
-                    .always(() => {el.disabled = false;});
+                    .fail(xhr => {
+                        el.checked = !checked;
+                        Swal.fire('Gagal', xhr.responseJSON?.message || 'Gagal menyimpan status hide', 'error');
+                    })
+                    .always(() => {
+                        el.disabled = false;
+                    });
             });
+
             function pgLoad(reset = false) {
                 if (reset) {
                     pgVersion++;
@@ -3751,7 +3878,8 @@
                                 item.status === 'rejected' ?
                                 '<span class="badge badge-danger">Rejected</span>' :
                                 '<span class="badge badge-warning">Pending</span>';
-                            const divisionName = item.type_pengajuan === 'Director' ? 'DIREKTUR' : (item.divisi?.nama || '-');
+                            const divisionName = item.type_pengajuan === 'Director' ? 'DIREKTUR' : (item
+                                .divisi?.nama || '-');
                             const waitingNames = (item.approval_steps || []).filter(x => x.status ===
                                     'pending')
                                 .sort((a, b) => a.step_order - b.step_order)
@@ -4248,7 +4376,7 @@
                 if (params.get('tab') === 'vendor-payment') $('#vp-tab').trigger('click');
                 const id = params.get('finance_detail');
                 if (!params.get('ref') && !params.get('pengajuan_id') && id && /^\d+$/.test(id)) openPengajuanDetail(
-                id);
+                    id);
             });
             $(document).on('click', '#vp-tab', () => {
                 $('#vp-original').hide();
@@ -4615,7 +4743,7 @@
                 $('#view-meta').empty();
                 $('#view-content').html(
                     '<div role="status" style="padding:40px;text-align:center;color:#007bff"><span class="spinner-border spinner-border-sm" aria-hidden="true"></span> Memuat detail pengajuan...</div>'
-                    );
+                );
                 $('#modal-view').addClass('active');
                 nwDetailRequest = $.ajax({
                         url: '/pengajuan/detail/' + id,
@@ -4677,12 +4805,12 @@
                             if (Number(res.user_id) === Number(window.authUserIdd)) {
                                 $('#view-meta').prepend($(
                                     '<button type="button" class="btn btn-outline-primary btn-sm mb-2 mr-2 nw-copy-pengajuan"><i class="fa fa-link"></i> Copy Link</button>'
-                                    ).attr('data-id', Number(res.id)));
+                                ).attr('data-id', Number(res.id)));
                             }
                             if (res.can_approver_edit) {
                                 const edit = $(
                                     '<button type="button" class="btn btn-warning btn-sm mb-2">Edit Pengajuan</button>'
-                                    );
+                                );
                                 if (Number(res.user_id) === Number(window.authUserIdd)) edit.text(
                                     'Edit Pengajuan (Made By)');
                                 edit.on('click', async function() {
@@ -4694,10 +4822,10 @@
                                     const form = $('<div style="text-align:left">').append($('<label>')
                                         .text('Keterangan'), $(
                                             '<textarea class="form-control" id="nw-edit-note" maxlength="2000" rows="4">'
-                                            ).val(res.keterangan || ''), $('<label class="mt-2">').text(
+                                        ).val(res.keterangan || ''), $('<label class="mt-2">').text(
                                             'Need by Date'), $(
                                             '<input type="date" class="form-control" id="nw-edit-need">'
-                                            ).val(String(res.need_date || '').slice(0, 10)));
+                                        ).val(String(res.need_date || '').slice(0, 10)));
                                     if (res.type_pengajuan === 'All Divisi') form.append($(
                                         '<label class="mt-2">').text('Priority'), $(
                                         '<select class="form-control" id="nw-edit-urgent">').append(
@@ -4769,14 +4897,28 @@
                                 const m = res.vendor_summary || {};
                                 const money = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
                                 contentHtml +=
-                                    `<div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:8px"><div><a class="btn btn-outline-primary" target="_blank" href="/pengajuan/director-print/${res.id}">Print PDF</a></div></div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;gap:8px;color:#111"><div><img src="{{ asset('/assets/images/NEWWICKER WHITE.png') }}" height="80" alt="NewWicker" style="max-width:100%;object-fit:contain"></div><h4 style="text-align:center;margin:0;font-weight:bold">REIMBURSEMENT</h4><div style="justify-self:end;border:1px solid #222;padding:6px 16px;text-align:center"><small>Need by Date</small><br><b>${esc(d.need)}</b></div></div><div style="display:grid;grid-template-columns:1fr 1fr;border:1px solid #222;font-size:12px;margin-top:8px"><div style="padding:6px;border-right:1px solid #222;border-bottom:1px solid #222">Requisition No: A-${res.id} | Date: ${esc(d.date)}</div><div style="padding:6px;border-bottom:1px solid #222">Department: DIREKTUR</div><div style="padding:6px;border-right:1px solid #222">Vendor: ${esc(d.vendor)}</div><div style="padding:6px">No. Rek: ${esc(d.account)} | A/N: ${esc(d.account_name)}</div><div style="grid-column:1/-1;border-top:1px solid #222;padding:6px;white-space:pre-wrap;overflow-wrap:anywhere">Keterangan: ${esc(res.keterangan)}</div><div style="padding:6px;border-top:1px solid #222">Estimate Payment Date: ${res.can_vendor_finance ? `<input type="date" id="director-estimate" value="${esc((res.estimate_payment_date||'').slice(0,10))}">` : esc(res.estimate_payment_date)}</div><div style="padding:6px;border-top:1px solid #222">Actual Payment Date: ${res.can_vendor_finance ? `<input type="date" id="director-actual" readonly title="Otomatis saat lunas" value="${esc((res.actual_payment_date||'').slice(0,10))}"> <button class="btn btn-sm btn-primary director-save-dates" data-id="${res.id}">Save</button>` : esc(res.actual_payment_date)}</div></div><div style="overflow-x:auto;margin:12px 0"><table style="width:100%;min-width:950px;border-collapse:collapse;font-size:12px"><thead><tr style="background:#fff;color:#111">${['No', 'Category', 'Attachment', 'Description', 'Qty', 'Sat', 'Unit Price', 'Total', 'Keterangan', 'Reviewer 2', 'Approval Decision', 'Remark'].map(h => `<th style="border:1px solid #333;padding:9px;text-align:left">${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr style="background:#fff">${[i + 1, esc(r.category), (res.files || []).filter(f => f.type === 'image' && r.id != null && String(f.pengajuan_divisi_id) === String(r.id)).map(f=>directorSavedThumb(f,esc)).join('') || '-', esc(r.description), Number(r.qty||0).toLocaleString('id-ID',{maximumFractionDigits:2}), esc(r.unit), money(r.price), money(r.total), esc(r.keterangan), res.can_reviewer2 ? `<div class="director-choice" data-row="${Number(r.id)}" data-total="${Number(r.total||0)}" data-status="pending"><button type="button" class="btn btn-outline-success btn-sm director-decision" data-status="approved">✓ ACC</button> <button type="button" class="btn btn-outline-danger btn-sm director-decision" data-status="rejected">✕ Reject</button><small class="director-choice-label d-block"></small></div><input class="form-control form-control-sm director-remark" maxlength="2000" data-row="${Number(r.id)}" placeholder="">` : `<span style="color:${r.reviewer2_status==='approved'?'#198754':r.reviewer2_status==='rejected'?'#dc3545':'#64748b'}">${esc(r.reviewer2_status||'pending')}</span><div>${esc(r.reviewer2_remark||'')}</div>`, res.can_item_approve ? `<div class="director-choice" data-row="${Number(r.id)}" data-total="${Number(r.total||0)}" data-status="pending" style="min-width:160px;text-align:center;white-space:normal"><div role="group" aria-label="Approval decision" style="display:flex;gap:5px;justify-content:center"><button type="button" class="btn btn-outline-success btn-sm director-decision" data-status="approved" aria-pressed="false" style="white-space:nowrap;flex:1">✓ ACC</button><button type="button" class="btn btn-outline-danger btn-sm director-decision" data-status="rejected" aria-pressed="false" style="white-space:nowrap;flex:1">✕ Reject</button></div><small class="director-choice-label text-muted" aria-live="polite" style="display:block;margin-top:5px"></small></div>`:
+                                    `<div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:8px"><div><a class="btn btn-outline-primary" target="_blank" href="/pengajuan/director-print/${res.id}">Print PDF</a></div></div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;gap:8px;color:#111"><div><img src="{{ asset('/assets/images/NEWWICKER WHITE.png') }}" height="80" alt="NewWicker" style="max-width:100%;object-fit:contain"></div><h4 style="text-align:center;margin:0;font-weight:bold">REIMBURSEMENT</h4><div style="justify-self:end;border:1px solid #222;padding:6px 16px;text-align:center"><small>Need by Date</small><br><b>${esc(d.need)}</b></div></div><div style="display:grid;grid-template-columns:1fr 1fr;border:1px solid #222;font-size:12px;margin-top:8px"><div style="padding:6px;border-right:1px solid #222;border-bottom:1px solid #222">Requisition No: A-${res.id} | Date: ${esc(d.date)}</div><div style="padding:6px;border-bottom:1px solid #222">Department: DIREKTUR</div><div style="padding:6px;border-right:1px solid #222">Vendor: ${esc(d.vendor)}</div><div style="padding:6px">No. Rek: ${esc(d.account)} | A/N: ${esc(d.account_name)}</div><div style="grid-column:1/-1;border-top:1px solid #222;padding:6px;white-space:pre-wrap;overflow-wrap:anywhere">Keterangan: ${esc(res.keterangan)}</div><div style="padding:6px;border-top:1px solid #222">Estimate Payment Date: ${res.can_vendor_finance ? `<input type="date" id="director-estimate" value="${esc((res.estimate_payment_date||'').slice(0,10))}">` : esc(res.estimate_payment_date)}</div><div style="padding:6px;border-top:1px solid #222">Actual Payment Date: ${res.can_vendor_finance ? `<input type="date" id="director-actual" readonly title="Otomatis saat lunas" value="${esc((res.actual_payment_date||'').slice(0,10))}"> <button class="btn btn-sm btn-primary director-save-dates" data-id="${res.id}">Save</button>` : esc(res.actual_payment_date)}</div></div><div style="overflow-x:auto;margin:12px 0"><table style="width:100%;min-width:950px;border-collapse:collapse;font-size:12px"><thead><tr style="background:#fff;color:#111">${['No', 'Category', 'Attachment', 'Description', 'Qty', 'Sat', 'Unit Price', 'Total', 'Keterangan', 'Reviewer 2', 'Approval Decision', 'Remark'].map(h => `<th style="border:1px solid #333;padding:9px;text-align:left">${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr style="background:#fff">${[i + 1, esc(r.category), (res.files || []).filter(f => f.type === 'image' && r.id != null && String(f.pengajuan_divisi_id) === String(r.id)).map(f=>directorSavedThumb(f,esc)).join('') || '-', esc(r.description), Number(r.qty||0).toLocaleString('id-ID',{maximumFractionDigits:2}), esc(r.unit), money(r.price), money(r.total), esc(r.keterangan), res.can_reviewer2 ? `<div class="director-choice" data-row="${Number(r.id)}" data-total="${Number(r.total||0)}" data-status="pending"><button type="button" class="btn btn-outline-success btn-sm director-decision" data-status="approved">✓ ACC</button> <button type="button" class="btn btn-outline-danger btn-sm director-decision" data-status="rejected">✕ Reject</button><small class="director-choice-label d-block"></small></div><input class="form-control form-control-sm director-remark" maxlength="2000" data-row="${Number(r.id)}" placeholder="">`:
+                                    `<span style="color:${r.reviewer2_status==='approved'?'#198754':r.reviewer2_status==='rejected'?'#dc3545':'#64748b'}">${esc(r.reviewer2_status||'pending')}</span><div>${esc(r.reviewer2_remark||'')}</div>`,
+                                    res.can_item_approve ?
+                                    `<div class="director-choice" data-row="${Number(r.id)}" data-total="${Number(r.total||0)}" data-status="pending" style="min-width:160px;text-align:center;white-space:normal"><div role="group" aria-label="Approval decision" style="display:flex;gap:5px;justify-content:center"><button type="button" class="btn btn-outline-success btn-sm director-decision" data-status="approved" aria-pressed="false" style="white-space:nowrap;flex:1">✓ ACC</button><button type="button" class="btn btn-outline-danger btn-sm director-decision" data-status="rejected" aria-pressed="false" style="white-space:nowrap;flex:1">✕ Reject</button></div><small class="director-choice-label text-muted" aria-live="polite" style="display:block;margin-top:5px"></small></div>` :
                                     `<span style="font-weight:600;color:${r.approval_status === 'approved' ? '#198754' : r.approval_status === 'rejected' ? '#dc3545' : '#64748b'}">${r.approval_status === 'approved' ? '✓ Approved' : r.approval_status === 'rejected' ? '✕ Rejected' : 'Pending'}</span>`,
                                     res.can_item_approve ?
                                     `<input class="form-control form-control-sm director-remark" maxlength="2000" data-row="${Number(r.id)}" value="${esc(r.approval_remark ?? '').replace(/"/g,'&quot;')}">` :
                                     esc(r.approval_remark)].map((v, j) =>
                                 `<td style="border:1px solid #333;padding:8px;vertical-align:top;text-align:${[4, 6, 7].includes(j) ? 'right' : j === 0 ? 'center' : 'left'};${[4, 6, 7].includes(j) ? 'white-space:nowrap' : 'white-space:pre-wrap;overflow-wrap:anywhere'}">${v}</td>`
                             ).join('')
-                        }</tr>`).join('')}</tbody><tfoot><tr><td colspan="7" style="border:1px solid #333;padding:9px;text-align:right"><b>Grand Total</b></td><td style="border:1px solid #333;padding:9px;text-align:right"><b>${money(rows.reduce((a,r)=>a+Number(r.total||0),0))}</b></td><td colspan="4"></td></tr></tfoot></table></div><div style="text-align:right;padding:8px"><div>Reviewer 2 ACC: <b style="color:#198754">${money(rows.filter(r=>r.reviewer2_status==='approved').reduce((a,r)=>a+Number(r.total||0),0))}</b></div><div>Final ACC: <b style="color:#198754">${money(rows.filter(r=>r.approval_status==='approved').reduce((a,r)=>a+Number(r.total||0),0))}</b></div>${res.can_reviewer2||res.can_item_approve?'<div class="director-live-total">Selected ACC: Rp 0 | Reject: Rp 0</div>':''}</div>`;
+                        } < /tr>`).join('')}</tbody > < tfoot > < tr > < td colspan = "7"
+                style = "border:1px solid #333;padding:9px;text-align:right" > < b > Grand Total < /b></td > <
+                td style = "border:1px solid #333;padding:9px;text-align:right" > < b > $ {
+                    money(rows.reduce((a, r) => a + Number(r.total || 0), 0))
+                } < /b></td > < td colspan = "4" > < /td></tr > < /tfoot></table > <
+                /div><div style="text-align:right;padding:8px"><div>Reviewer 2 ACC: <b style="color:#198754">${money(rows.filter(r=>r.reviewer2_status==='approved').reduce((a,r)=>a+Number(r.total||0),0))}</b >
+                <
+                /div><div>Final ACC: <b style="color:#198754">${money(rows.filter(r=>r.approval_status==='approved').reduce((a,r)=>a+Number(r.total||0),0))}</b >
+                <
+                /div>${res.can_reviewer2||res.can_item_approve?'<div class="director-live-total">Selected ACC: Rp 0 | Reject: Rp 0</div >
+                ':'
+                '}</div>`;
                         contentHtml +=
                         `<div style="max-width:100%;overflow-x:auto"><h6>Record Finance</h6>${nwHistoryTable(res.record_payments||[])}</div>`;
                         if ((res.files || []).some(f => f.type === 'image' && !f.pengajuan_divisi_id)) contentHtml +=
@@ -5057,10 +5199,15 @@
                     if (res.dynamic_approval) {
                         (res.approval_steps || []).forEach(step => {
                             const an = nwApprovalNote(step, res.id);
-                            const signatureSrc = res.type_pengajuan === 'All Divisi'
-                                ? nwAllDivisiSignature(step)
-                                : (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(step.dynamic_signature || '') ? step.dynamic_signature : null);
-                            const signatureImg = signatureSrc ? $('<img>').attr({src: signatureSrc, alt: 'Signature', style: 'width:140px;height:76px;object-fit:contain;display:block'})[0].outerHTML : '';
+                            const signatureSrc = res.type_pengajuan === 'All Divisi' ?
+                                nwAllDivisiSignature(step) :
+                                (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(step
+                                    .dynamic_signature || '') ? step.dynamic_signature : null);
+                            const signatureImg = signatureSrc ? $('<img>').attr({
+                                src: signatureSrc,
+                                alt: 'Signature',
+                                style: 'width:140px;height:76px;object-fit:contain;display:block'
+                            })[0].outerHTML : '';
                             const action = step.dynamic_can ?
                                 `<button class="btn btn-success nw-sign-tap" data-id="${Number(step.id)}">TAP APPROVE</button>` :
                                 step.status === 'approved' ? (signatureImg ||
@@ -5107,7 +5254,8 @@
                         const hasUserImage = approvalUserId !== null &&
                             Object.prototype.hasOwnProperty.call(approvalImageVersions, String(
                                 approvalUserId));
-                        const stepImage = res.type_pengajuan === 'All Divisi' ? nwAllDivisiSignature(step) : (step.assigned_signature || null);
+                        const stepImage = res.type_pengajuan === 'All Divisi' ? nwAllDivisiSignature(step) : (step
+                            .assigned_signature || null);
                         if (isApproved && !hasUserImage) {
                             console.warn('Gambar approval belum ditemukan:', {
                                 user_name: step.user_name,
@@ -5217,7 +5365,8 @@
                     // =========================
                     // RENDER FINAL
                     // =========================
-                    $('#view-content').html(contentHtml + (res.type_pengajuan === 'All Divisi' && res.pr_items ? nwAttachmentGrid(res.files || []) : '') + approvalHtml); $('#view-content .nw-pr-print').on('click',
+                    $('#view-content').html(contentHtml + (res.type_pengajuan === 'All Divisi' && res.pr_items ?
+                        nwAttachmentGrid(res.files || []) : '') + approvalHtml); $('#view-content .nw-pr-print').on('click',
                         function() {
                             const mode = this.dataset.mode;
                             const win = window.open('', '_blank');
@@ -5477,9 +5626,15 @@
                 const status = box.attr('data-status') === selected ? 'pending' : selected;
                 box.attr('data-status', status);
                 const scope = box.closest('table');
-                let acc=0, reject=0;
-                scope.find('.director-choice').each(function(){const n=Number(this.dataset.total||0);if(this.dataset.status==='approved') acc+=n; if(this.dataset.status==='rejected') reject+=n;});
-                $('.director-live-total').text('Selected ACC: Rp '+acc.toLocaleString('id-ID')+' | Reject: Rp '+reject.toLocaleString('id-ID'));
+                let acc = 0,
+                    reject = 0;
+                scope.find('.director-choice').each(function() {
+                    const n = Number(this.dataset.total || 0);
+                    if (this.dataset.status === 'approved') acc += n;
+                    if (this.dataset.status === 'rejected') reject += n;
+                });
+                $('.director-live-total').text('Selected ACC: Rp ' + acc.toLocaleString('id-ID') + ' | Reject: Rp ' +
+                    reject.toLocaleString('id-ID'));
 
                 box.find('.director-decision').each(function() {
                     const active = $(this).data('status') === status;
@@ -5503,37 +5658,88 @@
             $(document).on('click', '.director-note-toggle', function() {
                 $(this).next('textarea').toggle().filter(':visible').focus();
             });
-            $(document).off('click.nwFinanceRevision').on('click.nwFinanceRevision', '.nw-fin-price,.nw-fin-reject', async function(e) {
-                e.preventDefault();
-                e.stopImmediatePropagation();
-                const button = this, price = button.classList.contains('nw-fin-price'), d = button.dataset;
-                const result = await Swal.fire({title:price?'Revisi Estimasi Harga Satuan':'Reject Pengajuan',input:price?'number':'textarea',inputValue:price?d.price:'',inputAttributes:price?{min:'0',step:'0.01'}:{maxlength:'2000'},showCancelButton:true,inputValidator:v=>String(v).trim()===''?'Wajib diisi':undefined});
-                if (!result.isConfirmed) return;
-                button.disabled=true;
-                try {
-                    await $.post('/pengajuan/approve/'+d.step,{finance_action:price?'price':'reject',detail_id:price?d.row:undefined,price:price?result.value:undefined,note:price?undefined:result.value,_token:$('meta[name="csrf-token"]').attr('content')});
-                    openPengajuanDetail(d.parent);
-                } catch(xhr) { Swal.fire('Gagal',xhr.responseJSON?.message||'Tidak dapat menyimpan','error'); }
-                finally {button.disabled=false;}
-            });
+            $(document).off('click.nwFinanceRevision').on('click.nwFinanceRevision', '.nw-fin-price,.nw-fin-reject',
+            async function(e) {
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+                    const button = this,
+                        price = button.classList.contains('nw-fin-price'),
+                        d = button.dataset;
+                    const result = await Swal.fire({
+                        title: price ? 'Revisi Estimasi Harga Satuan' : 'Reject Pengajuan',
+                        input: price ? 'number' : 'textarea',
+                        inputValue: price ? d.price : '',
+                        inputAttributes: price ? {
+                            min: '0',
+                            step: '0.01'
+                        } : {
+                            maxlength: '2000'
+                        },
+                        showCancelButton: true,
+                        inputValidator: v => String(v).trim() === '' ? 'Wajib diisi' : undefined
+                    });
+                    if (!result.isConfirmed) return;
+                    button.disabled = true;
+                    try {
+                        await $.post('/pengajuan/approve/' + d.step, {
+                            finance_action: price ? 'price' : 'reject',
+                            detail_id: price ? d.row : undefined,
+                            price: price ? result.value : undefined,
+                            note: price ? undefined : result.value,
+                            _token: $('meta[name="csrf-token"]').attr('content')
+                        });
+                        openPengajuanDetail(d.parent);
+                    } catch (xhr) {
+                        Swal.fire('Gagal', xhr.responseJSON?.message || 'Tidak dapat menyimpan', 'error');
+                    } finally {
+                        button.disabled = false;
+                    }
+                });
+
             function nwFinDecision(box, status) {
-                box.attr('data-status',status);
-                box.find('.nw-fin-decision').each(function(){const color=this.dataset.status==='approved'?'success':'danger';$(this).removeClass('btn-success btn-danger btn-outline-success btn-outline-danger').addClass('btn-'+(this.dataset.status===status?'':'outline-')+color);});
-                box.find('.nw-fin-remark').toggle(status==='rejected');
-                if(status!=='rejected') box.find('.nw-fin-remark').val('');
-                let acc=0, reject=0;
-                $('#view-content .nw-fin-choice').each(function(){if(this.dataset.status==='approved')acc+=Number(this.dataset.total);if(this.dataset.status==='rejected')reject+=Number(this.dataset.total);});
-                $('#view-content .nw-fin-totals').text('ACC: '+formatRupiah(acc)+' | Reject: '+formatRupiah(reject));
+                box.attr('data-status', status);
+                box.find('.nw-fin-decision').each(function() {
+                    const color = this.dataset.status === 'approved' ? 'success' : 'danger';
+                    $(this).removeClass('btn-success btn-danger btn-outline-success btn-outline-danger').addClass(
+                        'btn-' + (this.dataset.status === status ? '' : 'outline-') + color);
+                });
+                box.find('.nw-fin-remark').toggle(status === 'rejected');
+                if (status !== 'rejected') box.find('.nw-fin-remark').val('');
+                let acc = 0,
+                    reject = 0;
+                $('#view-content .nw-fin-choice').each(function() {
+                    if (this.dataset.status === 'approved') acc += Number(this.dataset.total);
+                    if (this.dataset.status === 'rejected') reject += Number(this.dataset.total);
+                });
+                $('#view-content .nw-fin-totals').text('ACC: ' + formatRupiah(acc) + ' | Reject: ' + formatRupiah(reject));
             }
-            $(document).on('click','.nw-fin-decision',function(){nwFinDecision($(this).closest('.nw-fin-choice'),this.dataset.status);});
-            $(document).on('click','.nw-fin-check-all',function(){$('#view-content .nw-fin-choice').has('.nw-fin-decision').each(function(){nwFinDecision($(this),'approved');});});
-            $(document).on('click','.nw-fin-uncheck-all',function(){$('#view-content .nw-fin-choice').has('.nw-fin-decision').each(function(){nwFinDecision($(this),'pending');});});
+            $(document).on('click', '.nw-fin-decision', function() {
+                nwFinDecision($(this).closest('.nw-fin-choice'), this.dataset.status);
+            });
+            $(document).on('click', '.nw-fin-check-all', function() {
+                $('#view-content .nw-fin-choice').has('.nw-fin-decision').each(function() {
+                    nwFinDecision($(this), 'approved');
+                });
+            });
+            $(document).on('click', '.nw-fin-uncheck-all', function() {
+                $('#view-content .nw-fin-choice').has('.nw-fin-decision').each(function() {
+                    nwFinDecision($(this), 'pending');
+                });
+            });
             $(document).on('click', '.btn-approve', function() {
 
                 let id = $(this).data('id');
                 const finRows = $('#view-content .nw-fin-choice').has('.nw-fin-decision');
-                if(finRows.toArray().some(el=>!['approved','rejected'].includes(el.dataset.status))){Swal.fire('Lengkapi keputusan','Pilih ACC atau Reject setiap item','warning');return;}
-                const financeDecisions = Object.fromEntries(finRows.toArray().map(function(el){return [el.dataset.row,{status:el.dataset.status,remark:$(el).find('.nw-fin-remark').val()||''}];}));
+                if (finRows.toArray().some(el => !['approved', 'rejected'].includes(el.dataset.status))) {
+                    Swal.fire('Lengkapi keputusan', 'Pilih ACC atau Reject setiap item', 'warning');
+                    return;
+                }
+                const financeDecisions = Object.fromEntries(finRows.toArray().map(function(el) {
+                    return [el.dataset.row, {
+                        status: el.dataset.status,
+                        remark: $(el).find('.nw-fin-remark').val() || ''
+                    }];
+                }));
 
                 Swal.fire({
                     title: 'Approve Pengajuan?',
