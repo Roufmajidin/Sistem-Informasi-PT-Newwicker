@@ -1341,8 +1341,8 @@ class PengajuanController extends Controller
             $owner = $this->approvalNoteOwner($step, $data);
             $signatureOwner = $owner;
             if ($data->type_pengajuan === 'Finance') {
-                // Display only: historical signer resolution must not change approval permissions.
-                $signatureOwner = (int) $step->approver_user_id;
+                // Display only: use the recorded signer, not the viewer or current role mapping.
+                $signatureOwner = (int) ($step->acted_by_user_id ?: $step->approver_user_id);
                 if (!$signatureOwner) {
                     $name = trim((string) $step->user_name);
                     if ($name !== '') {
@@ -1353,17 +1353,9 @@ class PengajuanController extends Controller
                         }
                     }
                 }
-                $signatureId = null;
-                if ($maySee && $step->status === 'approved') {
-                    $actor = (int) $step->acted_by_user_id;
-                    if ($actor > 0 && $actor !== $signatureOwner) {
-                        $signatureOwner = 0;
-                    }
-                    if ($signatureOwner > 0) {
-                        $signatureId = DB::table('signatures')->where('user_id', $signatureOwner)->value('id');
-                    }
-                }
-                $step->setAttribute('assigned_signature', $signatureId ? route('signature.image', ['signature' => $signatureId], false) : null);
+                $signatureUrl = $this->allDivisiSignatureUrl($signatureOwner, $step);
+                $step->setAttribute('assigned_signature', $signatureUrl);
+                $step->setAttribute('finance_signature_url', $signatureUrl);
             } elseif ($data->type_pengajuan === 'All Divisi') {
                 $signatureUrl = $this->allDivisiSignatureUrl((int) $step->approver_user_id, $step);
                 $step->setAttribute('assigned_signature', $signatureUrl);
