@@ -204,8 +204,7 @@
                             <option value="IT Archive">IT Archive (All)</option>
                         @endif
 
-                        @if (auth()->user()?->hasAccess('pengajuan_all_divisi') ||
-                                strtolower(trim((string) auth()->user()?->karyawan?->divisi?->nama)) === 'purchasing')
+                        @if (auth()->user()?->hasAccess('pengajuan_all_divisi') || strtolower(trim((string) auth()->user()?->karyawan?->divisi?->nama)) === 'purchasing')
                             <option value="All Divisi">All Divisi</option>
                         @endif
                         @if (auth()->check() && (auth()->user()->hasAccess('pengajuan_director') || app()->environment('local')))
@@ -744,15 +743,7 @@
                     Vendor Payment List ↗</a><input id="fe-search" class="form-control my-2" placeholder="Cari draft">
                 <div id="fe-list"></div><b id="fe-total"></b>
             </div>
-            <div id="fe-spk-section" style="display:none">
-                <div class="d-flex" style="gap:8px"><button type="button" class="btn btn-outline-primary btn-sm"
-                        id="fe-spk-drafts">Draft NW / NWS</button><button type="button"
-                        class="btn btn-outline-primary btn-sm" id="fe-spk-pending">Pending / Partial</button></div>
-                <div id="fe-spk-list" class="my-2"></div>
-                <h6>Selected SPK</h6>
-                <div id="fe-spk-selected"></div>
-            </div>
-            <div id="fe-manual-section">
+            <div id="fe-spk-section" style="display:none"><div class="d-flex" style="gap:8px"><button type="button" class="btn btn-outline-primary btn-sm" id="fe-spk-drafts">Draft NW / NWS</button><button type="button" class="btn btn-outline-primary btn-sm" id="fe-spk-pending">Pending / Partial</button></div><input id="fe-spk-search" class="form-control my-2" placeholder="Cari nomor DR, type, supplier, SPK"><div id="fe-spk-list" class="my-2" style="overflow:auto;max-height:48vh"></div><h6>Selected SPK</h6><div id="fe-spk-selected"></div></div><div id="fe-manual-section">
                 <div id="fe-manual-list"></div><button type="button" id="fe-add-manual"
                     class="btn btn-outline-primary btn-block">+ Add Row</button>
             </div>
@@ -830,7 +821,7 @@
                                             type="file" accept="image/*" multiple hidden></label><label
                                         class="btn btn-outline-primary mb-0">Camera<input id="nw-proposal-camera"
                                             type="file" accept="image/*" capture="environment" hidden></label></div>
-                                <small>Maks. 40 foto, 10 MB per foto.</small>
+                                <small>Maks. 100 foto, 10 MB per foto.</small>
                             </div>
                         </div>
                         <div id="nw-proposal-preview" class="d-flex flex-wrap mt-2" style="gap:8px"></div>
@@ -887,74 +878,19 @@
                         <div id="finance-combined-total" style="text-align:right;font-weight:bold;padding:10px"></div>
                     </div>
 
-                    <div id="spkf-modal" role="dialog" aria-label="Detail Payment Request SPK"
-                        style="display:none;position:fixed;inset:0;z-index:2147482000;background:rgba(15,23,42,.55);padding:2vh 1vw;box-sizing:border-box;overflow:hidden">
-                        <div class="rounded shadow"
-                            style="background:#fff !important;color:#172334;height:96vh;width:100%;box-sizing:border-box;display:flex;flex-direction:column;padding:16px;overflow:hidden;border-radius:12px;box-shadow:0 12px 48px #0004">
-                            <div class="d-flex justify-content-between">
-                                <h5>Detail Payment Request SPK <span id="spkf-title"></span></h5><button type="button"
-                                    id="spkf-close" class="btn btn-light">×</button>
-                            </div>
-                            <div id="spkf-loading" role="status" aria-live="polite"
-                                style="display:none;padding:24px;text-align:center"><span
-                                    class="spinner-border spinner-border-sm text-primary" aria-hidden="true"></span> <span
-                                    id="spkf-loading-text"></span></div><datalist id="spkf-options">
-                                <option value="0">HOLD / 0</option>
-                            </datalist>
-                            <div style="flex:1;min-height:0;overflow:auto;background:#fff">
-                                <table class="table table-bordered table-sm" style="font-size:12px;width:100%;margin:0">
-                                    <thead style="position:sticky;top:0;background:white;z-index:1">
-                                        <tr>
-                                            <th><input type="checkbox" id="spkf-all"></th>
-                                            <th>No</th>
-                                            <th>PO</th>
-                                            <th>TGL</th>
-                                            <th>Supplier</th>
-                                            <th>Payment</th>
-                                            <th>Description</th>
-                                            <th>Keterangan</th>
-                                            <th>Qty</th>
-                                            <th>Sat</th>
-                                            <th>Unit Price</th>
-                                            <th>Amount</th>
-                                            <th>Status</th>
-                                            <th>Recon Fin</th>
-                                            <th>Sisa</th>
-                                        </tr>
-                                    </thead>
-                                    <tbody id="spkf-body"></tbody>
-                                </table>
-                            </div>
-                            <div class="d-flex justify-content-between align-items-center pt-2"><b>Total Selected: <span
-                                        id="spkf-total"></span></b><button type="button" id="spkf-add"
-                                    class="btn btn-primary">Add to List Pengajuan Payment</button></div>
-                        </div>
-                    </div>
+                    <div id="spkf-modal" role="dialog" aria-label="Detail Payment Request SPK" style="display:none;position:fixed;inset:0;z-index:2147482000;background:rgba(15,23,42,.55);padding:2vh 1vw;box-sizing:border-box;overflow:hidden"><div class="rounded shadow" style="background:#fff !important;color:#172334;height:96vh;width:100%;box-sizing:border-box;display:flex;flex-direction:column;padding:16px;overflow:hidden;border-radius:12px;box-shadow:0 12px 48px #0004"><div class="d-flex justify-content-between"><h5>Detail Payment Request SPK <span id="spkf-title"></span></h5><button type="button" id="spkf-close" class="btn btn-light">×</button></div><div id="spkf-loading" role="status" aria-live="polite" style="display:none;padding:24px;text-align:center"><span class="spinner-border spinner-border-sm text-primary" aria-hidden="true"></span> <span id="spkf-loading-text"></span></div><datalist id="spkf-options"><option value="0">HOLD / 0</option></datalist><div style="flex:1;min-height:0;overflow:auto;background:#fff"><table class="table table-bordered table-sm" style="font-size:12px;width:100%;margin:0"><thead style="position:sticky;top:0;background:white;z-index:1"><tr><th><input type="checkbox" id="spkf-all"></th><th>No</th><th>PO</th><th>TGL</th><th>Supplier</th><th>Payment</th><th>Description</th><th>Keterangan</th><th>Qty</th><th>Sat</th><th>Unit Price</th><th>Amount</th><th>Status</th><th>Recon Fin</th><th>Sisa</th></tr></thead><tbody id="spkf-body"></tbody></table></div><div class="d-flex justify-content-between align-items-center pt-2"><b>Total Selected: <span id="spkf-total"></span></b><button type="button" id="spkf-add" class="btn btn-primary">Add to List Pengajuan Payment</button></div></div></div>
                     <div id="fd-drawer"
                         style="display:none;position:fixed;right:0;top:0;bottom:0;width:min(500px,100vw);background:white;z-index:1060;box-shadow:-8px 0 30px #0003;flex-direction:column">
-                        <div style="padding:16px;border-bottom:1px solid #ddd">
-                            <div class="d-flex justify-content-between align-items-center"><b>Draft Finance</b>
-                                @if (in_array((int) auth()->id(), [215, 211, 134], true))
-                                    <button type="button" id="spkf-open" class="btn btn-link btn-sm ml-auto">View Peng.
-                                        SPK</button>
-                                @endif
-                            </div> <button type="button" id="fd-close"
-                                class="btn btn-sm btn-light float-right">×</button><br><a
+                        <div style="padding:16px;border-bottom:1px solid #ddd"><div class="d-flex justify-content-between align-items-center"><b>Draft Finance</b>@if(in_array((int) auth()->id(), [215,211,134], true))<button type="button" id="spkf-open" class="btn btn-link btn-sm ml-auto">View Peng. SPK</button>@endif</div> <button type="button"
+                                id="fd-close" class="btn btn-sm btn-light float-right">×</button><br><a
                                 href="/pengajuan?tab=vendor-payment" target="_blank" rel="noopener">View Vendor Payment
                                 List ↗</a><input id="fd-search" class="form-control mt-2"
-                                placeholder="Cari ID, vendor, nominal">
-                        </div>
+                                placeholder="Cari ID, vendor, nominal"></div>
                         <div id="fd-list" style="flex:1;overflow:auto;padding:12px"></div>
                         <div id="spkf-drawer-panel" style="display:none;flex:1;min-height:0;overflow:hidden;padding:12px">
-                            <button type="button" id="spkf-back" class="btn btn-outline-secondary btn-sm mb-2">← Kembali
-                                ke Draft Finance</button>
-                            <div class="mb-2"><button type="button" id="spkf-tab-draft"
-                                    class="btn btn-primary btn-sm">Draft Payment SPK</button> <button type="button"
-                                    id="spkf-tab-pending" class="btn btn-outline-primary btn-sm">Pending /
-                                    Partial</button></div><input id="spkf-search" class="form-control mb-2"
-                                placeholder="Cari nomor DR, type, made by">
-                            <div id="spkf-list" aria-live="polite"
-                                style="overflow:auto;max-height:calc(100% - 105px);min-height:0"></div>
+                            <button type="button" id="spkf-back" class="btn btn-outline-secondary btn-sm mb-2">← Kembali ke Draft Finance</button>
+                            <div class="mb-2"><button type="button" id="spkf-tab-draft" class="btn btn-primary btn-sm">Draft Payment SPK</button> <button type="button" id="spkf-tab-pending" class="btn btn-outline-primary btn-sm">Pending / Partial</button></div><input id="spkf-search" class="form-control mb-2" placeholder="Cari nomor DR, type, made by">
+                            <div id="spkf-list" aria-live="polite" style="overflow:auto;max-height:calc(100% - 105px);min-height:0"></div>
                         </div>
                         <div style="padding:12px;border-top:1px solid #ddd"><b id="fd-total"></b><button type="button"
                                 id="fd-done" class="btn btn-primary btn-block">Selesai</button></div>
@@ -2636,8 +2572,7 @@
                 $('#view-content').append(panel);
                 const sign = panel.find('.nw-sign-panel');
                 if (pr.purchasing_payment) {
-                    const finance = nwSignUsers.filter(u => [u.role, u.divisi].some(v => String(v || '').trim()
-                        .toLowerCase() === 'finance acc') && Number(u.id) !== 190);
+                    const finance = nwSignUsers.filter(u => [u.role, u.divisi].some(v => String(v || '').trim().toLowerCase() === 'finance acc') && Number(u.id) !== 190);
                     nwSignAdd(sign, 'Approved By', finance.some(u => Number(u.id) === 215) ? 215 : null);
                     sign.find('select option').each(function() {
                         if (this.value && !finance.some(u => String(u.id) === this.value)) $(this).remove();
@@ -2737,7 +2672,7 @@
                     try {
                         const url = new URL(value, window.location.origin);
                         if (url.origin === window.location.origin && /\/signature\/\d+\/image$/.test(url.pathname))
-                            return url.href;
+                        return url.href;
                     } catch (_) {}
                     if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(value)) return value;
                 }
@@ -2992,8 +2927,8 @@
             }
             $(document).on('change', '#nw-proposal-gallery,#nw-proposal-camera', function() {
                 for (const file of this.files) {
-                    if (nwProposalFiles.length >= 40 || file.size > 10485760 || !file.type.startsWith('image/')) {
-                        Swal.fire('Foto tidak valid', 'Maksimal 40 foto, 10 MB per foto', 'warning');
+                    if (nwProposalFiles.length >= 100 || file.size > 10485760 || !file.type.startsWith('image/')) {
+                        Swal.fire('Foto tidak valid', 'Maksimal 100 foto, 10 MB per foto', 'warning');
                         continue;
                     }
                     nwProposalFiles.push(file);
@@ -3136,11 +3071,11 @@
                     key = Number(row.attr('data-director-key'));
                 const entries = directorFiles.get(key) || [];
                 for (const file of this.files) {
-                    if (file.type.startsWith('image/') && file.size <= 10485760 && entries.length < 40) entries.push({
+                    if (file.type.startsWith('image/') && file.size <= 10485760 && entries.length < 100) entries.push({
                         file,
                         url: URL.createObjectURL(file)
                     });
-                    else Swal.fire('Attachment', 'Maksimal 40 foto per row, 10 MB per foto.', 'warning');
+                    else Swal.fire('Attachment', 'Maksimal 100 foto per row, 10 MB per foto.', 'warning');
                 }
                 directorFiles.set(key, entries);
                 this.value = '';
@@ -3437,18 +3372,9 @@
                 e.stopPropagation();
                 if (spkfSelected.size) {
                     if ($('#btn-submit').prop('disabled')) return;
-                    const answer = await Swal.fire({
-                        title: 'Hapus Draft List Finance?',
-                        text: 'Item SPK yang belum disubmit akan dihapus. Data SPK asal tidak berubah.',
-                        icon: 'warning',
-                        showCancelButton: true,
-                        confirmButtonText: 'Ya, Hapus Draft',
-                        cancelButtonText: 'Batal'
-                    });
+                    const answer=await Swal.fire({title:'Hapus Draft List Finance?',text:'Item SPK yang belum disubmit akan dihapus. Data SPK asal tidak berubah.',icon:'warning',showCancelButton:true,confirmButtonText:'Ya, Hapus Draft',cancelButtonText:'Batal'});
                     if (!answer.isConfirmed) return;
-                    spkfSelected.clear();
-                    spkfChecks.clear();
-                    fdPreview();
+                    spkfSelected.clear(); spkfChecks.clear(); fdPreview();
                 }
                 $('#modal-pengajuan').removeClass('active');
                 nwCancelEditLoading();
@@ -4281,275 +4207,86 @@
             }
             const spkfSelected = new Map();
 
-            const spkfBusy = new Set();
-            let spkfItems = [],
-                spkfChecks = new Set();
-            const spkfKey = v => String(v.spk_id) + ':' + String(v.payment_id);
-            const spkfEsc = v => String(v ?? '').replace(/[&<>"']/g, c => ({
-                '&': '&amp;',
-                '<': '&lt;',
-                '>': '&gt;',
-                '"': '&quot;',
-                "'": '&#39;'
-            } [c]));
+            const spkfBusy = new Set(); let spkfItems = [], spkfChecks = new Set();
+            const spkfKey = v => String(v.spk_id)+':'+String(v.payment_id);
+            const spkfEsc = v => String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
             // Interactive draft tooltip, restricted to SPK Finance preview rows.
-            const spkfTip = $(
-                '<div role="group" aria-label="Draft Payment SPK" style="display:none;position:fixed;z-index:2147481000;background:#fff;color:#172334;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;box-shadow:0 5px 20px #0003;max-width:calc(100vw - 16px)"><div class="spkf-tip-no" style="font-weight:600;margin-bottom:6px"></div><a class="btn btn-outline-primary btn-sm" target="_blank" rel="noopener noreferrer">View Draft Payment SPK</a></div>'
-                ).appendTo(document.body);
+            const spkfTip = $('<div role="group" aria-label="Draft Payment SPK" style="display:none;position:fixed;z-index:2147481000;background:#fff;color:#172334;border:1px solid #cbd5e1;border-radius:8px;padding:10px 12px;box-shadow:0 5px 20px #0003;max-width:calc(100vw - 16px)"><div class="spkf-tip-no" style="font-weight:600;margin-bottom:6px"></div><a class="btn btn-outline-primary btn-sm" target="_blank" rel="noopener noreferrer">View Draft Payment SPK</a></div>').appendTo(document.body);
             let spkfTipTimer, spkfTipRow;
-
-            function spkfTipHide() {
+            function spkfTipHide(){clearTimeout(spkfTipTimer);spkfTip.hide();spkfTipRow=null;}
+            function spkfTipDelay(){clearTimeout(spkfTipTimer);spkfTipTimer=setTimeout(spkfTipHide,300);}
+            $(document).on('mouseenter focusin','tr[data-spkf-key]',function(e){
                 clearTimeout(spkfTipTimer);
-                spkfTip.hide();
-                spkfTipRow = null;
-            }
-
-            function spkfTipDelay() {
-                clearTimeout(spkfTipTimer);
-                spkfTipTimer = setTimeout(spkfTipHide, 300);
-            }
-            $(document).on('mouseenter focusin', 'tr[data-spkf-key]', function(e) {
-                clearTimeout(spkfTipTimer);
-                const v = spkfSelected.get(this.getAttribute('data-spkf-key'));
-                if (!v || !v.draft_no) return spkfTipHide();
-                spkfTipRow = this;
+                const v=spkfSelected.get(this.getAttribute('data-spkf-key'));
+                if(!v || !v.draft_no) return spkfTipHide();
+                spkfTipRow=this;
                 spkfTip.find('.spkf-tip-no').text(v.draft_no);
-                spkfTip.find('a').attr('href', '/spk/request-r?request=' + encodeURIComponent(v.draft_no));
-                const r = this.getBoundingClientRect();
+                spkfTip.find('a').attr('href','/spk/request-r?request='+encodeURIComponent(v.draft_no));
+                const r=this.getBoundingClientRect();
                 spkfTip.show();
-                const w = spkfTip.outerWidth(),
-                    h = spkfTip.outerHeight();
-                const x = e.type === 'mouseenter' && Number.isFinite(e.clientX) ? e.clientX : r.left;
-                spkfTip.css({
-                    left: Math.max(8, Math.min(x, window.innerWidth - w - 8)),
-                    top: r.top >= h + 8 ? r.top - h - 4 : Math.min(r.bottom + 4, window.innerHeight - h - 8)
-                });
-            }).on('mouseleave focusout', 'tr[data-spkf-key]', spkfTipDelay);
-            spkfTip.on('mouseenter focusin', () => clearTimeout(spkfTipTimer)).on('mouseleave focusout', spkfTipDelay);
-            $(document).on('keydown', e => {
-                if (e.key === 'Escape') spkfTipHide();
-            });
-            $(document).on('mousedown', e => {
-                if (!$(e.target).closest(spkfTip).length && !$(e.target).closest('tr[data-spkf-key]').length)
-                    spkfTipHide();
-            });
-            window.addEventListener('scroll', spkfTipHide, true);
-            window.addEventListener('resize', spkfTipHide);
-
-            function spkfInput(v) {
-                if (v.pending)
-                return `<input type="number" min="0" max="${Number(v.remaining)}" class="form-control form-control-sm spkf-pending-edit" data-key="${spkfEsc(spkfKey(v))}" value="${Number(v.payment_request_amount)}">`;
-                const raw = v.recon_hold ? '0' : (Number(v.adjustment) || '');
-                return `<input class="form-control form-control-sm spkf-adjust" data-key="${spkfEsc(spkfKey(v))}" value="${raw}" placeholder="${Number(v.payment_amount)}" list="spkf-options" ${v.finance_followup>0||spkfBusy.has(spkfKey(v))?'disabled':''} style="min-width:110px">`;
+                const w=spkfTip.outerWidth(),h=spkfTip.outerHeight();
+                const x=e.type==='mouseenter'&&Number.isFinite(e.clientX)?e.clientX:r.left;
+                spkfTip.css({left:Math.max(8,Math.min(x,window.innerWidth-w-8)),top:r.top>=h+8?r.top-h-4:Math.min(r.bottom+4,window.innerHeight-h-8)});
+            }).on('mouseleave focusout','tr[data-spkf-key]',spkfTipDelay);
+            spkfTip.on('mouseenter focusin',()=>clearTimeout(spkfTipTimer)).on('mouseleave focusout',spkfTipDelay);
+            $(document).on('keydown',e=>{if(e.key==='Escape')spkfTipHide();});
+            $(document).on('mousedown',e=>{if(!$(e.target).closest(spkfTip).length&&!$(e.target).closest('tr[data-spkf-key]').length)spkfTipHide();});
+            window.addEventListener('scroll',spkfTipHide,true);
+            window.addEventListener('resize',spkfTipHide);
+            function spkfInput(v){if(v.pending)return `<input type="number" min="0" max="${Number(v.remaining)}" class="form-control form-control-sm spkf-pending-edit" data-key="${spkfEsc(spkfKey(v))}" value="${Number(v.payment_request_amount)}">`;const raw=v.recon_hold?'0':(Number(v.adjustment)||'');return `<input class="form-control form-control-sm spkf-adjust" data-key="${spkfEsc(spkfKey(v))}" value="${raw}" placeholder="${Number(v.payment_amount)}" list="spkf-options" ${v.finance_followup>0||spkfBusy.has(spkfKey(v))?'disabled':''} style="min-width:110px">`;}
+            function spkfRender(){
+                $('#spkf-body').html(spkfItems.map((v,i)=>`<tr style="background:${v.recon_hold?'#ffe4e6':''}"><td><input type="checkbox" class="spkf-check" data-i="${i}" ${spkfChecks.has(spkfKey(v))?'checked':''} ${v.linked||spkfSelected.has(spkfKey(v))?'disabled':''}></td><td>${i+1}</td><td>${spkfEsc(v.no_po)}</td><td>${spkfEsc(v.date)}</td><td>${spkfEsc(v.supplier)}</td><td>Transfer</td><td><a href="/spk/views/${Number(v.spk_id)}" target="_blank" rel="noopener">${spkfEsc(v.spk_no)}</a></td><td>${spkfEsc(v.payment_note)}${v.linked?' (ALREADY ADDED)':''}</td><td>1</td><td>-</td><td>${vpMoney(v.payment_amount)}</td><td>${vpMoney(v.payment_amount)}</td><td>Urgent</td><td>${v.linked?`<a target="_blank" rel="noopener" href="/pengajuan?finance_detail=${Number(v.finance_pengajuan_id)}">FIN #${Number(v.finance_pengajuan_id)}</a>`:vpMoney(v.payment_request_amount)}</td><td>${vpMoney(Math.max(0,v.payment_amount-v.payment_request_amount-(v.finance_followup||0)-(v.finance_allocated||0)))}</td></tr>`).join(''));
+                $('#spkf-total').text(vpMoney(spkfItems.filter(v=>spkfChecks.has(spkfKey(v))).reduce((a,v)=>a+Number(v.payment_request_amount),0)));
             }
-
-            function spkfRender() {
-                $('#spkf-body').html(spkfItems.map((v, i) =>
-                    `<tr style="background:${v.recon_hold?'#ffe4e6':''}"><td><input type="checkbox" class="spkf-check" data-i="${i}" ${spkfChecks.has(spkfKey(v))?'checked':''} ${v.linked||spkfSelected.has(spkfKey(v))?'disabled':''}></td><td>${i+1}</td><td>${spkfEsc(v.no_po)}</td><td>${spkfEsc(v.date)}</td><td>${spkfEsc(v.supplier)}</td><td>Transfer</td><td><a href="/spk/views/${Number(v.spk_id)}" target="_blank" rel="noopener">${spkfEsc(v.spk_no)}</a></td><td>${spkfEsc(v.payment_note)}${v.linked?' (ALREADY ADDED)':''}</td><td>1</td><td>-</td><td>${vpMoney(v.payment_amount)}</td><td>${vpMoney(v.payment_amount)}</td><td>Urgent</td><td>${v.linked?`<a target="_blank" rel="noopener" href="/pengajuan?finance_detail=${Number(v.finance_pengajuan_id)}">FIN #${Number(v.finance_pengajuan_id)}</a>`:vpMoney(v.payment_request_amount)}</td><td>${vpMoney(Math.max(0,v.payment_amount-v.payment_request_amount-(v.finance_followup||0)-(v.finance_allocated||0)))}</td></tr>`
-                    ).join(''));
-                $('#spkf-total').text(vpMoney(spkfItems.filter(v => spkfChecks.has(spkfKey(v))).reduce((a, v) => a + Number(v
-                    .payment_request_amount), 0)));
-            }
-            let spkfDraftRows = [],
-                spkfListVersion = 0,
-                spkfDetailVersion = 0;
-
-            function spkfDrawerMode(active) {
-                $('#fd-list,#fd-search').toggle(!active);
-                $('#fd-drawer').css('width', active ? '90vw' : 'min(500px,100vw)');
+            let spkfDraftRows=[], spkfListVersion=0, spkfDetailVersion=0;
+            function spkfDrawerMode(active){
+                $('#fd-list,#fd-search').toggle(!active); $('#fd-drawer').css('width',active?'90vw':'min(500px,100vw)');
                 $('#spkf-drawer-panel').toggle(active);
-                $('#spkf-open').text(active ? 'Refresh Peng. SPK' : 'View Peng. SPK');
-                if (!active) ++spkfListVersion;
+                $('#spkf-open').text(active?'Refresh Peng. SPK':'View Peng. SPK');
+                if(!active) ++spkfListVersion;
             }
-
-            function spkfDraftRender() {
-                const q = String($('#spkf-search').val() || '').toLowerCase();
-                const rows = spkfDraftRows.filter(v => [v.request_no, v.production_code, v.made_by, v.status].join(' ')
-                    .toLowerCase().includes(q));
-                const head = ['No', 'Draft No', 'Type', 'Made By', 'Request Date', 'Need Date'].map(h =>
-                    `<th style="position:sticky;top:0;z-index:1;background:#2c3e50 !important;color:#fff !important;white-space:nowrap;border-bottom:2px solid #94a3b8">${h}</th>`
-                    ).join('');
-                $('#spkf-list').html(
-                    `<table class="table table-sm table-striped table-hover" style="font-size:11px;white-space:nowrap;margin:0;width:100%;min-width:510px"><thead><tr>${head}</tr></thead><tbody>${rows.length?rows.map((v,i)=>`<tr><td>${i+1}</td><td><button type="button" class="btn btn-link p-0 spkf-detail" style="font-size:inherit;white-space:nowrap" data-id="${Number(v.id)}" data-no="${spkfEsc(v.request_no)}">${spkfEsc(v.request_no)}</button></td><td><span class="badge badge-primary">${spkfEsc(v.production_code)}</span></td><td>${spkfEsc(v.made_by||'-')}</td><td>${spkfEsc(v.request_date||'-')}</td><td>${spkfEsc(v.need_date||'-')}</td></tr>`).join(''):'<tr><td colspan="6" class="text-muted text-center p-3">Tidak ada draft SPK.</td></tr>'}</tbody></table>`
-                    );
+            function spkfDraftRender(){
+                const q=String($('#spkf-search').val()||'').toLowerCase();
+                const rows=spkfDraftRows.filter(v=>[v.request_no,v.production_code,v.made_by,v.status].join(' ').toLowerCase().includes(q));
+                const head=['No','Draft No','Type','Made By','Request Date','Need Date'].map(h=>`<th style="position:sticky;top:0;z-index:1;background:#2c3e50 !important;color:#fff !important;white-space:nowrap;border-bottom:2px solid #94a3b8">${h}</th>`).join('');
+                $('#spkf-list').html(`<table class="table table-sm table-striped table-hover" style="font-size:11px;white-space:nowrap;margin:0;width:100%;min-width:510px"><thead><tr>${head}</tr></thead><tbody>${rows.length?rows.map((v,i)=>`<tr><td>${i+1}</td><td><button type="button" class="btn btn-link p-0 spkf-detail" style="font-size:inherit;white-space:nowrap" data-id="${Number(v.id)}" data-no="${spkfEsc(v.request_no)}">${spkfEsc(v.request_no)}</button></td><td><span class="badge badge-primary">${spkfEsc(v.production_code)}</span></td><td>${spkfEsc(v.made_by||'-')}</td><td>${spkfEsc(v.request_date||'-')}</td><td>${spkfEsc(v.need_date||'-')}</td></tr>`).join(''):'<tr><td colspan="6" class="text-muted text-center p-3">Tidak ada draft SPK.</td></tr>'}</tbody></table>`);
             }
-            $(document).on('click', '#spkf-open', async function() {
-                pendingMode = false;
-                spkfDrawerMode(true);
-                const version = ++spkfListVersion;
-                $('#spkf-search').val('').prop('disabled', true);
-                $('#spkf-list').html(
-                    '<div class="p-3 text-center" role="status"><span class="spinner-border spinner-border-sm text-primary"></span> Memuat daftar Draft Payment SPK...</div>'
-                    );
-                try {
-                    const rows = await $.get('/pengajuan/spk-drafts');
-                    if (version !== spkfListVersion) return;
-                    spkfDraftRows = rows;
-                    spkfDraftRender();
-                } catch (e) {
-                    if (version === spkfListVersion) $('#spkf-list').html(
-                        '<div class="text-danger p-2">Gagal memuat daftar. Klik Refresh Peng. SPK untuk mencoba lagi.</div>'
-                        );
-                } finally {
-                    if (version === spkfListVersion) $('#spkf-search').prop('disabled', false);
-                }
+            $(document).on('click','#spkf-open',async function(){
+                pendingMode=false; spkfDrawerMode(true); const version=++spkfListVersion;
+                $('#spkf-search').val('').prop('disabled',true);
+                $('#spkf-list').html('<div class="p-3 text-center" role="status"><span class="spinner-border spinner-border-sm text-primary"></span> Memuat daftar Draft Payment SPK...</div>');
+                try{const rows=await $.get('/pengajuan/spk-drafts');if(version!==spkfListVersion)return;spkfDraftRows=rows;spkfDraftRender();}
+                catch(e){if(version===spkfListVersion)$('#spkf-list').html('<div class="text-danger p-2">Gagal memuat daftar. Klik Refresh Peng. SPK untuk mencoba lagi.</div>');}
+                finally{if(version===spkfListVersion)$('#spkf-search').prop('disabled',false);}
             });
-            let pendingRows = [],
-                pendingMode = false;
-
-            function pendingRender() {
-                const q = String($('#spkf-search').val() || '').toLowerCase();
-                const rows = pendingRows.filter(v => [v.draft_no, v.supplier, v.no_po, v.spk_no].join(' ').toLowerCase()
-                    .includes(q));
-                $('#spkf-list').html(
-                    `<table class="table table-sm table-bordered" style="font-size:12px;white-space:nowrap"><thead><tr>${['<input type="checkbox" id="spkf-pending-all">','No','Draft No','PO','Supplier','SPK','Keterangan','Amount','Status','Recon Fin','Sisa','Pengajuan'].map(h=>`<th style="position:sticky;top:0;background:#2c3e50!important;color:white!important">${h}</th>`).join('')}</tr></thead><tbody>${rows.map((v,i)=>`<tr style="background:${v.recon_hold?'#ffe4e6':'#fff4ce'}"><td><input type="checkbox" class="spkf-pending-check" data-i="${pendingRows.indexOf(v)}" ${v.linked||spkfSelected.has(spkfKey(v))?'disabled':''}></td><td>${i+1}</td><td>${spkfEsc(v.draft_no)}</td><td>${spkfEsc(v.no_po)}</td><td>${spkfEsc(v.supplier)}</td><td>${spkfEsc(v.spk_no)}</td><td>${spkfEsc(v.payment_note)}</td><td>${vpMoney(v.payment_amount)}</td><td>${v.recon_hold?'HOLD':'Partial'}</td><td>${vpMoney(v.recon)}</td><td>${vpMoney(v.remaining)}</td><td>${v.linked?'ALREADY ADDED':vpMoney(v.remaining)}</td></tr>`).join('')}</tbody></table><button type="button" id="spkf-pending-add" class="btn btn-primary btn-sm">Add to List Pengajuan Finance</button>`
-                    );
+            let pendingRows=[], pendingMode=false;
+            function pendingRender(){
+                const q=String($('#spkf-search').val()||'').toLowerCase();
+                const rows=pendingRows.filter(v=>[v.draft_no,v.supplier,v.no_po,v.spk_no].join(' ').toLowerCase().includes(q));
+                $('#spkf-list').html(`<table class="table table-sm table-bordered" style="font-size:12px;white-space:nowrap"><thead><tr>${['<input type="checkbox" id="spkf-pending-all">','No','Draft No','PO','Supplier','SPK','Keterangan','Amount','Status','Recon Fin','Sisa','Pengajuan'].map(h=>`<th style="position:sticky;top:0;background:#2c3e50!important;color:white!important">${h}</th>`).join('')}</tr></thead><tbody>${rows.map((v,i)=>`<tr style="background:${v.recon_hold?'#ffe4e6':'#fff4ce'}"><td><input type="checkbox" class="spkf-pending-check" data-i="${pendingRows.indexOf(v)}" ${v.linked||spkfSelected.has(spkfKey(v))?'disabled':''}></td><td>${i+1}</td><td>${spkfEsc(v.draft_no)}</td><td>${spkfEsc(v.no_po)}</td><td>${spkfEsc(v.supplier)}</td><td>${spkfEsc(v.spk_no)}</td><td>${spkfEsc(v.payment_note)}</td><td>${vpMoney(v.payment_amount)}</td><td>${v.recon_hold?'HOLD':'Partial'}</td><td>${vpMoney(v.recon)}</td><td>${vpMoney(v.remaining)}</td><td>${v.linked?'ALREADY ADDED':vpMoney(v.remaining)}</td></tr>`).join('')}</tbody></table><button type="button" id="spkf-pending-add" class="btn btn-primary btn-sm">Add to List Pengajuan Finance</button>`);
             }
-            $(document).on('click', '#spkf-tab-pending', async function() {
-                pendingMode = true;
-                const version = ++spkfListVersion;
-                $('#spkf-list').text('Memuat data Pending / Partial...');
-                try {
-                    const r = await $.get('/pengajuan/spk-drafts', {
-                        pending: 1
-                    });
-                    if (version !== spkfListVersion) return;
-                    pendingRows = r;
-                    pendingRender();
-                } catch (e) {
-                    if (version === spkfListVersion) $('#spkf-list').text('Gagal memuat data Pending / Partial.');
-                }
+            $(document).on('click','#spkf-tab-pending',async function(){pendingMode=true;const version=++spkfListVersion;$('#spkf-list').text('Memuat data Pending / Partial...');try{const r=await $.get('/pengajuan/spk-drafts',{pending:1});if(version!==spkfListVersion)return;pendingRows=r;pendingRender();}catch(e){if(version===spkfListVersion)$('#spkf-list').text('Gagal memuat data Pending / Partial.');}});
+            $(document).on('click','#spkf-tab-draft',()=>$('#spkf-open').trigger('click'));
+            $(document).on('change','#spkf-pending-all',function(){$('.spkf-pending-check:not(:disabled)').prop('checked',this.checked);});
+            $(document).on('click','#spkf-pending-add',function(){const chosen=[];let invalid=false;$('.spkf-pending-check:checked:not(:disabled)').each(function(){const v=pendingRows[Number(this.dataset.i)],a=Number(v.remaining);if(!Number.isFinite(a)||a<0||a>v.remaining){invalid=true;return;}chosen.push({...v,pending:true,original_recon:Number(v.recon),original_hold:!!v.recon_hold,payment_request_amount:a,type_biaya:'PEMBELIAN UN FINISHED'});});if(invalid)return Swal.fire('Nominal tidak valid','','warning');chosen.forEach(v=>spkfSelected.set(spkfKey(v),v));fdPreview();pendingRender();});
+            $(document).on('change','.spkf-pending-edit',function(){const v=spkfSelected.get(this.dataset.key),a=Number(this.value);if(!v)return;if(!Number.isFinite(a)||a<0||a>v.remaining){this.value=v.payment_request_amount;return Swal.fire('Nominal tidak valid','','warning');}v.payment_request_amount=a;v.recon_hold=a===0;fdPreview();});
+            $(document).on('input','#spkf-search',()=>pendingMode?pendingRender():spkfDraftRender());
+            $(document).on('click','#spkf-back,#fd-close,#fd-done,#fd-open',()=>spkfDrawerMode(false));
+            $(document).on('click','.spkf-detail',async function(){
+                const id=Number(this.dataset.id),version=++spkfDetailVersion;
+                spkfItems=[];spkfChecks=new Set();$('#spkf-all').prop('checked',false).prop('disabled',true);spkfRender();
+                $('#spkf-title').text(this.dataset.no||'');$('#spkf-add').prop('disabled',true);
+                $('#spkf-loading-text').text('Memuat data pengajuan SPK...');$('#spkf-loading').show();$('#spkf-modal').appendTo(document.body).show();
+                try{const r=await $.get('/pengajuan/spk-drafts/'+id);if(version!==spkfDetailVersion)return;spkfItems=r.items.map(v=>({...v,draft_id:id,draft_no:r.request_no,date:r.request_date?String(r.request_date).slice(0,10):'',type_biaya:'PEMBELIAN UN FINISHED'}));$('#spkf-title').text(r.request_no);spkfRender();$('#spkf-all,#spkf-add').prop('disabled',false);$('#spkf-loading').hide();}
+                catch(e){if(version===spkfDetailVersion){$('#spkf-loading').hide();$('#spkf-body').html('<tr><td colspan="15" class="text-danger text-center">Gagal memuat detail. Tutup modal dan coba lagi.</td></tr>');}}
             });
-            $(document).on('click', '#spkf-tab-draft', () => $('#spkf-open').trigger('click'));
-            $(document).on('change', '#spkf-pending-all', function() {
-                $('.spkf-pending-check:not(:disabled)').prop('checked', this.checked);
-            });
-            $(document).on('click', '#spkf-pending-add', function() {
-                const chosen = [];
-                let invalid = false;
-                $('.spkf-pending-check:checked:not(:disabled)').each(function() {
-                    const v = pendingRows[Number(this.dataset.i)],
-                        a = Number(v.remaining);
-                    if (!Number.isFinite(a) || a < 0 || a > v.remaining) {
-                        invalid = true;
-                        return;
-                    }
-                    chosen.push({
-                        ...v,
-                        pending: true,
-                        original_recon: Number(v.recon),
-                        original_hold: !!v.recon_hold,
-                        payment_request_amount: a,
-                        type_biaya: 'PEMBELIAN UN FINISHED'
-                    });
-                });
-                if (invalid) return Swal.fire('Nominal tidak valid', '', 'warning');
-                chosen.forEach(v => spkfSelected.set(spkfKey(v), v));
-                fdPreview();
-                pendingRender();
-            });
-            $(document).on('change', '.spkf-pending-edit', function() {
-                const v = spkfSelected.get(this.dataset.key),
-                    a = Number(this.value);
-                if (!v) return;
-                if (!Number.isFinite(a) || a < 0 || a > v.remaining) {
-                    this.value = v.payment_request_amount;
-                    return Swal.fire('Nominal tidak valid', '', 'warning');
-                }
-                v.payment_request_amount = a;
-                v.recon_hold = a === 0;
-                fdPreview();
-            });
-            $(document).on('input', '#spkf-search', () => pendingMode ? pendingRender() : spkfDraftRender());
-            $(document).on('click', '#spkf-back,#fd-close,#fd-done,#fd-open', () => spkfDrawerMode(false));
-            $(document).on('click', '.spkf-detail', async function() {
-                const id = Number(this.dataset.id),
-                    version = ++spkfDetailVersion;
-                spkfItems = [];
-                spkfChecks = new Set();
-                $('#spkf-all').prop('checked', false).prop('disabled', true);
-                spkfRender();
-                $('#spkf-title').text(this.dataset.no || '');
-                $('#spkf-add').prop('disabled', true);
-                $('#spkf-loading-text').text('Memuat data pengajuan SPK...');
-                $('#spkf-loading').show();
-                $('#spkf-modal').appendTo(document.body).show();
-                try {
-                    const r = await $.get('/pengajuan/spk-drafts/' + id);
-                    if (version !== spkfDetailVersion) return;
-                    spkfItems = r.items.map(v => ({
-                        ...v,
-                        draft_id: id,
-                        draft_no: r.request_no,
-                        date: r.request_date ? String(r.request_date).slice(0, 10) : '',
-                        type_biaya: 'PEMBELIAN UN FINISHED'
-                    }));
-                    $('#spkf-title').text(r.request_no);
-                    spkfRender();
-                    $('#spkf-all,#spkf-add').prop('disabled', false);
-                    $('#spkf-loading').hide();
-                } catch (e) {
-                    if (version === spkfDetailVersion) {
-                        $('#spkf-loading').hide();
-                        $('#spkf-body').html(
-                            '<tr><td colspan="15" class="text-danger text-center">Gagal memuat detail. Tutup modal dan coba lagi.</td></tr>'
-                            );
-                    }
-                }
-            });
-            $(document).on('click', '#spkf-close', () => {
-                ++spkfDetailVersion;
-                $('#spkf-modal').hide();
-            });
-            $(document).on('change', '.spkf-check', function() {
-                const v = spkfItems[Number(this.dataset.i)];
-                if (this.checked) spkfChecks.add(spkfKey(v));
-                else spkfChecks.delete(spkfKey(v));
-                spkfRender();
-            });
-            $(document).on('change', '#spkf-all', function() {
-                spkfChecks = new Set(this.checked ? spkfItems.filter(v => !v.linked && !spkfSelected.has(spkfKey(v)))
-                    .map(spkfKey) : []);
-                spkfRender();
-            });
-            $(document).on('click', '#spkf-add', function() {
-                if (spkfBusy.size) return;
-                spkfItems.filter(v => !v.linked && spkfChecks.has(spkfKey(v))).forEach(v => {
-                    if (!spkfSelected.has(spkfKey(v))) spkfSelected.set(spkfKey(v), {
-                        ...v,
-                        original_recon: Number(v.payment_request_amount),
-                        original_hold: !!v.recon_hold
-                    });
-                });
-                fdPreview();
-                $('#spkf-modal').hide();
-            });
-            $(document).on('click', '.spkf-remove', function() {
-                spkfTipHide();
-                spkfSelected.delete($(this).closest('tr').attr('data-spkf-key'));
-                fdPreview();
-            });
-            $(document).on('keydown', '.spkf-adjust', function(e) {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    this.blur();
-                }
-            });
-            $(document).on('change', '.spkf-adjust', function() {
-                const v = spkfSelected.get(this.dataset.key);
-                if (!v) return;
-                let raw = this.value.trim();
-                if (/^hold(?:\s*\/\s*0)?$/i.test(raw)) raw = '0';
-                const amount = raw === '' ? Number(v.payment_amount) : Number(raw.replace(',', '.'));
-                if (!Number.isFinite(amount) || amount < 0 || amount > Number(v.payment_amount)) {
-                    fdPreview();
-                    return Swal.fire('Nominal tidak valid', '', 'warning');
-                }
-                v.adjustment = amount;
-                v.recon_hold = amount === 0;
-                v.payment_request_amount = amount;
-                fdPreview();
-            });
+            $(document).on('click','#spkf-close',()=>{++spkfDetailVersion;$('#spkf-modal').hide();});
+            $(document).on('change','.spkf-check',function(){const v=spkfItems[Number(this.dataset.i)];if(this.checked)spkfChecks.add(spkfKey(v));else spkfChecks.delete(spkfKey(v));spkfRender();});
+            $(document).on('change','#spkf-all',function(){spkfChecks=new Set(this.checked?spkfItems.filter(v=>!v.linked&&!spkfSelected.has(spkfKey(v))).map(spkfKey):[]);spkfRender();});
+            $(document).on('click','#spkf-add',function(){if(spkfBusy.size)return;spkfItems.filter(v=>!v.linked&&spkfChecks.has(spkfKey(v))).forEach(v=>{if(!spkfSelected.has(spkfKey(v)))spkfSelected.set(spkfKey(v),{...v,original_recon:Number(v.payment_request_amount),original_hold:!!v.recon_hold});});fdPreview();$('#spkf-modal').hide();});
+            $(document).on('click','.spkf-remove',function(){spkfTipHide();spkfSelected.delete($(this).closest('tr').attr('data-spkf-key'));fdPreview();});
+            $(document).on('keydown','.spkf-adjust',function(e){if(e.key==='Enter'){e.preventDefault();this.blur();}});
+            $(document).on('change','.spkf-adjust',function(){const v=spkfSelected.get(this.dataset.key);if(!v)return;let raw=this.value.trim();if(/^hold(?:\s*\/\s*0)?$/i.test(raw))raw='0';const amount=raw===''?Number(v.payment_amount):Number(raw.replace(',','.'));if(!Number.isFinite(amount)||amount<0||amount>Number(v.payment_amount)){fdPreview();return Swal.fire('Nominal tidak valid','','warning');}v.adjustment=amount;v.recon_hold=amount===0;v.payment_request_amount=amount;fdPreview();});
 
             const fdSelected = new Map();
             let fdRows = [];
@@ -4585,15 +4322,13 @@
             $(document).on('click', '.fd-row .finance-image-badge', function(e) {
                 e.stopPropagation();
                 const v = fdSelected.get(Number($(this).closest('tr').attr('data-vendor-id')));
-                if (v) window.open('/pengajuan/vendor-attachment-viewer/' + Number(v.source === 'kreditor' ? v.id : v
-                        .pengajuan_id), '_blank',
+                if (v) window.open('/pengajuan/vendor-attachment-viewer/' + Number(v.source === 'kreditor' ? v.id : v.pengajuan_id), '_blank',
                     'noopener');
             });
 
             const financeCostOptions = ['BIAYA PENGGUNAAN BAHAN BAKU', 'PEMBELIAN UN FINISHED'];
             const financeTextFields = ['no_po', 'no_inv', 'type_biaya', 'no_telp', 'nama_barang'];
             const financeUpper = value => String(value ?? '').toUpperCase();
-
             function financeCell(value, key, locked = false, count = 0) {
                 if (financeTextFields.includes(key)) value = financeUpper(value);
                 if (key === 'type_biaya') {
@@ -4622,8 +4357,7 @@
                             'Director #' + v.pengajuan_id)),
                         type_biaya: v.kategori ?? '',
                         no_telp: v.no_telp ?? '',
-                        nama_barang: financeUpper([v.vendor_name, v.description ? `(${v.description})` : ''].filter(
-                            Boolean).join(' ') || ('Director #' + v.pengajuan_id)).slice(0, 255),
+                        nama_barang: financeUpper([v.vendor_name, v.description ? `(${v.description})` : ''].filter(Boolean).join(' ') || ('Director #' + v.pengajuan_id)).slice(0, 255),
                         ...fdEdits.get(id),
                         qty: 1,
                         harga_satuan: v.amount
@@ -4632,10 +4366,8 @@
                         `<tr class="fd-row" data-vendor-id="${id}" style="background:#eaf5ff"><td>${++n}</td>${financeFields.map(k=>financeCell(d[k],k,['qty','harga_satuan','no_telp'].includes(k),v.attachment_count)).join('')}<td>${vpMoney(v.amount)}</td><td><button type="button" class="btn btn-sm btn-outline-danger fd-remove" data-id="${id}">×</button></td></tr>`
                     );
                 });
-                spkfSelected.forEach((v, key) => {
-                    rows.push(
-                        `<tr data-spkf-key="${spkfEsc(key)}" style="background:${v.recon_hold?'#ffe4e6':'#eaf5ff'}"><td>${++n}</td>${financeCell(v.date,'date',true)}${financeCell(v.no_po,'no_po',true)}${financeCell(v.spk_no,'no_inv',true)}${financeCell(v.type_biaya,'type_biaya')}${financeCell('','no_telp',true)}<td><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><span style="min-width:0;overflow-wrap:anywhere">${spkfEsc(financeUpper(v.supplier))} (${spkfEsc(financeUpper(v.payment_note))})</span><a class="btn btn-outline-primary btn-sm" style="margin-left:auto;flex-shrink:0;white-space:nowrap" href="/spk/views/${Number(v.spk_id)}" target="_blank" rel="noopener noreferrer">VIEW SPK</a></div></td>${financeCell(1,'qty',true)}<td>${spkfInput(v)}</td><td>${vpMoney(v.payment_request_amount)}</td><td><button type="button" class="btn btn-sm btn-outline-danger spkf-remove">×</button></td></tr>`
-                        );
+                spkfSelected.forEach((v,key)=>{
+                    rows.push(`<tr data-spkf-key="${spkfEsc(key)}" style="background:${v.recon_hold?'#ffe4e6':'#eaf5ff'}"><td>${++n}</td>${financeCell(v.date,'date',true)}${financeCell(v.no_po,'no_po',true)}${financeCell(v.spk_no,'no_inv',true)}${financeCell(v.type_biaya,'type_biaya')}${financeCell('','no_telp',true)}<td><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><span style="min-width:0;overflow-wrap:anywhere">${spkfEsc(financeUpper(v.supplier))} (${spkfEsc(financeUpper(v.payment_note))})</span><a class="btn btn-outline-primary btn-sm" style="margin-left:auto;flex-shrink:0;white-space:nowrap" href="/spk/views/${Number(v.spk_id)}" target="_blank" rel="noopener noreferrer">VIEW SPK</a></div></td>${financeCell(1,'qty',true)}<td>${spkfInput(v)}</td><td>${vpMoney(v.payment_request_amount)}</td><td><button type="button" class="btn btn-sm btn-outline-danger spkf-remove">×</button></td></tr>`);
                 });
                 $('#excel-table tbody').html(rows.join(''));
                 financeSync();
@@ -4644,14 +4376,11 @@
             function financeSync() {
                 excelDetails.forEach((d, i) => {
                     d.no = i + 1;
-                    financeTextFields.forEach(k => {
-                        if (d[k] != null) d[k] = financeUpper(d[k]);
-                    });
+                    financeTextFields.forEach(k => { if (d[k] != null) d[k] = financeUpper(d[k]); });
                 });
                 $('#details_json').val(JSON.stringify(excelDetails));
                 $('#meta_json').val(JSON.stringify(excelMeta));
-                const draftTotal = [...fdSelected.values()].reduce((a, v) => a + Number(v.amount), 0) + [...spkfSelected
-                .values()].reduce((a, v) => a + Number(v.payment_request_amount), 0);
+                const draftTotal = [...fdSelected.values()].reduce((a, v) => a + Number(v.amount), 0) + [...spkfSelected.values()].reduce((a,v)=>a+Number(v.payment_request_amount),0);
                 $('#fd-total').text('Dipilih: ' + vpMoney(draftTotal));
                 $('#finance-combined-total').text('Grand Total: ' + vpMoney(excelDetails.reduce((a, d) => a + Number(d
                     .total_harga || 0), 0) + draftTotal));
@@ -4672,8 +4401,7 @@
             });
             $(document).on('input', '#excel-table .finance-cell', function() {
                 if (!financeTextFields.includes(this.dataset.field) || this.readOnly) return;
-                const start = this.selectionStart,
-                    end = this.selectionEnd;
+                const start = this.selectionStart, end = this.selectionEnd;
                 this.value = financeUpper(this.value);
                 if (start !== null) this.setSelectionRange(start, end);
                 $(this).trigger('change');
@@ -4683,11 +4411,7 @@
                     k = this.dataset.field;
                 if (this.readOnly) return;
                 if (financeTextFields.includes(k)) this.value = financeUpper(this.value);
-                if (row.is('[data-spkf-key]')) {
-                    const v = spkfSelected.get(row.attr('data-spkf-key'));
-                    if (v && k === 'type_biaya') v.type_biaya = this.value;
-                    return;
-                }
+                if (row.is('[data-spkf-key]')) { const v=spkfSelected.get(row.attr('data-spkf-key')); if(v && k==='type_biaya') v.type_biaya=this.value; return; }
                 if (row.is('[data-vendor-id]')) {
                     const id = Number(row.attr('data-vendor-id'));
                     fdEdits.set(id, {
@@ -4884,95 +4608,28 @@
                 feCosts = new Map(),
                 feBusy = false;
             const feDrawer = () => $('#fe-drawer');
-            @php
-                $feSpkAllowed = in_array((int) auth()->id(), [215, 211, 134], true);
-            @endphp
-
-            const feSpkAllowed = @json($feSpkAllowed);
-            const feSpk = new Map();
-            let feSpkVersion = 0;
-
-            function feSpkRender() {
-                $('#fe-spk-selected').html([...feSpk.entries()].map(([k, v]) =>
-                    `<div class="border p-2 mb-2" data-spk-key="${vpEsc(k)}"><b>${vpEsc(v.spk_no)} — ${vpEsc(v.supplier)}</b><br>Max: ${vpMoney(v.max)}<input class="form-control fe-spk-amount" type="number" min="0" max="${v.max}" value="${v.amount}">${feCostControl(v.type_biaya)}<button type="button" class="btn btn-outline-danger btn-sm fe-spk-remove">Hapus</button></div>`
-                    ).join(''));
+            const feSpkAllowed = {{ in_array((int) auth()->id(), [215, 211, 134], true) ? 'true' : 'false' }};
+            const feSpk = new Map(); let feSpkVersion=0;
+            function feSpkRender(){
+                $('#fe-spk-selected').html([...feSpk.entries()].map(([k,v])=>`<div class="border p-2 mb-2" data-spk-key="${vpEsc(k)}"><b>${vpEsc(v.spk_no)} — ${vpEsc(v.supplier)}</b><br>Max: ${vpMoney(v.max)}<input class="form-control fe-spk-amount" type="number" min="0" max="${v.max}" value="${v.amount}">${feCostControl(v.type_biaya)}<button type="button" class="btn btn-outline-danger btn-sm fe-spk-remove">Hapus</button></div>`).join(''));
             }
-
-            function feSpkItems(items, pending, draft) {
-                $('#fe-spk-list').empty();
-                items.forEach(v => {
-                    const key = String(v.spk_id) + ':' + String(v.payment_id);
-                    const max = Number(pending ? v.remaining : v.payment_amount);
-                    const btn = $('<button type="button" class="btn btn-sm btn-outline-primary">Add to List</button>')
-                        .prop('disabled', !!v.linked || feSpk.has(key) || !Number.isFinite(max) || max <= 0 || (!
-                            pending && Number(v.finance_followup || 0) > 0));
-                    btn.on('click', () => {
-                        feSpk.set(key, {
-                            draft_id: Number(pending ? v.draft_id : draft),
-                            spk_id: Number(v.spk_id),
-                            payment_id: String(v.payment_id),
-                            spk_no: v.spk_no,
-                            supplier: v.supplier,
-                            pending,
-                            original_recon: Number(pending ? v.recon : v.payment_request_amount),
-                            original_hold: !!v.recon_hold,
-                            original_remaining: pending ? max : null,
-                            max,
-                            amount: pending ? max : Number(v.payment_request_amount),
-                            type_biaya: 'PEMBELIAN UN FINISHED'
-                        });
-                        btn.prop('disabled', true);
-                        feSpkRender();
-                    });
-                    $('<div class="border p-2 mb-1">').append($('<div>').text(v.spk_no + ' — ' + v.supplier + ' (' + v
-                        .payment_note + ') · ' + vpMoney(max)), btn).appendTo('#fe-spk-list');
-                });
+            let feSpkView={rows:[],mode:'drafts',draft:null};
+            function feSpkTable(headers,body){return `<table class="table table-sm table-bordered table-hover" style="font-size:12px;white-space:nowrap"><thead><tr>${headers.map(h=>`<th style="position:sticky;top:0;background:#2c3e50!important;color:white!important">${h}</th>`).join('')}</tr></thead><tbody>${body||`<tr><td colspan="${headers.length}" class="text-center text-muted">Tidak ada data.</td></tr>`}</tbody></table>`;}
+            function feSpkBrowse(){
+                const {rows,mode,draft}=feSpkView,q=String($('#fe-spk-search').val()||'').toLowerCase();
+                const filtered=rows.filter(v=>[v.request_no,v.production_code,v.made_by,v.draft_no,v.supplier,v.no_po,v.spk_no].join(' ').toLowerCase().includes(q));
+                if(mode==='drafts'){$('#fe-spk-list').html(feSpkTable(['No','Draft No','Type','Made By','Request Date','Need Date'],filtered.map((v,i)=>`<tr><td>${i+1}</td><td><button type="button" class="btn btn-link p-0 fe-spk-detail" data-id="${Number(v.id)}">${vpEsc(v.request_no)}</button></td><td>${vpEsc(v.production_code)}</td><td>${vpEsc(v.made_by||'-')}</td><td>${vpEsc(v.request_date||'-')}</td><td>${vpEsc(v.need_date||'-')}</td></tr>`).join('')));return;}
+                const pending=mode==='pending';
+                $('#fe-spk-list').html((pending?'':'<button type="button" class="btn btn-outline-secondary btn-sm mb-2" id="fe-spk-back">← Kembali ke Draft</button>')+feSpkTable(['<input type="checkbox" id="fe-spk-all">','No','Draft No','PO','Supplier','SPK','Keterangan','Amount','Status','Recon Fin','Sisa'],filtered.map((v,i)=>{const key=String(v.spk_id)+':'+String(v.payment_id),max=Number(pending?v.remaining:v.payment_amount),disabled=v.linked||feSpk.has(key)||!Number.isFinite(max)||max<=0||(!pending&&Number(v.finance_followup||0)>0);return `<tr style="background:${v.recon_hold?'#ffe4e6':''}"><td><input type="checkbox" class="fe-spk-check" data-i="${rows.indexOf(v)}" ${disabled?'disabled':''}></td><td>${i+1}</td><td>${vpEsc(v.draft_no||draft||'-')}</td><td>${vpEsc(v.no_po||'-')}</td><td>${vpEsc(v.supplier||'-')}</td><td><a href="/spk/views/${Number(v.spk_id)}" target="_blank" rel="noopener">${vpEsc(v.spk_no)}</a></td><td>${vpEsc(v.payment_note||'-')}</td><td>${vpMoney(v.payment_amount)}</td><td>${v.linked?'ALREADY ADDED':v.recon_hold?'HOLD':pending?'Partial':'Draft'}</td><td>${vpMoney(pending?v.recon:v.payment_request_amount)}</td><td>${vpMoney(pending?max:Math.max(0,max-Number(v.payment_request_amount||0)))}</td></tr>`;}).join(''))+'<button type="button" id="fe-spk-add-checked" class="btn btn-primary btn-sm">Add to List Pengajuan Finance</button>');
             }
-            $(document).on('click', '#fe-spk-drafts,#fe-spk-pending', async function() {
-                const pending = this.id === 'fe-spk-pending',
-                    version = ++feSpkVersion;
-                $('#fe-spk-list').text('Memuat...');
-                try {
-                    const rows = await $.get('/pengajuan/spk-drafts', pending ? {
-                        pending: 1
-                    } : {});
-                    if (version !== feSpkVersion) return;
-                    if (pending) {
-                        feSpkItems(rows, true);
-                        return;
-                    }
-                    $('#fe-spk-list').empty();
-                    rows.forEach(d => {
-                        const btn = $(
-                            '<button type="button" class="btn btn-outline-primary btn-sm d-block mb-1">'
-                            ).text(d.request_no + ' · ' + d.production_code);
-                        btn.on('click', async () => {
-                            const n = ++feSpkVersion;
-                            try {
-                                const r = await $.get('/pengajuan/spk-drafts/' + Number(d.id));
-                                if (n === feSpkVersion) feSpkItems(r.items, false, d.id);
-                            } catch (e) {
-                                vpError(e);
-                            }
-                        });
-                        $('#fe-spk-list').append(btn);
-                    });
-                } catch (e) {
-                    vpError(e);
-                }
-            });
-            $(document).on('input change', '#fe-spk-selected .fe-spk-amount,#fe-spk-selected .fe-cost-value', function() {
-                const v = feSpk.get($(this).closest('[data-spk-key]').attr('data-spk-key'));
-                if (v) {
-                    if ($(this).hasClass('fe-spk-amount')) v.amount = this.value === '' ? NaN : Number(this.value);
-                    else v.type_biaya = this.value;
-                }
-            });
-            $(document).on('click', '.fe-spk-remove', function() {
-                feSpk.delete($(this).closest('[data-spk-key]').attr('data-spk-key'));
-                feSpkRender();
-                $('#fe-spk-drafts').trigger('click');
-            });
+            $(document).on('input','#fe-spk-search',feSpkBrowse);
+            $(document).on('change','#fe-spk-all',function(){$('.fe-spk-check:not(:disabled)').prop('checked',this.checked);});
+            $(document).on('click','#fe-spk-add-checked',function(){const {rows,mode,draft}=feSpkView,pending=mode==='pending';$('.fe-spk-check:checked:not(:disabled)').each(function(){const v=rows[Number(this.dataset.i)],key=String(v.spk_id)+':'+String(v.payment_id),max=Number(pending?v.remaining:v.payment_amount);if(feSpk.has(key))return;feSpk.set(key,{draft_id:Number(pending?v.draft_id:draft),spk_id:Number(v.spk_id),payment_id:String(v.payment_id),spk_no:v.spk_no,supplier:v.supplier,pending,original_recon:Number(pending?v.recon:v.payment_request_amount),original_hold:!!v.recon_hold,original_remaining:pending?max:null,max,amount:pending?max:Number(v.payment_request_amount),type_biaya:'PEMBELIAN UN FINISHED'});});feSpkRender();feSpkBrowse();});
+            $(document).on('click','#fe-spk-back',()=>$('#fe-spk-drafts').trigger('click'));
+            $(document).on('click','.fe-spk-detail',async function(){const id=Number(this.dataset.id),version=++feSpkVersion;$('#fe-spk-list').text('Memuat detail...');try{const r=await $.get('/pengajuan/spk-drafts/'+id);if(version!==feSpkVersion)return;feSpkView={rows:r.items,mode:'detail',draft:id};$('#fe-spk-search').val('');feSpkBrowse();}catch(e){if(version===feSpkVersion)$('#fe-spk-list').text('Gagal memuat detail. Pilih Draft NW / NWS untuk mencoba lagi.');}});
+            $(document).on('click','#fe-spk-drafts,#fe-spk-pending',async function(){const pending=this.id==='fe-spk-pending',version=++feSpkVersion;$('#fe-spk-search').val('');$('#fe-spk-list').text('Memuat...');try{const rows=await $.get('/pengajuan/spk-drafts',pending?{pending:1}:{});if(version!==feSpkVersion)return;feSpkView={rows,mode:pending?'pending':'drafts',draft:null};feSpkBrowse();}catch(e){if(version===feSpkVersion)$('#fe-spk-list').text('Gagal memuat data. Coba lagi.');}});
+            $(document).on('input change','#fe-spk-selected .fe-spk-amount,#fe-spk-selected .fe-cost-value',function(){const v=feSpk.get($(this).closest('[data-spk-key]').attr('data-spk-key'));if(v){if($(this).hasClass('fe-spk-amount'))v.amount=this.value===''?NaN:Number(this.value);else v.type_biaya=this.value;}});
+            $(document).on('click','.fe-spk-remove',function(){feSpk.delete($(this).closest('[data-spk-key]').attr('data-spk-key'));feSpkRender();feSpkBrowse();});
 
 
             function feCostControl(value, id = '') {
@@ -4980,18 +4637,16 @@
                 const custom = !!value && !financeCostOptions.includes(value);
                 return `<div class="fe-cost-wrap" data-cost-id="${id}"><select class="form-control form-control-sm fe-cost-select"><option value="__custom" ${custom?'selected':''}>LAIN-LAIN (TYPING HERE)</option><option value="" ${!value?'selected':''}>PILIH TYPE BIAYA</option>${financeCostOptions.map(x=>`<option ${x===value?'selected':''} value="${x}">${x}</option>`).join('')}</select><input class="form-control form-control-sm fe-cost-value" ${id===''?'data-key="type_biaya"':''} maxlength="255" value="${vpEsc(value)}" placeholder="KETIK TYPE BIAYA" style="text-transform:uppercase;${custom?'':'display:none'}"></div>`;
             }
-            $(document).on('change', '.fe-cost-select', function() {
-                const input = $(this).closest('.fe-cost-wrap').find('.fe-cost-value');
-                input.toggle(this.value === '__custom').val(this.value === '__custom' ? '' : this.value).trigger(
-                    'input');
-                if (this.value === '__custom') input.trigger('focus');
+            $(document).on('change', '.fe-cost-select', function(){
+                const input=$(this).closest('.fe-cost-wrap').find('.fe-cost-value');
+                input.toggle(this.value==='__custom').val(this.value==='__custom'?'':this.value).trigger('input');
+                if(this.value==='__custom') input.trigger('focus');
             });
-            $(document).on('input', '.fe-cost-value', function() {
-                this.value = financeUpper(this.value);
-                const id = $(this).closest('.fe-cost-wrap').attr('data-cost-id');
-                if (id !== '') feCosts.set(Number(id), this.value);
+            $(document).on('input', '.fe-cost-value', function(){
+                this.value=financeUpper(this.value);
+                const id=$(this).closest('.fe-cost-wrap').attr('data-cost-id');
+                if(id!=='') feCosts.set(Number(id),this.value);
             });
-
             function feRender() {
                 const q = String($('#fe-search').val() || '').toLowerCase();
                 $('#fe-list').html(feRows.filter(v => [v.pengajuan_id, v.vendor_name, v.amount, v.description, v.note].join(' ')
@@ -5030,16 +4685,13 @@
                 $('#fe-search').val('');
                 $('#fe-list').empty();
                 feDrawer().css('display', 'flex');
-                const manual = this.dataset.mode === 'manual',
-                    spk = this.dataset.mode === 'spk';
-                ++feSpkVersion;
-                feSpk.clear();
-                feSpkRender();
-                $('#fe-spk-section').toggle(spk);
-                $('#fe-draft-section').toggle(!manual && !spk);
+                const manual = this.dataset.mode === 'manual', spk=this.dataset.mode==='spk';
+                feDrawer().css('width',spk?'90vw':'min(500px,100vw)');
+                ++feSpkVersion; feSpk.clear(); feSpkRender(); $('#fe-spk-section').toggle(spk);
+                $('#fe-draft-section').toggle(!manual&&!spk);
                 $('#fe-manual-section').toggle(manual);
-                $('#fe-save').attr('data-mode', spk ? 'spk' : manual ? 'manual' : 'draft');
-                if (spk) $('#fe-spk-drafts').trigger('click');
+                $('#fe-save').attr('data-mode', spk?'spk':manual ? 'manual' : 'draft');
+                if(spk) $('#fe-spk-drafts').trigger('click');
                 else if (manual) feManualRow();
                 else feLoad();
             });
@@ -5092,15 +4744,10 @@
                     return row;
                 }).get() : [];
                 const ids = manual ? [] : [...feSelected];
-                const spkRows = this.dataset.mode === 'spk' ? [...feSpk.values()] : [];
-                if (spkRows.some(v => !Number.isFinite(v.amount) || v.amount < 0 || v.amount > v.max || !v
-                        .type_biaya.trim())) return Swal.fire('Lengkapi nominal dan TYPE BIAYA', '', 'warning');
-                const vendorCosts = Object.fromEntries(ids.map(id => [id, financeUpper(feCosts.get(id) ?? feRows
-                    .find(v => Number(v.id) === id)?.kategori ?? '').trim()]));
-                if (Object.values(vendorCosts).some(v => !v)) {
-                    Swal.fire('Lengkapi TYPE BIAYA', '', 'warning');
-                    return;
-                }
+                const spkRows=this.dataset.mode==='spk'?[...feSpk.values()]:[];
+                if(spkRows.some(v=>!Number.isFinite(v.amount)||v.amount<0||v.amount>v.max||!v.type_biaya.trim()))return Swal.fire('Lengkapi nominal dan TYPE BIAYA','','warning');
+                const vendorCosts = Object.fromEntries(ids.map(id=>[id,financeUpper(feCosts.get(id) ?? feRows.find(v=>Number(v.id)===id)?.kategori ?? '').trim()]));
+                if(Object.values(vendorCosts).some(v=>!v)){ Swal.fire('Lengkapi TYPE BIAYA','','warning'); return; }
                 if (!rows.length && !ids.length && !spkRows.length) {
                     Swal.fire('Pilih draft atau tambah baris', '', 'warning');
                     return;
@@ -5442,18 +5089,7 @@
                                     esc(r.approval_remark)].map((v, j) =>
                                 `<td style="border:1px solid #333;padding:8px;vertical-align:top;text-align:${[4, 6, 7].includes(j) ? 'right' : j === 0 ? 'center' : 'left'};${[4, 6, 7].includes(j) ? 'white-space:nowrap' : 'white-space:pre-wrap;overflow-wrap:anywhere'}">${v}</td>`
                             ).join('')
-                        } < /tr>`).join('')}</tbody > < tfoot > < tr > < td colspan = "7"
-                style = "border:1px solid #333;padding:9px;text-align:right" > < b > Grand Total < /b></td > <
-                td style = "border:1px solid #333;padding:9px;text-align:right" > < b > $ {
-                    money(rows.reduce((a, r) => a + Number(r.total || 0), 0))
-                } < /b></td > < td colspan = "4" > < /td></tr > < /tfoot></table > <
-                /div><div style="text-align:right;padding:8px"><div>Reviewer 2 ACC: <b style="color:#198754">${money(rows.filter(r=>r.reviewer2_status==='approved').reduce((a,r)=>a+Number(r.total||0),0))}</b >
-                <
-                /div><div>Final ACC: <b style="color:#198754">${money(rows.filter(r=>r.approval_status==='approved').reduce((a,r)=>a+Number(r.total||0),0))}</b >
-                <
-                /div>${(res.can_reviewer2 || res.can_item_approve) ? '<div class="director-live-total">Selected ACC: Rp 0 | Reject: Rp 0</div>' : ''} ? '<div class="director-live-total">Selected ACC: Rp 0 | Reject: Rp 0</div >
-                ' : '
-                '}</div>`;
+                        }</tr>`).join('')}</tbody><tfoot><tr><td colspan="7" style="border:1px solid #333;padding:9px;text-align:right"><b>Grand Total</b></td><td style="border:1px solid #333;padding:9px;text-align:right"><b>${money(rows.reduce((a,r)=>a+Number(r.total||0),0))}</b></td><td colspan="4"></td></tr></tfoot></table></div><div style="text-align:right;padding:8px"><div>Reviewer 2 ACC: <b style="color:#198754">${money(rows.filter(r=>r.reviewer2_status==='approved').reduce((a,r)=>a+Number(r.total||0),0))}</b></div><div>Final ACC: <b style="color:#198754">${money(rows.filter(r=>r.approval_status==='approved').reduce((a,r)=>a+Number(r.total||0),0))}</b></div>${res.can_reviewer2||res.can_item_approve ? '<div class="director-live-total">Selected ACC: Rp 0 | Reject: Rp 0</div>' : ''}</div>`;
                         contentHtml +=
                         `<div style="max-width:100%;overflow-x:auto"><h6>Record Finance</h6>${nwHistoryTable(res.record_payments||[])}</div>`;
                         if ((res.files || []).some(f => f.type === 'image' && !f.pengajuan_divisi_id)) contentHtml +=
@@ -6194,7 +5830,7 @@
                 $(this).next('textarea').toggle().filter(':visible').focus();
             });
             $(document).off('click.nwFinanceRevision').on('click.nwFinanceRevision', '.nw-fin-price,.nw-fin-reject',
-                async function(e) {
+            async function(e) {
                     e.preventDefault();
                     e.stopImmediatePropagation();
                     const button = this,
@@ -6763,8 +6399,7 @@
                         // FINANCE
                         // =========================
                         $('#excel-table .finance-cell[data-field=type_biaya]').trigger('change');
-                        if ($('#excel-table .fd-row [data-field="type_biaya"]').toArray().some(el => !el
-                                .value.trim())) {
+                        if ($('#excel-table .fd-row [data-field="type_biaya"]').toArray().some(el => !el.value.trim())) {
                             Swal.fire('Lengkapi TYPE BIAYA setiap Draft Finance', '', 'warning');
                             return;
                         }
@@ -6773,22 +6408,8 @@
                         formData.set('approval_json', JSON.stringify(excelApproval || []));
                         fdSelected.forEach((v, id) => formData.append('vendor_ids[]', id));
                         formData.set('vendor_edits', JSON.stringify(Object.fromEntries(fdEdits)));
-                        if (spkfBusy.size || [...spkfSelected.values()].some(v => !v.type_biaya
-                        .trim())) {
-                            Swal.fire('Tunggu adjustment atau lengkapi TYPE BIAYA', '', 'warning');
-                            return;
-                        }
-                        formData.set('spk_rows', JSON.stringify([...spkfSelected.values()].map(v => ({
-                            draft_id: v.draft_id,
-                            spk_id: v.spk_id,
-                            payment_id: v.payment_id,
-                            amount: v.payment_request_amount,
-                            pending: !!v.pending,
-                            original_recon: v.original_recon,
-                            original_hold: v.original_hold,
-                            original_remaining: v.pending ? v.remaining : null,
-                            type_biaya: v.type_biaya
-                        }))));
+                        if (spkfBusy.size || [...spkfSelected.values()].some(v=>!v.type_biaya.trim())) { Swal.fire('Tunggu adjustment atau lengkapi TYPE BIAYA','','warning'); return; }
+                        formData.set('spk_rows', JSON.stringify([...spkfSelected.values()].map(v=>({draft_id:v.draft_id,spk_id:v.spk_id,payment_id:v.payment_id,amount:v.payment_request_amount,pending:!!v.pending,original_recon:v.original_recon,original_hold:v.original_hold,original_remaining:v.pending?v.remaining:null,type_biaya:v.type_biaya}))));
 
                         sendAjax('/pengajuan/store', formData);
 
