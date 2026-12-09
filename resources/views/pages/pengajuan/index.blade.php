@@ -4797,7 +4797,7 @@
                                                 <th>Nama Barang/Item/Jasa</th>
                                                 <th>QTY</th>
                                                 <th>Estimasi Harga Satuan</th>
-                                                ${finDecision ? `<th>Approval Decision ${res.can_finance_item_approve ? '<button type="button" class="btn btn-sm btn-light nw-fin-check-all">✓ Check All</button> <button type="button" class="btn btn-sm btn-light nw-fin-uncheck-all">Uncheck All</button>' : ''}</th>` : ''}
+                                                ${finDecision ? `<th>Approval Decision ${res.can_finance_item_approve ? '<button type="button" class="btn btn-sm btn-success nw-fin-check-all">✓ Check All</button> <button type="button" class="btn btn-sm btn-secondary nw-fin-uncheck-all">Uncheck All</button>' : ''}</th>` : ''}
                                                 <th>Total Harga</th>
                                             </tr>
                                         </thead>
@@ -5519,7 +5519,7 @@
                 let id = $(this).data('id');
                 const finRows = $('#view-content .nw-fin-choice').has('.nw-fin-decision');
                 if(finRows.toArray().some(el=>!['approved','rejected'].includes(el.dataset.status))){Swal.fire('Lengkapi keputusan','Pilih ACC atau Reject setiap item','warning');return;}
-                const financeDecisions = Object.fromEntries(finRows.map(function(){return [this.dataset.row,{status:this.dataset.status,remark:$(this).find('.nw-fin-remark').val()||''}];}).get());
+                const financeDecisions = Object.fromEntries(finRows.toArray().map(function(el){return [el.dataset.row,{status:el.dataset.status,remark:$(el).find('.nw-fin-remark').val()||''}];}));
 
                 Swal.fire({
                     title: 'Approve Pengajuan?',
