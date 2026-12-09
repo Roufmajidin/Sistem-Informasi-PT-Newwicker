@@ -756,7 +756,7 @@
                                             type="file" accept="image/*" multiple hidden></label><label
                                         class="btn btn-outline-primary mb-0">Camera<input id="nw-proposal-camera"
                                             type="file" accept="image/*" capture="environment" hidden></label></div>
-                                <small>Maks. 20 foto, 10 MB per foto.</small>
+                                <small>Maks. 40 foto, 10 MB per foto.</small>
                             </div>
                         </div>
                         <div id="nw-proposal-preview" class="d-flex flex-wrap mt-2" style="gap:8px"></div>
@@ -2832,8 +2832,8 @@
             }
             $(document).on('change', '#nw-proposal-gallery,#nw-proposal-camera', function() {
                 for (const file of this.files) {
-                    if (nwProposalFiles.length >= 20 || file.size > 10485760 || !file.type.startsWith('image/')) {
-                        Swal.fire('Foto tidak valid', 'Maksimal 20 foto, 10 MB per foto', 'warning');
+                    if (nwProposalFiles.length >= 40 || file.size > 10485760 || !file.type.startsWith('image/')) {
+                        Swal.fire('Foto tidak valid', 'Maksimal 40 foto, 10 MB per foto', 'warning');
                         continue;
                     }
                     nwProposalFiles.push(file);
@@ -2976,11 +2976,11 @@
                     key = Number(row.attr('data-director-key'));
                 const entries = directorFiles.get(key) || [];
                 for (const file of this.files) {
-                    if (file.type.startsWith('image/') && file.size <= 10485760 && entries.length < 20) entries.push({
+                    if (file.type.startsWith('image/') && file.size <= 10485760 && entries.length < 40) entries.push({
                         file,
                         url: URL.createObjectURL(file)
                     });
-                    else Swal.fire('Attachment', 'Maksimal 20 foto per row, 10 MB per foto.', 'warning');
+                    else Swal.fire('Attachment', 'Maksimal 40 foto per row, 10 MB per foto.', 'warning');
                 }
                 directorFiles.set(key, entries);
                 this.value = '';
