@@ -1152,7 +1152,7 @@ class PengajuanController extends Controller
                 'status' => $step->status,
                 'user_name' => $step->user_name,
                 'approver_user_id' => $step->approver_user_id,
-                'dynamic_signature' => $this->directorSignatureData((int) $step->approver_user_id, $step),
+                'dynamic_signature' => $this->allDivisiSignatureUrl((int) $step->approver_user_id, $step),
             ];
         });
         $payload = $data->only(['id', 'user_id', 'type_pengajuan', 'request_type', 'parent_pengajuan_id', 'divisi_id', 'request_date', 'need_date', 'keterangan', 'urgent']);
@@ -1361,7 +1361,10 @@ class PengajuanController extends Controller
                 }
                 $step->setAttribute('assigned_signature', $signatureId ? route('signature.image', ['signature' => $signatureId], false) : null);
             } elseif ($data->type_pengajuan === 'All Divisi') {
-                $step->setAttribute('assigned_signature', $this->allDivisiSignatureUrl((int) $step->approver_user_id, $step));
+                $signatureUrl = $this->allDivisiSignatureUrl((int) $step->approver_user_id, $step);
+                $step->setAttribute('assigned_signature', $signatureUrl);
+                $step->setAttribute('dynamic_signature', $signatureUrl);
+                $step->setAttribute('all_divisi_signature_url', $signatureUrl);
             } else {
                 $step->setAttribute('assigned_signature', $maySee ? $this->directorSignatureData($signatureOwner, $step) : null);
             }

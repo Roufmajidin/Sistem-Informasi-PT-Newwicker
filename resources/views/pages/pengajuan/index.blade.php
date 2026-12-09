@@ -2593,6 +2593,18 @@
             let nwPrSeq = 0,
                 nwPrSources = [];
             const nwPrEsc = v => $('<div>').text(v ?? '').html();
+            const nwAllDivisiSignature = step => {
+                if (step.status !== 'approved') return null;
+                for (const value of [step.all_divisi_signature_url, step.assigned_signature, step.dynamic_signature]) {
+                    if (typeof value !== 'string' || !value) continue;
+                    try {
+                        const url = new URL(value, window.location.origin);
+                        if (url.origin === window.location.origin && /\/signature\/\d+\/image$/.test(url.pathname)) return url.href;
+                    } catch (_) {}
+                    if (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(value)) return value;
+                }
+                return null;
+            };
 
             function nwPrCalc() {
                 let total = 0;
@@ -3191,7 +3203,8 @@
                         const card = $('<div class="nw-edit-sign-card">').appendTo(grid);
                         $('<strong>').text(st.step_name).appendTo(card);
                         const space = $('<div class="nw-edit-sign-space">').appendTo(card);
-                        if (st.status === 'approved' && /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(st.dynamic_signature || '')) $('<img alt="Signature">').attr('src',st.dynamic_signature).appendTo(space);
+                        const editSignature = nwAllDivisiSignature(st);
+                        if (editSignature) $('<img alt="Signature">').attr('src',editSignature).appendTo(space);
                         else space.text(st.status === 'approved' ? 'Signed' : 'Waiting Signature');
                         $('<div>').text(st.user_name || '—').appendTo(card);
                     });
@@ -5044,13 +5057,13 @@
                     if (res.dynamic_approval) {
                         (res.approval_steps || []).forEach(step => {
                             const an = nwApprovalNote(step, res.id);
+                            const signatureSrc = res.type_pengajuan === 'All Divisi'
+                                ? nwAllDivisiSignature(step)
+                                : (/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(step.dynamic_signature || '') ? step.dynamic_signature : null);
+                            const signatureImg = signatureSrc ? $('<img>').attr({src: signatureSrc, alt: 'Signature', style: 'width:140px;height:76px;object-fit:contain;display:block'})[0].outerHTML : '';
                             const action = step.dynamic_can ?
                                 `<button class="btn btn-success nw-sign-tap" data-id="${Number(step.id)}">TAP APPROVE</button>` :
-                                step.status === 'approved' ? (step.dynamic_signature &&
-                                    (res.type_pengajuan === 'All Divisi'
-                                        ? /^\/(?!\/)[^\s"'<>]+$/.test(step.dynamic_signature)
-                                        : /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(step.dynamic_signature)) ?
-                                    `<img src="${step.dynamic_signature}" alt="Signature" style="width:140px;height:76px;object-fit:contain;display:block">` :
+                                step.status === 'approved' ? (signatureImg ||
                                     '<b class="text-success">✓ Signed</b><small style="display:block;color:#64748b">Gambar TTD tidak tersedia</small>'
                                 ) : nwPrEsc(step.status);
                             approvalHtml +=
@@ -5094,7 +5107,7 @@
                         const hasUserImage = approvalUserId !== null &&
                             Object.prototype.hasOwnProperty.call(approvalImageVersions, String(
                                 approvalUserId));
-                        const stepImage = step.assigned_signature || null;
+                        const stepImage = res.type_pengajuan === 'All Divisi' ? nwAllDivisiSignature(step) : (step.assigned_signature || null);
                         if (isApproved && !hasUserImage) {
                             console.warn('Gambar approval belum ditemukan:', {
                                 user_name: step.user_name,
