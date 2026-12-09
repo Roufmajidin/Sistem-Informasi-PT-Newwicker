@@ -1767,7 +1767,8 @@ class PengajuanController extends Controller
     public function directorImage($id, $fileId)
     {
         $p = Pengajuan::where('type_pengajuan', 'Director')->findOrFail($id);
-        abort_unless($this->vendorFinance() || (int) $p->user_id === (int) auth()->id() || in_array((int) auth()->id(), [133, 215, 190], true), 403);
+        abort_unless(auth()->check(), 403);
+        abort_if(!$this->canHidePengajuan() && (int) $p->is_hidden === 1, 404);
         $f = $p->files()->where('id', $fileId)->where('type', 'image')->firstOrFail();
         abort_unless(Storage::disk('public')->exists($f->file_path), 404);
         return Storage::disk('public')->response($f->file_path);
@@ -2100,9 +2101,8 @@ class PengajuanController extends Controller
             return $this->directorImage($parent->id, $file->id);
         }
         abort_unless($parent->type_pengajuan === 'Finance', 404);
-        abort_unless(auth()->check() && ($this->vendorFinance()
-            || (int) $parent->user_id === (int) auth()->id()
-            || $parent->approvalSteps()->where('approver_user_id', auth()->id())->exists()), 403);
+        abort_unless(auth()->check(), 403);
+        abort_if(!$this->canHidePengajuan() && (int) $parent->is_hidden === 1, 404);
         abort_unless(Storage::disk('public')->exists($file->file_path), 404);
         return Storage::disk('public')->response($file->file_path);
     }
