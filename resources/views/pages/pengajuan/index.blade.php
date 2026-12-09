@@ -5047,8 +5047,9 @@
                             const action = step.dynamic_can ?
                                 `<button class="btn btn-success nw-sign-tap" data-id="${Number(step.id)}">TAP APPROVE</button>` :
                                 step.status === 'approved' ? (step.dynamic_signature &&
-                                    /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(step
-                                        .dynamic_signature) ?
+                                    (res.type_pengajuan === 'All Divisi'
+                                        ? /^\/(?!\/)[^\s"'<>]+$/.test(step.dynamic_signature)
+                                        : /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/.test(step.dynamic_signature)) ?
                                     `<img src="${step.dynamic_signature}" alt="Signature" style="width:140px;height:76px;object-fit:contain;display:block">` :
                                     '<b class="text-success">✓ Signed</b><small style="display:block;color:#64748b">Gambar TTD tidak tersedia</small>'
                                 ) : nwPrEsc(step.status);
