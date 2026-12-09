@@ -9,6 +9,7 @@
         $auth = auth()->user();
 
         $email = strtolower($auth->email ?? '');
+        $isStanley = str_starts_with($email, 'stanley@');
 
         // Akun yang boleh melihat BOM dan BOM Produksi
 
@@ -1485,6 +1486,16 @@
         </div>
 
         <div class="nw-shortcuts">
+            @if ($isStanley)
+                <a class="nw-shortcut" href="{{ url('/pengajuan') }}">
+                    <span class="nw-shortcut-icon blue"><i class="material-icons">assignment_turned_in</i></span>
+                    <div class="nw-shortcut-body">
+                        <div class="nw-shortcut-title">Pengajuan</div>
+                        <div class="nw-shortcut-sub">Buka halaman pengajuan</div>
+                    </div>
+                    <span class="nw-shortcut-arrow">›</span>
+                </a>
+            @else
 
             @if (in_array($divisiId, $allowedDivisi))
                 <div class="nw-shortcut"><span class="nw-shortcut-icon blue"><i
@@ -1718,6 +1729,8 @@
                 </a>
             @endif
 
+            @endif
+
         </div>
 
         {{-- SPK counters are intentionally dummy data until the database query is ready. --}}
@@ -1808,6 +1821,7 @@
 
         </section> --}}
 
+        @if (!$isStanley)
         <div class="nw-timeline-grid">
 
             {{-- PO Timeline dinonaktifkan sesuai permintaan. Kode asli tetap disimpan.
@@ -1872,6 +1886,7 @@
             </section>
 
         </div>
+        @endif
 
     </div>
 
@@ -2116,7 +2131,9 @@
 
         }
 
+        @if (!$isStanley)
         loadSpkTimeline();
+        @endif
 
         // timeline lama
 
@@ -2222,7 +2239,9 @@
 
         }
 
+        @if (!$isStanley)
         loadMyApproval();
+        @endif
     </script>
 
 @endsection
