@@ -881,11 +881,46 @@ class PengajuanController extends Controller
 
         return "🔥 Reset selesai";
     }
+    private function canHidePengajuan(): bool
+    {
+        return auth()->check() && strtolower(trim((string) auth()->user()->role)) === 'it';
+    }
+
+    public function setHidden(Request $request, $id)
+    {
+        abort_unless($this->canHidePengajuan(), 403);
+        $v = $request->validate(['is_hidden' => 'required|boolean']);
+        Pengajuan::findOrFail($id);
+        DB::table('pengajuans')->where('id', $id)->update(['is_hidden' => (int) $v['is_hidden']]);
+        return response()->json(['success' => true]);
+    }
+
     public function list(Request $request)
     {
         // dd($request->all());
         $user = auth()->user();
         $type = trim($request->type ?? '');
+        if ($type === 'IT Archive') {
+            abort_unless($this->canHidePengajuan(), 403);
+            return response()->json($this->pengajuanListPage(Pengajuan::with(['user', 'approvalSteps', 'divisi']), $request));
+        }
+        // IT may manage visibility across departments, without granting approval permissions.
+        if ($this->canHidePengajuan() && in_array($type, ['Finance', 'All Divisi', 'Director'], true)) {
+            $query = Pengajuan::with(['user', 'approvalSteps', 'divisi'])->where('type_pengajuan', $type);
+            if ($type === 'Director') {
+                $query->withExists(['vendorPayments as added_list_pay' => fn($q) => $q->whereIn('status', ['queued', 'posted'])]);
+            }
+            if ($type === 'All Divisi' && in_array($request->request_type, ['purchase_request', 'payment_request', 'photo_request'], true)) {
+                $query->where('request_type', $request->request_type);
+            }
+            $rows = $this->pengajuanListPage($query, $request);
+            if ($type === 'Director') {
+                foreach ($rows as $row) {
+                    $row->setAttribute('waiting_approvers', $row->approvalSteps->where('status', 'pending')->sortBy('step_order')->pluck('user_name')->filter()->values());
+                }
+            }
+            return response()->json($rows);
+        }
         if ($type === 'My Approval') {
             abort_unless($user, 403);
             $query = Pengajuan::with(['user', 'approvalSteps', 'divisi'])
@@ -1008,6 +1043,8 @@ class PengajuanController extends Controller
     }
     private function pengajuanListPage($query, Request $request)
     {
+        $visibility = $this->canHidePengajuan() ? $request->query('visibility', 'active') : 'active';
+        if ($visibility !== 'all') $query->where('is_hidden', $visibility === 'hidden' ? 1 : 0);
         if ($request->status === 'approved')
             $query->where('status', 'approved');
         if ($request->status === 'pending')
@@ -1118,6 +1155,7 @@ class PengajuanController extends Controller
 
     public function detail($id)
     {
+        abort_if(!$this->canHidePengajuan() && Pengajuan::whereKey($id)->where('is_hidden', 1)->exists(), 404);
         if (request()->query('mode') === 'full_edit') {
             return $this->fullEditDetail($id);
         }
@@ -1581,7 +1619,7 @@ class PengajuanController extends Controller
     public function vendorList(Request $request)
     {
         abort_unless($this->vendorFinance(), 403);
-        $q = Pengajuan::where('type_pengajuan', 'Director')->whereIn('id', DB::table('pengajuan_vendor')->select('pengajuan_id'));
+        $q = Pengajuan::where('is_hidden', 0)->where('type_pengajuan', 'Director')->whereIn('id', DB::table('pengajuan_vendor')->select('pengajuan_id'));
         if ($request->filled('pengajuan_id'))
             $q->where('id', $request->pengajuan_id);
         $totals = DB::table('pengajuan_divisi')->where('approval_status', '!=', 'rejected')->selectRaw('pengajuan_id, SUM(ROUND(qty * price,2)) AS total')->groupBy('pengajuan_id');
@@ -2130,7 +2168,7 @@ class PengajuanController extends Controller
     public function pendingMyApproval()
     {
         abort_unless(auth()->check(), 403);
-        $data = Pengajuan::where('status', 'pending')->whereHas('approvalSteps')->with('approvalSteps')->latest()->get()->filter(function ($p) {
+        $data = Pengajuan::where('is_hidden', 0)->where('status', 'pending')->whereHas('approvalSteps')->with('approvalSteps')->latest()->get()->filter(function ($p) {
             $s = $p->approvalSteps->sortBy('step_order')->first(fn($s) => $s->status !== 'approved');
             return $s && $s->status === 'pending' && $this->approvalNoteOwner($s, $p) === (int) auth()->id();
         })->values();

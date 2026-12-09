@@ -148,6 +148,9 @@
 
                         <option value="">-- Pilih --</option>
                         <option value="My Approval">My Approval</option>
+                        @if (auth()->check() && strtolower(trim((string) auth()->user()->role)) === 'it')
+                            <option value="IT Archive">IT Archive (All)</option>
+                        @endif
 
                         @if (auth()->user()?->hasAccess('pengajuan_all_divisi'))
                             <option value="All Divisi">All Divisi</option>
@@ -168,6 +171,9 @@
 
                     <input id="pg-search" type="search" class="form-control" style="width:320px;max-width:100%"
                         placeholder="Cari ID, nama pengaju, keterangan" aria-label="Cari pengajuan">
+                    @if (auth()->check() && strtolower(trim((string) auth()->user()->role)) === 'it')
+                        <select id="pg-visibility" class="form-control" style="width:130px"><option value="active">Aktif</option><option value="hidden">Hidden</option><option value="all">Semua</option></select>
+                    @endif
                     <!-- QR BUTTON -->
                     <div id="btn-qr"
                         style="
@@ -399,6 +405,7 @@
                     <tr>
                         <th>No</th>
                         <th>No Pengajuan</th>
+                        @if (auth()->check() && strtolower(trim((string) auth()->user()->role)) === 'it')<th>Hide</th>@endif
                         <th>Uploaded By</th>
                         <th>
                             <div style="display:flex;align-items:center;gap:6px;white-space:nowrap;">
@@ -3625,6 +3632,17 @@
                         Number(step.approver_user_id) === nwFactoryUserId));
             }
 
+            const nwCanHide = @json(auth()->check() && strtolower(trim((string) auth()->user()->role)) === 'it');
+            $('#pg-visibility').on('change', () => pgLoad(true));
+            $(document).on('change', '.nw-hide-pengajuan', function(e) {
+                e.stopPropagation();
+                const el = this, checked = el.checked;
+                el.disabled = true;
+                $.ajax({url: '/pengajuan/'+Number(el.dataset.id)+'/hidden', method:'POST', data:{is_hidden: checked ? 1 : 0, _token: @json(csrf_token())}})
+                    .done(() => pgLoad(true))
+                    .fail(xhr => { el.checked = !checked; Swal.fire('Gagal', xhr.responseJSON?.message || 'Gagal menyimpan status hide', 'error'); })
+                    .always(() => {el.disabled = false;});
+            });
             function pgLoad(reset = false) {
                 if (reset) {
                     pgVersion++;
@@ -3661,7 +3679,8 @@
                         type: type,
                         q: $('#pg-search').val(),
                         page: pgPage,
-                        status: $('#filter-status').val()
+                        status: $('#filter-status').val(),
+                        visibility: $('#pg-visibility').val() || 'active'
                     },
                     success: function(res) {
                         if (version !== pgVersion) return;
@@ -3762,6 +3781,7 @@
                                 <tr data-pengajuan-status="${item.status === 'approved' ? 'approved' : 'pending'}">
                                     <td>${lastData.length - res.length + i + 1}</td>
                                     <td>${nwListType==='payment_request'?`<small class="text-muted">${item.parent_pengajuan_id?'PR A-'+Number(item.parent_pengajuan_id):'Direct Nota'}</small><br>`:''}<b>A-${item.id}</b>${item.type_pengajuan==='All Divisi'&&item.request_type?`<br><small>${item.request_type==='purchase_request'?'PR':item.request_type==='photo_request'?'Take Foto Pengajuan':'Payment Request'}</small>`:''}</td>
+                                    ${nwCanHide ? `<td style="text-align:center"><input type="checkbox" class="nw-hide-pengajuan" data-id="${Number(item.id)}" ${Number(item.is_hidden)===1?'checked':''} aria-label="Hide A-${Number(item.id)}"></td>` : ''}
                                     <td>${item.user ? item.user.name : '-'}</td>
                                     <td>${statusHtml}</td><td>${nwPrEsc(({purchase_request:'Purchase Request',payment_request:'Payment Request',photo_request:'Take Foto Pengajuan'})[item.request_type]||item.type_pengajuan||'-')}</td><td><span title="${attrEsc(divisionName)}" style="display:block;width:140px;max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${nwPrEsc(divisionName)}</span></td><td><span title="${attrEsc(waitingFull)}" style="display:block;width:180px;max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${nwPrEsc(waitingShort)}</span></td><td>${item.type_pengajuan==='All Divisi'||item.type_pengajuan==='Director'?`<button type="button" class="btn btn-link p-0 nw-payment-see" data-id="${Number(item.id)}">See Details</button>`:'-'}</td>
                                     <td style="min-width:120px;max-width:260px;white-space:normal;overflow-wrap:anywhere;">${$('<div>').text(item.keterangan || '-').html()}</td>
@@ -4835,7 +4855,7 @@
 
                             contentHtml += `
                     <tr class="row-inv"
-                        onclick="handleTap(${d.id}, this, ${Number(d.source_director_id || 0)}, ${Number(res.id)})">
+                        onclick="if (!event.target.closest('.nw-fin-price')) handleTap(${d.id}, this, ${Number(d.source_director_id || 0)}, ${Number(res.id)})">
 
                         <td>${d.no}</td>
                         <td>${d.date}</td>

@@ -2030,3 +2030,4 @@ Route::get('/cek-php', function () {
         'memory_limit' => ini_get('memory_limit'),
     ]);
 })->middleware('auth');
+Route::post('/pengajuan/{id}/hidden', [PengajuanController::class, 'setHidden'])->middleware('auth');
