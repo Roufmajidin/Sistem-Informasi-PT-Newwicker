@@ -1125,6 +1125,15 @@ class PengajuanController extends Controller
         return 'data:' . $mime . ';base64,' . base64_encode($bytes);
     }
 
+    // Resolve the assigned approver's master signature, only after approval.
+    private function allDivisiSignatureUrl(int $uid, $step): ?string
+    {
+        if ($uid <= 0 || $step->status !== 'approved')
+            return null;
+        $signatureId = DB::table('signatures')->where('user_id', $uid)->value('id');
+        return $signatureId ? route('signature.image', ['signature' => $signatureId], false) : null;
+    }
+
     // Lightweight payload exclusively for the full Edit form.
     private function fullEditDetail($id)
     {
@@ -1169,6 +1178,16 @@ class PengajuanController extends Controller
             'approvalSteps.user:id,name,email', // 🔥 FIX
         ])->findOrFail($id);
 
+        if ($data->type_pengajuan === 'All Divisi') {
+            $viewer = auth()->user();
+            abort_unless($viewer, 403);
+            $viewerDivisi = $viewer->karyawan?->divisi_id;
+            abort_unless($this->canHidePengajuan()
+                || (int) $data->user_id === (int) $viewer->id
+                || in_array((int) $viewerDivisi, [25, 26, 38, 32, 46, 37], true)
+                || $data->approvalSteps->contains(fn($step) => (int) $step->approver_user_id === (int) $viewer->id), 403);
+        }
+
         if (in_array($data->request_type, ['purchase_request', 'payment_request', 'reimbursement', 'photo_request'], true)) {
             $dynamic = $data->approvalSteps->whereNotNull('approver_user_id')->sortBy('step_order')->values();
             if ($dynamic->isNotEmpty()) {
@@ -1183,8 +1202,9 @@ class PengajuanController extends Controller
                     $actor = (int) $st->acted_by_user_id;
                     $canViewSignature = $this->vendorFinance() || (int) $data->user_id === (int) auth()->id()
                         || $dynamic->contains(fn($step) => (int) $step->approver_user_id === (int) auth()->id());
-                    $st->setAttribute('dynamic_signature', $canViewSignature && $signer > 0
-                        ? $this->directorSignatureData($signer, $st) : null);
+                    $st->setAttribute('dynamic_signature', $data->type_pengajuan === 'All Divisi'
+                        ? $this->allDivisiSignatureUrl($signer, $st)
+                        : ($canViewSignature && $signer > 0 ? $this->directorSignatureData($signer, $st) : null));
 
                     $st->setAttribute('dynamic_can', $data->status === 'pending' && $next?->id === $st->id && ((int) $st->approver_user_id === (int) auth()->id()));
                 }
@@ -1340,6 +1360,8 @@ class PengajuanController extends Controller
                     }
                 }
                 $step->setAttribute('assigned_signature', $signatureId ? route('signature.image', ['signature' => $signatureId], false) : null);
+            } elseif ($data->type_pengajuan === 'All Divisi') {
+                $step->setAttribute('assigned_signature', $this->allDivisiSignatureUrl((int) $step->approver_user_id, $step));
             } else {
                 $step->setAttribute('assigned_signature', $maySee ? $this->directorSignatureData($signatureOwner, $step) : null);
             }
@@ -1367,7 +1389,7 @@ class PengajuanController extends Controller
         }
         if ($data->type_pengajuan === 'Finance') {
             $data->setAttribute('can_finance_item_approve', $data->approvalSteps->contains(fn($s) => strtolower(trim($s->step_name)) === 'approve by' && $s->can_approve));
-            $data->setAttribute('has_finance_decisions', $data->details->contains(fn($r) => in_array($r->approval_status, ['approved','rejected'], true)));
+            $data->setAttribute('has_finance_decisions', $data->details->contains(fn($r) => in_array($r->approval_status, ['approved', 'rejected'], true)));
             if ($data->has_finance_decisions) {
                 $data->setAttribute('can_edit_finance_price', false);
                 $data->setAttribute('can_delete_finance_detail', false);
@@ -1855,7 +1877,7 @@ class PengajuanController extends Controller
             abort_unless($this->vendorFinance(), 403);
             abort_unless(in_array($next->status, ['pending', 'rejected'], true), 422);
             $row = PengajuanDetail::where('pengajuan_id', $parentId)->whereKey($v['detail_id'])->lockForUpdate()->firstOrFail();
-            abort_if(DB::table('pengajuan_details')->where('pengajuan_id', $parentId)->whereIn('approval_status', ['approved','rejected'])->exists(), 422, 'Keputusan item sudah tersimpan');
+            abort_if(DB::table('pengajuan_details')->where('pengajuan_id', $parentId)->whereIn('approval_status', ['approved', 'rejected'])->exists(), 422, 'Keputusan item sudah tersimpan');
             abort_if((float) $row->qty <= 0, 422, 'Item hold tidak dapat diubah');
             foreach (['pengajuan_vendor', 'kreditor_mutasi'] as $table) {
                 abort_if(DB::table($table)->where('finance_detail_id', $row->id)->exists(), 422, 'Item terhubung pembayaran. Revisi dari sumber pembayaran.');
@@ -1945,7 +1967,7 @@ class PengajuanController extends Controller
                     $choice = $choices[$item->id] ?? [];
                     $decision = $choice['status'] ?? '';
                     $remark = $choice['remark'] ?? '';
-                    if (!in_array($decision, ['approved','rejected'], true) || !is_string($remark) || mb_strlen($remark) > 2000) {
+                    if (!in_array($decision, ['approved', 'rejected'], true) || !is_string($remark) || mb_strlen($remark) > 2000) {
                         DB::rollBack();
                         return response()->json(['message' => 'Keputusan item tidak valid'], 422);
                     }
@@ -1953,11 +1975,11 @@ class PengajuanController extends Controller
                     DB::table('pengajuan_details')->where('id', $item->id)->update(['approval_status' => $decision, 'approval_remark' => $decision === 'rejected' ? trim($remark) : null, 'approved_by' => auth()->id(), 'approved_at' => now()]);
                 }
                 if (!$acc) {
-                    DB::table('pengajuan_approval_steps')->where('id', $id)->update(['status'=>'rejected','acted_by_user_id'=>auth()->id(),'approved_at'=>now(),'updated_at'=>now()]);
-                    DB::table('pengajuans')->where('id', $parent->id)->update(['status'=>'rejected']);
+                    DB::table('pengajuan_approval_steps')->where('id', $id)->update(['status' => 'rejected', 'acted_by_user_id' => auth()->id(), 'approved_at' => now(), 'updated_at' => now()]);
+                    DB::table('pengajuans')->where('id', $parent->id)->update(['status' => 'rejected']);
                     $this->scheduleApprovalNotice((int) $parent->id, 'next');
                     DB::commit();
-                    return response()->json(['success'=>true,'message'=>'Seluruh item ditolak']);
+                    return response()->json(['success' => true, 'message' => 'Seluruh item ditolak']);
                 }
             }
             if ($parent->type_pengajuan === 'Director') {
@@ -2425,7 +2447,7 @@ class PengajuanController extends Controller
             $result = DB::transaction(function () use ($id, $detailId, &$paths) {
                 $parent = Pengajuan::whereKey($id)->lockForUpdate()->firstOrFail();
                 abort_unless($this->canDeleteFinanceDetail() && $parent->type_pengajuan === 'Finance', 403, 'Hanya role Finance / Finance ACC yang dapat menghapus item Finance');
-                abort_if(DB::table('pengajuan_details')->where('pengajuan_id', $id)->whereIn('approval_status', ['approved','rejected'])->exists(), 422, 'Keputusan item sudah tersimpan');
+                abort_if(DB::table('pengajuan_details')->where('pengajuan_id', $id)->whereIn('approval_status', ['approved', 'rejected'])->exists(), 422, 'Keputusan item sudah tersimpan');
                 $rows = PengajuanDetail::where('pengajuan_id', $id)->lockForUpdate()->get();
                 $detail = $rows->firstWhere('id', $detailId);
                 abort_unless($detail, 404, 'Item tidak ditemukan');
