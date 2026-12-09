@@ -1044,7 +1044,8 @@ class PengajuanController extends Controller
     private function pengajuanListPage($query, Request $request)
     {
         $visibility = $this->canHidePengajuan() ? $request->query('visibility', 'active') : 'active';
-        if ($visibility !== 'all') $query->where('is_hidden', $visibility === 'hidden' ? 1 : 0);
+        if ($visibility !== 'all')
+            $query->where('is_hidden', $visibility === 'hidden' ? 1 : 0);
         if ($request->status === 'approved')
             $query->where('status', 'approved');
         if ($request->status === 'pending')
@@ -1834,27 +1835,27 @@ class PengajuanController extends Controller
             abort_unless($parent->type_pengajuan === 'Finance' && $parent->status === 'pending', 422, 'Pengajuan tidak pending');
             $steps = PengajuanApprovalStep::where('pengajuan_id', $parentId)->orderBy('step_order')->lockForUpdate()->get();
             $next = $steps->first(fn($s) => $s->status !== 'approved');
-            abort_unless($next && (int)$next->id === (int)$stepId, 422, 'Refresh pengajuan: step berubah');
+            abort_unless($next && (int) $next->id === (int) $stepId, 422, 'Refresh pengajuan: step berubah');
             if ($v['finance_action'] === 'reject') {
-                abort_unless($this->approvalNoteOwner($next, $parent) === (int)auth()->id() && $next->status === 'pending', 403);
+                abort_unless($this->approvalNoteOwner($next, $parent) === (int) auth()->id() && $next->status === 'pending', 403);
                 abort_if(trim($v['note']) === '', 422, 'Alasan reject wajib diisi');
-                DB::table('pengajuan_approval_steps')->where('id', $stepId)->update(['status'=>'rejected','note'=>trim($v['note']),'acted_by_user_id'=>auth()->id(),'approved_at'=>null,'updated_at'=>now()]);
-                return response()->json(['success'=>true]);
+                DB::table('pengajuan_approval_steps')->where('id', $stepId)->update(['status' => 'rejected', 'note' => trim($v['note']), 'acted_by_user_id' => auth()->id(), 'approved_at' => null, 'updated_at' => now()]);
+                return response()->json(['success' => true]);
             }
             abort_unless($this->vendorFinance(), 403);
-            abort_unless(in_array($next->status, ['pending','rejected'], true), 422);
+            abort_unless(in_array($next->status, ['pending', 'rejected'], true), 422);
             $row = PengajuanDetail::where('pengajuan_id', $parentId)->whereKey($v['detail_id'])->lockForUpdate()->firstOrFail();
-            abort_if((float)$row->qty <= 0, 422, 'Item hold tidak dapat diubah');
-            foreach (['pengajuan_vendor','kreditor_mutasi'] as $table) {
+            abort_if((float) $row->qty <= 0, 422, 'Item hold tidak dapat diubah');
+            foreach (['pengajuan_vendor', 'kreditor_mutasi'] as $table) {
                 abort_if(DB::table($table)->where('finance_detail_id', $row->id)->exists(), 422, 'Item terhubung pembayaran. Revisi dari sumber pembayaran.');
             }
-            abort_if(round((float)$row->harga_satuan,2) === round((float)$v['price'],2), 422, 'Harga belum berubah');
-            DB::table('pengajuan_details')->where('id',$row->id)->update(['harga_satuan'=>$v['price'],'total_harga'=>round($row->qty*$v['price'],2),'updated_at'=>now()]);
+            abort_if(round((float) $row->harga_satuan, 2) === round((float) $v['price'], 2), 422, 'Harga belum berubah');
+            DB::table('pengajuan_details')->where('id', $row->id)->update(['harga_satuan' => $v['price'], 'total_harga' => round($row->qty * $v['price'], 2), 'updated_at' => now()]);
             if ($next->status === 'rejected') {
-                DB::table('pengajuan_approval_steps')->where('id',$stepId)->update(['status'=>'pending','updated_at'=>now()]);
-                $this->scheduleApprovalNotice((int)$parentId, 'next', ':revision:'.Str::uuid());
+                DB::table('pengajuan_approval_steps')->where('id', $stepId)->update(['status' => 'pending', 'updated_at' => now()]);
+                $this->scheduleApprovalNotice((int) $parentId, 'next', ':revision:' . Str::uuid());
             }
-            return response()->json(['success'=>true]);
+            return response()->json(['success' => true]);
         }, 3);
     }
 
@@ -2101,7 +2102,7 @@ class PengajuanController extends Controller
         abort_unless($parent->type_pengajuan === 'Finance', 404);
         abort_unless(auth()->check() && ($this->vendorFinance()
             || (int) $parent->user_id === (int) auth()->id()
-            || $parent->approvalSteps()->where('user_id', auth()->id())->exists()), 403);
+            || $parent->approvalSteps()->where('approver_user_id', auth()->id())->exists()), 403);
         abort_unless(Storage::disk('public')->exists($file->file_path), 404);
         return Storage::disk('public')->response($file->file_path);
     }
