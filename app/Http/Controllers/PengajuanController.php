@@ -1339,22 +1339,26 @@ class PengajuanController extends Controller
         $maySee = $this->vendorFinance() || (int) $data->user_id === (int) auth()->id() || $data->approvalSteps->contains(fn($s) => $this->approvalNoteOwner($s, $data) === (int) auth()->id());
         foreach ($data->approvalSteps as $step) {
             $owner = $this->approvalNoteOwner($step, $data);
-            // Legacy Finance: Made By is the recorded creator; never infer other signers by name.
             $signatureOwner = $owner;
-            if (
-                $data->type_pengajuan === 'Finance' && !$signatureOwner &&
-                (int) $step->step_order === 1 && $step->step_name === 'Made By'
-            ) {
-                $signatureOwner = (int) $data->user_id;
-            }
             if ($data->type_pengajuan === 'Finance') {
-                // Use the same image endpoint as Master Signature, only for approved steps.
+                // Display only: historical signer resolution must not change approval permissions.
+                $signatureOwner = (int) $step->approver_user_id;
+                if (!$signatureOwner) {
+                    $name = trim((string) $step->user_name);
+                    if ($name !== '') {
+                        $matches = User::query()->whereRaw('LOWER(TRIM(name)) = LOWER(?)', [$name])
+                            ->limit(2)->pluck('id');
+                        if ($matches->count() === 1) {
+                            $signatureOwner = (int) $matches->first();
+                        }
+                    }
+                }
                 $signatureId = null;
                 if ($maySee && $step->status === 'approved') {
-                    // Do not attribute a historical approval to a different recorded actor.
                     $actor = (int) $step->acted_by_user_id;
-                    if ($actor > 0 && $actor !== $signatureOwner)
+                    if ($actor > 0 && $actor !== $signatureOwner) {
                         $signatureOwner = 0;
+                    }
                     if ($signatureOwner > 0) {
                         $signatureId = DB::table('signatures')->where('user_id', $signatureOwner)->value('id');
                     }
