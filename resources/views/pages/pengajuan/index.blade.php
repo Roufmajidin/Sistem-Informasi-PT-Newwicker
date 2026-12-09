@@ -5451,7 +5451,7 @@
                 <
                 /div><div>Final ACC: <b style="color:#198754">${money(rows.filter(r=>r.approval_status==='approved').reduce((a,r)=>a+Number(r.total||0),0))}</b >
                 <
-                /div>${res.can_reviewer2||res.can_item_approve ? '<div class="director-live-total">Selected ACC: Rp 0 | Reject: Rp 0</div >
+                /div>${(res.can_reviewer2 || res.can_item_approve) ? '<div class="director-live-total">Selected ACC: Rp 0 | Reject: Rp 0</div>' : ''} ? '<div class="director-live-total">Selected ACC: Rp 0 | Reject: Rp 0</div >
                 ' : '
                 '}</div>`;
                         contentHtml +=
