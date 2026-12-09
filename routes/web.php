@@ -2018,3 +2018,15 @@ Route::middleware('auth')->prefix('pre-production-samples')->name('pre-productio
 Route::get('/cad-article-search', [\App\Http\Controllers\CadController::class, 'searchArticles'])->middleware('auth');
 Route::post('/cad-article-update', [\App\Http\Controllers\CadController::class, 'updateArticle'])->middleware('auth');
 \Illuminate\Support\Facades\Route::middleware('auth')->get('/hutang', [\App\Http\Controllers\KreditorController::class, 'hutang'])->name('hutang.index');
+Route::get('/cek-php', function () {
+    return response()->json([
+        'php_version' => PHP_VERSION,
+        'php_sapi' => PHP_SAPI,
+        'php_ini' => php_ini_loaded_file(),
+        'php_ini_scanned' => php_ini_scanned_files(),
+        'max_file_uploads' => ini_get('max_file_uploads'),
+        'upload_max_filesize' => ini_get('upload_max_filesize'),
+        'post_max_size' => ini_get('post_max_size'),
+        'memory_limit' => ini_get('memory_limit'),
+    ]);
+})->middleware('auth');
