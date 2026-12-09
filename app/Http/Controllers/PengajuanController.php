@@ -308,7 +308,8 @@ class PengajuanController extends Controller
                     'images' => 'nullable|array|max:40',
                     'images.*' => 'required|image|max:10240',
                 ]);
-                $directorDivisi = Divisi::whereRaw('UPPER(TRIM(nama)) = ?', ['DIREKTUR'])->first();
+                $directorDivisi = Divisi::whereRaw('UPPER(TRIM(nama)) = ?', ['DIREKTUR'])->first()
+                    ?? Divisi::whereRaw('UPPER(TRIM(nama)) = ?', ['DIRECTOR'])->first();
                 if (!$directorDivisi) {
                     throw \Illuminate\Validation\ValidationException::withMessages(['divisi_id' => 'Divisi DIREKTUR belum tersedia.']);
                 }
@@ -1364,6 +1365,14 @@ class PengajuanController extends Controller
             $step->setAttribute('approval_note', $step->note ?? $step->director_note ?? '');
             $step->setAttribute('can_edit_note', auth()->check() && $this->approvalNoteOwner($step, $data) === (int) auth()->id());
         }
+        if ($data->type_pengajuan === 'Finance') {
+            $data->setAttribute('can_finance_item_approve', $data->approvalSteps->contains(fn($s) => strtolower(trim($s->step_name)) === 'approve by' && $s->can_approve));
+            $data->setAttribute('has_finance_decisions', $data->details->contains(fn($r) => in_array($r->approval_status, ['approved','rejected'], true)));
+            if ($data->has_finance_decisions) {
+                $data->setAttribute('can_edit_finance_price', false);
+                $data->setAttribute('can_delete_finance_detail', false);
+            }
+        }
         $data->setAttribute('can_approver_edit', $this->canApproverEdit($data, $data->approvalSteps));
         return response()->json($data);
     }
@@ -1846,6 +1855,7 @@ class PengajuanController extends Controller
             abort_unless($this->vendorFinance(), 403);
             abort_unless(in_array($next->status, ['pending', 'rejected'], true), 422);
             $row = PengajuanDetail::where('pengajuan_id', $parentId)->whereKey($v['detail_id'])->lockForUpdate()->firstOrFail();
+            abort_if(DB::table('pengajuan_details')->where('pengajuan_id', $parentId)->whereIn('approval_status', ['approved','rejected'])->exists(), 422, 'Keputusan item sudah tersimpan');
             abort_if((float) $row->qty <= 0, 422, 'Item hold tidak dapat diubah');
             foreach (['pengajuan_vendor', 'kreditor_mutasi'] as $table) {
                 abort_if(DB::table($table)->where('finance_detail_id', $row->id)->exists(), 422, 'Item terhubung pembayaran. Revisi dari sumber pembayaran.');
@@ -1923,6 +1933,33 @@ class PengajuanController extends Controller
             // =========================
             // 🔥 APPROVE STEP
             // =========================
+            if ($parent->type_pengajuan === 'Finance' && strtolower(trim($step->step_name)) === 'approve by') {
+                $items = DB::table('pengajuan_details')->where('pengajuan_id', $parent->id)->where('qty', '>', 0)->lockForUpdate()->get();
+                $choices = request()->input('finance_item_decisions', []);
+                if (!is_array($choices) || count($choices) !== $items->count() || $items->isEmpty()) {
+                    DB::rollBack();
+                    return response()->json(['message' => 'Pilih ACC atau Reject setiap item non-hold'], 422);
+                }
+                $acc = 0;
+                foreach ($items as $item) {
+                    $choice = $choices[$item->id] ?? [];
+                    $decision = $choice['status'] ?? '';
+                    $remark = $choice['remark'] ?? '';
+                    if (!in_array($decision, ['approved','rejected'], true) || !is_string($remark) || mb_strlen($remark) > 2000) {
+                        DB::rollBack();
+                        return response()->json(['message' => 'Keputusan item tidak valid'], 422);
+                    }
+                    $acc += (int) ($decision === 'approved');
+                    DB::table('pengajuan_details')->where('id', $item->id)->update(['approval_status' => $decision, 'approval_remark' => $decision === 'rejected' ? trim($remark) : null, 'approved_by' => auth()->id(), 'approved_at' => now()]);
+                }
+                if (!$acc) {
+                    DB::table('pengajuan_approval_steps')->where('id', $id)->update(['status'=>'rejected','acted_by_user_id'=>auth()->id(),'approved_at'=>now(),'updated_at'=>now()]);
+                    DB::table('pengajuans')->where('id', $parent->id)->update(['status'=>'rejected']);
+                    $this->scheduleApprovalNotice((int) $parent->id, 'next');
+                    DB::commit();
+                    return response()->json(['success'=>true,'message'=>'Seluruh item ditolak']);
+                }
+            }
             if ($parent->type_pengajuan === 'Director') {
                 $ordered = PengajuanApprovalStep::where('pengajuan_id', $parent->id)->orderBy('step_order')->lockForUpdate()->get();
                 if ($ordered->get(1)?->id == $step->id && $ordered->last()->id != $step->id) {
@@ -2388,6 +2425,7 @@ class PengajuanController extends Controller
             $result = DB::transaction(function () use ($id, $detailId, &$paths) {
                 $parent = Pengajuan::whereKey($id)->lockForUpdate()->firstOrFail();
                 abort_unless($this->canDeleteFinanceDetail() && $parent->type_pengajuan === 'Finance', 403, 'Hanya role Finance / Finance ACC yang dapat menghapus item Finance');
+                abort_if(DB::table('pengajuan_details')->where('pengajuan_id', $id)->whereIn('approval_status', ['approved','rejected'])->exists(), 422, 'Keputusan item sudah tersimpan');
                 $rows = PengajuanDetail::where('pengajuan_id', $id)->lockForUpdate()->get();
                 $detail = $rows->firstWhere('id', $detailId);
                 abort_unless($detail, 404, 'Item tidak ditemukan');

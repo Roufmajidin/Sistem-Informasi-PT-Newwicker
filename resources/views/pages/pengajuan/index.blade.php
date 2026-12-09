@@ -4777,6 +4777,7 @@
                         contentHtml += '</div>';
                     }
                     else if (res.type_pengajuan === 'Finance') {
+                        const finDecision = res.can_finance_item_approve || res.has_finance_decisions;
                         const canDeleteRow = res.can_delete_finance_detail === true;
                         if (res.can_append_finance === true) contentHtml +=
                             `<div class="mb-2 d-flex" style="gap:8px;flex-wrap:wrap"><button type="button" class="btn btn-outline-primary fe-open" data-mode="draft" data-id="${res.id}">View Draft Finance</button></div>`;
@@ -4796,6 +4797,7 @@
                                                 <th>Nama Barang/Item/Jasa</th>
                                                 <th>QTY</th>
                                                 <th>Estimasi Harga Satuan</th>
+                                                ${finDecision ? `<th>Approval Decision ${res.can_finance_item_approve ? '<button type="button" class="btn btn-sm btn-light nw-fin-check-all">✓ Check All</button> <button type="button" class="btn btn-sm btn-light nw-fin-uncheck-all">Uncheck All</button>' : ''}</th>` : ''}
                                                 <th>Total Harga</th>
                                             </tr>
                                         </thead>
@@ -4855,7 +4857,7 @@
 
                             contentHtml += `
                     <tr class="row-inv"
-                        onclick="if (!event.target.closest('.nw-fin-price')) handleTap(${d.id}, this, ${Number(d.source_director_id || 0)}, ${Number(res.id)})">
+                        onclick="if (!event.target.closest('.nw-fin-price,.nw-fin-choice')) handleTap(${d.id}, this, ${Number(d.source_director_id || 0)}, ${Number(res.id)})">
 
                         <td>${d.no}</td>
                         <td>${d.date}</td>
@@ -4865,6 +4867,7 @@
                         <td><div style="display:flex;align-items:center;gap:8px">${canDeleteRow ? `<button type="button" class="btn-delete-finance-row" style="flex:0 0 auto;display:inline-block;background:#fff;color:#b91c1c;border:1px solid #b91c1c;padding:4px 7px;cursor:pointer;font-size:12px" title="Hapus item" aria-label="Hapus item" data-parent="${res.id}" data-detail="${d.id}" data-allowed="${canDeleteRow ? '1' : '0'}" onclick="event.stopPropagation(); window.deleteFinanceRowAction(this)" ondblclick="event.stopPropagation()">Hapus</button>` : ''}<span>${vpEsc(d.nama_barang)}</span>${financeImageBadge(d.attachment_count)}</div></td>
                         <td>${d.qty}</td>
                         <td>${formatRupiah(d.harga_satuan)} ${res.can_edit_finance_price && Number(d.qty)>0 && (res.approval_steps||[]).some(s=>s.status!=='approved') ? `<button type="button" class="btn btn-sm btn-outline-primary nw-fin-price" data-parent="${Number(res.id)}" data-step="${Number((res.approval_steps||[]).find(s=>s.status!=='approved').id)}" data-row="${Number(d.id)}" data-price="${Number(d.harga_satuan)}">Edit</button>`:''}</td>
+                        ${finDecision ? `<td class="nw-fin-choice" data-row="${Number(d.id)}" data-total="${harga}" data-status="${d.approval_status || 'pending'}" ondblclick="event.stopPropagation()">${Number(d.qty)<=0 ? 'Hold' : res.can_finance_item_approve ? `<button type="button" class="btn btn-sm btn-outline-success nw-fin-decision" data-status="approved">✓</button> <button type="button" class="btn btn-sm btn-outline-danger nw-fin-decision" data-status="rejected">✕</button><input class="form-control form-control-sm nw-fin-remark" maxlength="2000" placeholder="Remark (opsional)" style="display:none;margin-top:5px">` : `<b>${vpEsc(d.approval_status||'pending')}</b><div>${vpEsc(d.approval_remark||'')}</div>`}</td>` : ''}
                         <td>${formatRupiah(harga)}</td>
 
                     </tr>
@@ -4885,7 +4888,7 @@
                             font-weight:bold;
                         ">
 
-                            <td colspan="8"
+                            <td colspan="${finDecision?9:8}"
                                 style="
                                     text-align:right;
                                     padding:18px;
@@ -4916,14 +4919,14 @@
                         // 🔥 FOOTER GRAND TOTAL
                         // =========================
                         if (res.can_append_finance === true) contentHtml +=
-                            `<tr id="fe-inline-controls" data-id="${Number(res.id)}"><td colspan="10"><button type="button" class="btn btn-sm btn-outline-primary" id="fe-inline-add">+ Add Row</button> <button type="button" class="btn btn-sm btn-success" id="fe-inline-save" style="display:none">Simpan Baris</button></td></tr>`;
+                            `<tr id="fe-inline-controls" data-id="${Number(res.id)}"><td colspan="${finDecision?11:10}"><button type="button" class="btn btn-sm btn-outline-primary" id="fe-inline-add">+ Add Row</button> <button type="button" class="btn btn-sm btn-success" id="fe-inline-save" style="display:none">Simpan Baris</button></td></tr>`;
                         let grandTotal = total;
                         let onHold = finalDetails.reduce((sum, d) => sum + (Number(d.qty) === 0 ? Number(d.total_harga ||
                             0) : 0), 0);
 
                         contentHtml += `
             <tr style="background:#111; color:#fff;">
-                <td colspan="10"
+                <td colspan="${finDecision?11:10}"
                     style="
                         text-align:right;
                         padding:25px 20px;
@@ -4934,6 +4937,7 @@
                         font-weight:bold;
                     ">
                         ${formatRupiah(grandTotal)}
+                    ${finDecision ? `<div class="nw-fin-totals" style="font-size:16px">ACC: ${formatRupiah(finalDetails.filter(d=>d.approval_status==='approved').reduce((a,d)=>a+Number(d.total_harga||0),0))} | Reject: ${formatRupiah(finalDetails.filter(d=>d.approval_status==='rejected').reduce((a,d)=>a+Number(d.total_harga||0),0))}</div>` : ''}
                     </div>
 
                     <div style="
@@ -5498,9 +5502,24 @@
                 } catch(xhr) { Swal.fire('Gagal',xhr.responseJSON?.message||'Tidak dapat menyimpan','error'); }
                 finally {button.disabled=false;}
             });
+            function nwFinDecision(box, status) {
+                box.attr('data-status',status);
+                box.find('.nw-fin-decision').each(function(){const color=this.dataset.status==='approved'?'success':'danger';$(this).removeClass('btn-success btn-danger btn-outline-success btn-outline-danger').addClass('btn-'+(this.dataset.status===status?'':'outline-')+color);});
+                box.find('.nw-fin-remark').toggle(status==='rejected');
+                if(status!=='rejected') box.find('.nw-fin-remark').val('');
+                let acc=0, reject=0;
+                $('#view-content .nw-fin-choice').each(function(){if(this.dataset.status==='approved')acc+=Number(this.dataset.total);if(this.dataset.status==='rejected')reject+=Number(this.dataset.total);});
+                $('#view-content .nw-fin-totals').text('ACC: '+formatRupiah(acc)+' | Reject: '+formatRupiah(reject));
+            }
+            $(document).on('click','.nw-fin-decision',function(){nwFinDecision($(this).closest('.nw-fin-choice'),this.dataset.status);});
+            $(document).on('click','.nw-fin-check-all',function(){$('#view-content .nw-fin-choice').has('.nw-fin-decision').each(function(){nwFinDecision($(this),'approved');});});
+            $(document).on('click','.nw-fin-uncheck-all',function(){$('#view-content .nw-fin-choice').has('.nw-fin-decision').each(function(){nwFinDecision($(this),'pending');});});
             $(document).on('click', '.btn-approve', function() {
 
                 let id = $(this).data('id');
+                const finRows = $('#view-content .nw-fin-choice').has('.nw-fin-decision');
+                if(finRows.toArray().some(el=>!['approved','rejected'].includes(el.dataset.status))){Swal.fire('Lengkapi keputusan','Pilih ACC atau Reject setiap item','warning');return;}
+                const financeDecisions = Object.fromEntries(finRows.map(function(){return [this.dataset.row,{status:this.dataset.status,remark:$(this).find('.nw-fin-remark').val()||''}];}).get());
 
                 Swal.fire({
                     title: 'Approve Pengajuan?',
@@ -5516,6 +5535,7 @@
                     if (result.isConfirmed) {
 
                         $.post('/pengajuan/approve/' + id, {
+                                finance_item_decisions: financeDecisions,
                                 item_decisions: Object.fromEntries($('.director-choice').map(function() {
                                     const id = $(this).data('row');
                                     return [
