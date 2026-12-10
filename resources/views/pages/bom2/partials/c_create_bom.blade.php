@@ -836,6 +836,10 @@
 
             <div class="bom-main-actions">
 
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-production-undo" disabled>
+                    <i class="fa fa-undo"></i> Undo Delete (Ctrl + Z)
+                </button>
+
                 <button type="button" class="btn btn-primary btn-sm" id="btn-add-header">
                     <i class="fa fa-plus"></i>
                     Add Header
@@ -1724,16 +1728,58 @@
         initSortable();
         saveDraft();
     });
+    // Production BOM: keep the actual detached nodes, including live input values.
+    const productionUndoHistory = [];
+    function productionUndoRefresh() {
+        $('#btn-production-undo').prop('disabled', !productionUndoHistory.length);
+    }
+    function productionUndoRemove(node) {
+        const el = node[0];
+        if (!el || !el.parentNode) return;
+        const parent = el.parentNode;
+        productionUndoHistory.push({node, parent, next: el.nextSibling,
+            index: Array.prototype.indexOf.call(parent.children, el)});
+        node.detach();
+        if (productionUndoHistory.length > 50) productionUndoHistory.shift().node.remove();
+        productionUndoRefresh();
+        updateSummary();
+        updateTotalHpp();
+        saveDraft();
+        if (typeof markBomDirty === 'function') markBomDirty();
+        if (document.activeElement instanceof HTMLElement) document.activeElement.blur();
+    }
+    function productionUndoRestore() {
+        while (productionUndoHistory.length) {
+            const entry = productionUndoHistory.pop();
+            if (!entry.parent.isConnected) { entry.node.remove(); continue; }
+            const anchor = entry.next && entry.next.parentNode === entry.parent
+                ? entry.next : entry.parent.children[entry.index] || null;
+            entry.parent.insertBefore(entry.node[0], anchor);
+            productionUndoRefresh();
+            updateSummary();
+            updateTotalHpp();
+            saveDraft();
+            if (typeof markBomDirty === 'function') markBomDirty();
+            return true;
+        }
+        productionUndoRefresh();
+        return false;
+    }
+    $('#btn-production-undo').on('click', productionUndoRestore);
+    document.addEventListener('keydown', function(e) {
+        if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.repeat ||
+            e.key.toLowerCase() !== 'z' || !productionUndoHistory.length) return;
+        if (!$('#btn-production-undo').is(':visible') || $('.modal.show, .modal.in, .swal2-container').length) return;
+        if ($(e.target).closest('input, textarea, select, [contenteditable]:not([contenteditable="false"])').length) return;
+        if (productionUndoRestore()) e.preventDefault();
+    }, true);
+
     // REMOVE HEADER
     $(document).on(
         'click',
         '.btn-remove-header',
         function() {
-            $(this)
-                .closest('.bom-section')
-                .remove();
-            updateSummary();
-            saveDraft();
+            productionUndoRemove($(this).closest('.bom-section'));
         });
     // ADD CHILD
     $(document).on(
@@ -1857,9 +1903,7 @@
 
         '.btn-remove-child',
         function() {
-            $(this)
-                .closest('tr')
-                .remove();
+            productionUndoRemove($(this).closest('tr'));
         });
     updateSummary();
     $(document).on(
@@ -1867,11 +1911,7 @@
         '.btn-remove-sub-price',
         function() {
 
-            $(this)
-                .closest('tr')
-                .remove();
-            updateSummary();
-            saveDraft();
+            productionUndoRemove($(this).closest('tr'));
 
         }
     );
@@ -2174,6 +2214,8 @@
 
         $('[name="loadability_pcs"]').val(draft.loadability_pcs || '');
         $('[name="loadability_cbm"]').val(draft.loadability_cbm || '');
+        productionUndoHistory.splice(0).forEach(entry => entry.node.remove());
+        productionUndoRefresh();
         $('#bom-sections').html('');
 
         draft.groups.forEach(function(group) {

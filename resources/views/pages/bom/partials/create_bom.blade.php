@@ -768,6 +768,7 @@
 
             <div class="bom-main-actions">
 
+                <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-undo-child" disabled title="Ctrl + Z">Undo Delete (Ctrl + Z)</button>
                 <button type="button" class="btn btn-primary btn-sm" id="btn-add-header">
                     <i class="fa fa-plus"></i>
                     Add Header
@@ -1376,10 +1377,10 @@
         'click',
         '.btn-remove-header',
         function() {
-            $(this)
-                .closest('.bom-section')
-                .remove();
+            const section = $(this).closest('.bom-section');
+            if (!bomRememberDelete(section, 'header')) return;
             updateSummary();
+            updateTotalHpp();
             saveDraft();
         });
     // ADD CHILD
@@ -1497,28 +1498,73 @@
 
         }
     );
-    // REMOVE CHILD
-    $(document).on(
-        'click',
-
-        '.btn-remove-child',
-        function() {
-            $(this)
-                .closest('tr')
-                .remove();
+    // REMOVE CHILD + UNDO: preserve the original row and its live input values.
+    var bomChildUndo = [];
+    function bomUndoButtonState() {
+        $('#btn-undo-child').prop('disabled', !bomChildUndo.some(function(item) {
+            return document.contains(item.parent);
+        }));
+    }
+    function bomRememberDelete(row, kind) {
+        const parent = row.parent()[0];
+        if (!row.length || !parent) return false;
+        bomChildUndo.push({row: row, kind: kind, parent: parent, next: row.next()[0],
+            previous: row.prev()[0], index: row.index()});
+        if (bomChildUndo.length > 50) bomChildUndo.shift();
+        row.detach();
+        bomUndoButtonState();
+        $('#btn-undo-child').trigger('focus');
+        return true;
+    }
+    $(document).on('click', '.btn-remove-child', function() {
+        if (!bomRememberDelete($(this).closest('tr'), 'child')) return;
+        updateSummary();
+        updateTotalHpp();
+        saveDraft();
+    });
+    function bomRestoreChild() {
+        while (bomChildUndo.length) {
+            const item = bomChildUndo.pop();
+            if (!document.contains(item.parent)) continue;
+            if (item.next && item.next.parentNode === item.parent) item.row.insertBefore(item.next);
+            else if (item.previous && item.previous.parentNode === item.parent) item.row.insertAfter(item.previous);
+            else {
+                const anchor = $(item.parent).children().eq(item.index);
+                if (anchor.length) item.row.insertBefore(anchor);
+                else $(item.parent).append(item.row);
+            }
+            bomUndoButtonState();
+            if (item.kind === 'child') calculateRow(item.row);
             updateSummary();
             updateTotalHpp();
+            $(document).trigger('bom-normal:child-restored');
             saveDraft();
-        });
+            return true;
+        }
+        bomUndoButtonState();
+        return false;
+    }
+    $(document).off('click.bomUndoChild', '#btn-undo-child')
+        .on('click.bomUndoChild', '#btn-undo-child', bomRestoreChild);
+    if (window.bomUndoKeyHandler) document.removeEventListener('keydown', window.bomUndoKeyHandler, true);
+    window.bomUndoKeyHandler = function(e) {
+        if (!(e.ctrlKey || e.metaKey) || e.shiftKey || e.altKey || e.repeat ||
+            (String(e.key).toLowerCase() !== 'z' && e.code !== 'KeyZ' && e.keyCode !== 90)) return;
+        const target = e.target;
+        if (target && (target.isContentEditable || $(target).is('textarea:not([readonly]), input:not([readonly]):not([type=button]):not([type=checkbox]):not([type=radio]), select'))) return;
+        const editor = document.getElementById('bom-sections');
+        if (!editor || !editor.getClientRects().length || !bomChildUndo.some(item => document.contains(item.parent))) return;
+        e.preventDefault();
+        bomRestoreChild();
+    };
+    document.addEventListener('keydown', window.bomUndoKeyHandler, true);
     updateSummary();
     $(document).on(
         'click',
         '.btn-remove-sub-price',
         function() {
 
-            $(this)
-                .closest('tr')
-                .remove();
+            if (!bomRememberDelete($(this).closest('tr'), 'sub-price')) return;
             updateSummary();
             saveDraft();
             updateTotalHpp();
@@ -1747,6 +1793,8 @@
     );
 
     function renderDraft(draft) {
+        bomChildUndo.length = 0;
+        bomUndoButtonState();
         // isi pertama
         $('[name="item"]').val(draft.name || '');
 
@@ -3017,6 +3065,7 @@
                 }
             );
 
+            $(document).on('bom-normal:child-restored', normalMarkDirty);
             $(document).on('change', '#bom_image', normalMarkDirty);
             document.getElementById('bt-gallery')?.addEventListener('bt-change', normalMarkDirty);
 
