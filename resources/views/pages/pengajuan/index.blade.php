@@ -3536,6 +3536,8 @@
                                 nama_barang: row[5],
                                 qty: parseInt(row[6]) || 0,
                                 harga_satuan: parseNumber(row[7]),
+                                original_harga_satuan: parseNumber(row[7]),
+                                original_qty: parseInt(row[6]) || 1,
                                 total_harga: parseNumber(row[8])
                             });
                         }
@@ -4692,13 +4694,38 @@
                 return `<td><div style="display:flex;align-items:center;gap:4px;position:relative"><input class="finance-cell" data-field="${key}" ${locked?'readonly':''} ${['qty','harga_satuan'].includes(key)?'inputmode="numeric"':''} value="${safe}" style="width:100%;min-width:${key==='nama_barang'?180:90}px;border:1px solid transparent;background:transparent;padding:5px" title="${locked?'Nominal mengikuti Vendor Payment':'Klik untuk edit'}">${key==='nama_barang' ? financeImageBadge(count) : ''}</div></td>`;
             }
 
+            function excelBudgetOriginal(d) {
+                if (d.original_qty == null) d.original_qty = Number(d.qty || 0) || 1;
+                if (d.original_harga_satuan == null) d.original_harga_satuan = Number(d.harga_satuan || 0);
+                return Number(d.original_harga_satuan);
+            }
+            function excelBudgetStatus(d) {
+                excelBudgetOriginal(d);
+                return Number(d.qty)*Number(d.harga_satuan) === 0 ? 'HOLD' : Number(d.harga_satuan) !== excelBudgetOriginal(d) || Number(d.qty)!==Number(d.original_qty) ? 'ADJUSTMENT' : 'FULL PAYMENT';
+            }
+            function excelBudgetCell(d) {
+                excelBudgetOriginal(d);
+                return `<td><input class="finance-cell" data-field="harga_satuan" inputmode="numeric" value="${Number(d.harga_satuan)}" style="width:100%;min-width:110px"><div class="mt-1"><button type="button" class="btn btn-outline-danger btn-sm excel-budget-quick" data-value="0">Hold / 0</button> <button type="button" class="btn btn-outline-primary btn-sm excel-budget-quick" data-value="full">Full</button></div><small class="excel-budget-status">${excelBudgetStatus(d)}</small></td>`;
+            }
+            $(document).on('mousedown', '.excel-budget-quick', function(e) { e.preventDefault(); });
+            $(document).on('click', '.excel-budget-quick', function(e) {
+                e.preventDefault();
+                const row = $(this).closest('tr');
+                const d = excelDetails[Number(row.attr('data-excel-index'))];
+                if (!d) return;
+                excelBudgetOriginal(d);
+                if (this.dataset.value === 'full') row.find('[data-field="qty"]').val(d.original_qty).trigger('change');
+                row.find('[data-field="harga_satuan"]').val(this.dataset.value === 'full' ? excelBudgetOriginal(d) : 0).trigger('change');
+            });
+
             function fdPreview() {
                 $('#excel-table thead').html(
                     '<tr><th>No.</th><th>Date</th><th>NO PO</th><th>NO INV / NO SPK</th><th>TYPE BIAYA</th><th>NO TELP</th><th>Nama Barang/Item/Jasa</th><th>QTY</th><th>Estimasi Harga Satuan</th><th>Total</th><th>Aksi</th></tr>'
                 );
                 let n = 0;
+                excelDetails.forEach(d => { excelBudgetOriginal(d); d.total_harga = Number(d.qty || 0)*Number(d.harga_satuan || 0); });
                 const rows = excelDetails.map((d, i) =>
-                    `<tr data-excel-index="${i}"><td>${++n}</td>${financeFields.map(k=>financeCell(d[k],k)).join('')}<td class="finance-line-total">${vpMoney(d.total_harga)}</td><td><button type="button" class="btn btn-sm btn-outline-danger finance-remove" data-index="${i}">×</button></td></tr>`
+                    `<tr data-excel-index="${i}" style="background:${excelBudgetStatus(d)==='HOLD'?'#ffe4e6':''}"><td>${++n}</td>${financeFields.map(k=>k==='harga_satuan'?excelBudgetCell(d):financeCell(d[k],k)).join('')}<td class="finance-line-total">${vpMoney(d.total_harga)}</td><td><button type="button" class="btn btn-sm btn-outline-danger finance-remove" data-index="${i}">×</button></td></tr>`
                 );
                 fdSelected.forEach((v, id) => {
                     const d = {
@@ -4734,6 +4761,8 @@
                         if (d[k] != null) d[k] = financeUpper(d[k]);
                     });
                 });
+                excelMeta.grand_total = excelDetails.reduce((a,d)=>a+Number(d.total_harga||0),0);
+                if (String(excelMeta.type_pembayaran||'').trim().toUpperCase()==='TRANSFER') excelMeta.transfer=excelMeta.grand_total;
                 $('#details_json').val(JSON.stringify(excelDetails));
                 $('#meta_json').val(JSON.stringify(excelMeta));
                 const draftTotal = [...fdSelected.values()].reduce((a, v) => a + Number(v.amount), 0) + [...spkfSelected
@@ -4741,7 +4770,7 @@
                 $('#fd-total').text('Dipilih: ' + vpMoney(draftTotal));
                 const held = [...spkfSelected.values()].filter(v => Number(v.payment_request_amount) === 0);
                 const adjusted = [...spkfSelected.values()].filter(v => Number(v.payment_request_amount) > 0 && Number(v.payment_request_amount) < Number(v.pending ? v.remaining : v.payment_amount));
-                $('#finance-combined-total').text('Hold: ' + held.length + ' SPK | Adjustment: ' + adjusted.length + ' SPK | Grand Total: ' + vpMoney(excelDetails.reduce((a, d) => a + Number(d.total_harga || 0), 0) + draftTotal));
+                $('#finance-combined-total').text('Hold: ' + held.length + ' SPK + ' + excelDetails.filter(d=>excelBudgetStatus(d)==='HOLD').length + ' Excel | Adjustment: ' + adjusted.length + ' SPK + ' + excelDetails.filter(d=>excelBudgetStatus(d)==='ADJUSTMENT').length + ' Excel | Grand Total: ' + vpMoney(excelDetails.reduce((a, d) => a + Number(d.total_harga || 0), 0) + draftTotal));
             }
             $(document).on('change', '.nw-file-btn input', function() {
                 const label = $(this).closest('label');
@@ -4797,11 +4826,14 @@
                         return;
                     }
                     const old = Number(d.total_harga || 0);
+                    excelBudgetOriginal(d);
                     d[k] = value;
                     d.total_harga = Number(d.qty) * Number(d.harga_satuan);
                     const delta = d.total_harga - old;
                     excelMeta.grand_total = Number(excelMeta.grand_total || 0) + delta;
                     row.find('.finance-line-total').text(vpMoney(d.total_harga));
+                    row.find('.excel-budget-status').text(excelBudgetStatus(d));
+                    row.css('background', excelBudgetStatus(d) === 'HOLD' ? '#ffe4e6' : '');
                 } else d[k] = this.value;
                 financeSync();
             });
@@ -6895,6 +6927,15 @@
                             Swal.fire('Lengkapi TYPE BIAYA setiap Draft Finance', '', 'warning');
                             return;
                         }
+                        // Keep held Excel rows in the payload for saved-draft verification.
+                        // The controller excludes them only when creating the final request.
+                        const payableTotal = excelDetails.reduce((sum, d) => sum + Number(d.total_harga || 0), 0)
+                            + [...spkfSelected.values()].reduce((sum, v) => sum + Number(v.payment_request_amount || 0), 0)
+                            + [...fdSelected.values()].reduce((sum, v) => sum + Number(v.amount || 0), 0);
+                        if (!(payableTotal > 0)) {
+                            Swal.fire('Tidak ada pembayaran positif', 'Gunakan Simpan Draft Finance jika semua item di-Hold.', 'warning');
+                            return;
+                        }
                         formData.set('meta_json', JSON.stringify(excelMeta || []));
                         formData.set('details_json', JSON.stringify(excelDetails || []));
                         formData.set('approval_json', JSON.stringify(excelApproval || []));
@@ -6917,8 +6958,16 @@
                             type_biaya: v.type_biaya
                         }))));
 
-                        if(financeDraftId){if(financeDraftRemoved.length)return Swal.fire('Simpan Draft dahulu','','warning');formData.set('finance_draft_id',financeDraftId);formData.set('finance_draft_version',financeDraftVersion);}
-                        sendAjax('/pengajuan/store', formData);
+                        if(financeDraftId){
+                            formData.set('finance_draft_id',financeDraftId);
+                            formData.set('finance_draft_version',financeDraftVersion);
+                            formData.set('finance_draft_state',JSON.stringify(financeDraftState()));
+                        }
+                        $('#btn-submit,#finance-draft-save').prop('disabled',true);
+                        Swal.fire({title:'Simpan Pengajuan?',text:'Apakah Anda yakin ingin menyimpan pengajuan Finance ini?',icon:'question',showCancelButton:true,confirmButtonText:'Ya, Simpan Pengajuan',cancelButtonText:'Batal'}).then(result=>{
+                            $('#btn-submit,#finance-draft-save').prop('disabled',false);
+                            if(result.isConfirmed) sendAjax('/pengajuan/store', formData);
+                        });
 
                     });
 
