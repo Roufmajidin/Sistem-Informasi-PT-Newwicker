@@ -663,34 +663,6 @@
                                                                     <i class="fa fa-link"></i>
 
                                                                 </button>
-                                                                {{-- Export Excel --}}
-                                                                <a href="{{ route('payment-request-saved.export', $draft['id']) }}"
-                                                                    class="draft-action-btn draft-export-btn"
-                                                                    title="Download Excel Payment Request"
-                                                                    aria-label="Download Excel Payment Request">
-
-                                                                    <i class="fa fa-download"></i>
-
-                                                                </a>
-
-                                                                <a href="{{ url('/payment-request-saved/' . $draft['id'] . '/export-excel-2up') }}"
-                                                                    class="draft-action-btn"
-                                                                    title="Download Excel 2-UP per SUBKON"
-                                                                    aria-label="Download Excel 2-UP per SUBKON"
-                                                                    style="
-                                                           display:inline-flex;
-                                                           align-items:center;
-                                                           justify-content:center;
-                                                           border:1px solid #198754;
-                                                           color:#198754;
-                                                           background:#fff;
-                                                           text-decoration:none;
-                                                           padding:6px 10px;
-                                                           border-radius:6px;
-                                                       ">
-                                                                    <i class="fa fa-file-excel-o"></i>
-                                                                </a>
-
                                                                 {{-- Detail --}}
                                                                 <button type="button"
                                                                     class="draft-action-btn draft-detail-btn btn-detail-draft"
