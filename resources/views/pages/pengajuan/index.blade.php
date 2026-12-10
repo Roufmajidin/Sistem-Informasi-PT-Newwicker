@@ -253,6 +253,9 @@
                         <button type="button" class="btn btn-outline-primary btn-sm" id="nw-local-history">Draft
                             History</button>
                     @endunless
+                    @if (in_array(strtolower(trim((string) auth()->user()->role)), ['fin', 'finance', 'finance acc'], true))
+                    <button type="button" class="btn btn-outline-primary btn-sm" id="finance-draft-list">Finance Draft</button>
+                    @endif
                     <button class="btn btn-primary btn-sm" id="btn-add">
                         + Pengajuan
                     </button>
@@ -1560,6 +1563,7 @@
                     </div>
 
                     <div class="nw-submit-area">
+                        <button type="button" id="finance-draft-save" class="btn btn-primary nw-submit-btn" style="display:none;margin-bottom:8px">Simpan Draft Finance</button>
                         <button type="button" id="btn-submit" class="btn btn-success nw-submit-btn">
                             <span>✓</span> Simpan Pengajuan
                         </button>
@@ -3449,7 +3453,7 @@
             $(document).on('click', '#modal-pengajuan .close-modal', async function(e) {
                 e.preventDefault();
                 e.stopPropagation();
-                if (spkfSelected.size) {
+                if (spkfSelected.size && !financeDraftId) {
                     if ($('#btn-submit').prop('disabled')) return;
                     const answer = await Swal.fire({
                         title: 'Hapus Draft List Finance?',
@@ -3464,6 +3468,7 @@
                     spkfChecks.clear();
                     fdPreview();
                 }
+                if(financeDraftId){financeDraftRestore({});financeDraftId=null;financeDraftVersion=null;}
                 $('#modal-pengajuan').removeClass('active');
                 nwCancelEditLoading();
                 nwClearFullEdit();
@@ -4351,10 +4356,14 @@
             window.addEventListener('resize', spkfTipHide);
 
             function spkfInput(v) {
-                if (v.pending)
-                return `<input type="number" min="0" max="${Number(v.remaining)}" class="form-control form-control-sm spkf-pending-edit" data-key="${spkfEsc(spkfKey(v))}" value="${Number(v.payment_request_amount)}">`;
+                if (v.pending) {
+                    const pendingInput = `<input type="number" min="0" max="${Number(v.remaining)}" class="form-control form-control-sm spkf-pending-edit" data-key="${spkfEsc(spkfKey(v))}" value="${Number(v.payment_request_amount)}">`;
+                    return pendingInput + '<div class="mt-1"><button type="button" class="btn btn-outline-danger btn-sm spkf-quick-recon" data-value="0">Hold / 0</button> <button type="button" class="btn btn-outline-primary btn-sm spkf-quick-recon" data-value="full">Full</button></div><small>Payment Adjustment (Draft)</small>';
+                }
                 const raw = v.recon_hold ? '0' : (Number(v.adjustment) || '');
-                return `<input class="form-control form-control-sm spkf-adjust" data-key="${spkfEsc(spkfKey(v))}" value="${raw}" placeholder="${Number(v.payment_amount)}" list="spkf-options" ${v.finance_followup>0||spkfBusy.has(spkfKey(v))?'disabled':''} style="min-width:110px">`;
+                const disabled = v.finance_followup>0 || spkfBusy.has(spkfKey(v));
+                const status = v.recon_hold ? 'HOLD' : (Number(v.payment_request_amount)<Number(v.payment_amount) ? 'ADJUSTMENT' : 'FULL PAYMENT');
+                return `<div style="min-width:125px"><input class="form-control form-control-sm spkf-adjust" data-key="${spkfEsc(spkfKey(v))}" value="${raw}" placeholder="${Number(v.payment_amount)}" list="spkf-options" ${disabled?'disabled':''} style="min-width:110px"><div style="display:flex;gap:4px;align-items:center;margin-top:4px;flex-wrap:wrap"><button type="button" class="btn btn-outline-danger btn-sm spkf-quick-recon" data-value="0" ${disabled?'disabled':''}>Hold / 0</button><button type="button" class="btn btn-outline-primary btn-sm spkf-quick-recon" data-value="full" ${disabled?'disabled':''}>Full</button><small style="font-weight:600;color:${v.recon_hold?'#b91c1c':'#475569'}">${status}</small></div></div>`;
             }
 
             function spkfRender() {
@@ -4538,10 +4547,18 @@
                 fdPreview();
                 $('#spkf-modal').hide();
             });
-            $(document).on('click', '.spkf-remove', function() {
+            $(document).on('click', '.spkf-remove', async function() {
                 spkfTipHide();
-                spkfSelected.delete($(this).closest('tr').attr('data-spkf-key'));
-                fdPreview();
+                const key=$(this).closest('tr').attr('data-spkf-key'), v=spkfSelected.get(key);
+                if(!v)return;
+                if(financeDraftId){const a=await Swal.fire({title:'Hold Payment SPK ini?',text:'Perubahan diterapkan saat Simpan Draft.',icon:'warning',showCancelButton:true,confirmButtonText:'Ya, Hold Payment'});if(!a.isConfirmed)return;financeDraftRemoved.push({...v,payment_request_amount:0});}
+                spkfSelected.delete(key); fdPreview();
+            });
+            $(document).on('click', '.spkf-quick-recon', function() {
+                const input = $(this).closest('td').find('.spkf-adjust, .spkf-pending-edit');
+                const v = spkfSelected.get(input.attr('data-key'));
+                if (!v || input.prop('disabled')) return;
+                input.val(this.dataset.value === 'full' ? String(v.pending ? v.remaining : v.payment_amount) : '0').trigger('change');
             });
             $(document).on('keydown', '.spkf-adjust', function(e) {
                 if (e.key === 'Enter') {
@@ -4564,6 +4581,54 @@
                 v.payment_request_amount = amount;
                 fdPreview();
             });
+
+
+            let financeDraftId=null, financeDraftVersion=null, financeDraftRemoved=[];
+            const financeDraftState=()=>({excel:excelDetails,meta:excelMeta,approval:excelApproval,spk:[...spkfSelected.values()],vendor:[...fdSelected.entries()],edits:[...fdEdits.entries()],removed:financeDraftRemoved,note:$('[name="keterangan"]').val()});
+            function financeDraftRestore(s){
+                excelDetails=s.excel||[]; excelMeta=s.meta||{}; excelApproval=s.approval||{};
+                spkfSelected.clear(); (s.spk||[]).forEach(v=>spkfSelected.set(spkfKey(v),v));
+                fdSelected.clear(); (s.vendor||[]).forEach(([k,v])=>fdSelected.set(Number(k),v));
+                fdEdits.clear(); (s.edits||[]).forEach(([k,v])=>fdEdits.set(Number(k),v));
+                financeDraftRemoved=[]; $('[name="keterangan"]').val(s.note||''); fdPreview();
+            }
+            $(document).on('change','[name="type_pengajuan"]',function(){ $('#finance-draft-save').toggle(this.value==='Finance'); });
+            $(document).on('click','#finance-draft-save',async function(){
+                if(spkfBusy.size) return;
+                const btn=$(this); btn.prop('disabled',true); $('#btn-submit').prop('disabled',true);
+                try { const r=await $.ajax({url:'/pengajuan/finance-drafts/save',method:'POST',contentType:'application/json',headers:{'X-CSRF-TOKEN':$('meta[name="csrf-token"]').attr('content')},data:JSON.stringify({id:financeDraftId,version:financeDraftVersion,state:financeDraftState()})}); financeDraftId=r.id; financeDraftVersion=r.version; financeDraftRestore(r.state); Swal.fire('Draft tersimpan','DR-FIN-'+r.id,'success'); }
+                catch(e){Swal.fire('Gagal',e.responseJSON?.message||'Server error','error');} finally{btn.prop('disabled',false);$('#btn-submit').prop('disabled',false);}
+            });
+            // Restore Finance explicitly, even when delegated change handlers do not run.
+            function financeDraftOpen(d) {
+                const state = typeof d.data === 'string' ? JSON.parse(d.data) : d.data;
+                if (!state || !Array.isArray(state.spk) || !Array.isArray(state.excel)) {
+                    throw new Error('Data Finance Draft tidak lengkap.');
+                }
+                $('#btn-add').trigger('click');
+                const form = $('#form-pengajuan');
+                const type = form.find('[name="type_pengajuan"]');
+                type.prop('disabled', false).val('Finance');
+                type.trigger('change');
+                $('#modal-pengajuan').addClass('active').removeClass('director-active pr-active');
+                $('#director-section,#nw-pr-type-wrap,#nw-pr-info-slot,#nw-pr-section,#nw-proposal-wrap,#nw-proposal-preview').hide();
+                $('#director-section :input,#nw-pr-section :input').prop('disabled', true);
+                $('#nw-pr-type').prop('disabled', true).prop('required', false);
+                $('#divisi-section').insertBefore('#camera-section');
+                $('#keterangan-section').appendTo('#normal-keterangan-slot');
+                $('#normal-information-card,#finance-section,#excel-preview,#finance-draft-save,#btn-submit').show();
+                $('#divisi-section,#no-spk-section,#camera-section,#keterangan-section,#urgent-section,#preview-container,#nw-local-save').hide();
+                financeDraftId = d.id;
+                financeDraftVersion = d.version;
+                financeDraftRestore(state);
+                $('#approval_json').val(JSON.stringify(excelApproval));
+                $('#excel-preview').show();
+            }
+            $(document).on('click','#finance-draft-list',async function(){
+                try{const rows=await $.get('/pengajuan/finance-drafts'); const options=Object.fromEntries(rows.map(r=>[r.id,'DR-FIN-'+r.id+' | '+r.status+' | '+vpMoney(r.total_budget)])); if(!rows.length)return Swal.fire('Belum ada draft'); const a=await Swal.fire({title:'Finance Draft',input:'select',inputOptions:options,showCancelButton:true}); if(!a.isConfirmed)return; const d=await $.get('/pengajuan/finance-drafts/'+Number(a.value)); financeDraftOpen(d);}
+                catch(e){console.error('Finance draft open:',e);Swal.fire('Gagal membuka draft',e.responseJSON?.message||e.message||'Server error','error');}
+            });
+            $(document).on('click','#btn-add',function(){financeDraftId=null;financeDraftVersion=null;financeDraftRemoved=[];});
 
             const fdSelected = new Map();
             let fdRows = [];
@@ -6839,6 +6904,7 @@
                             type_biaya: v.type_biaya
                         }))));
 
+                        if(financeDraftId){if(financeDraftRemoved.length)return Swal.fire('Simpan Draft dahulu','','warning');formData.set('finance_draft_id',financeDraftId);formData.set('finance_draft_version',financeDraftVersion);}
                         sendAjax('/pengajuan/store', formData);
 
                     });

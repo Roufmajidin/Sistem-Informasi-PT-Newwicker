@@ -466,6 +466,15 @@ class PengajuanController extends Controller
             // =========================
             if ($type === 'Finance') {
 
+                $financeDraft = null;
+                if ($request->filled('finance_draft_id')) {
+                    $financeDraft = $this->financeDraftRecord($request->finance_draft_id);
+                    abort_unless((int)$financeDraft->reviewer_id === (int)auth()->id() && (int)$financeDraft->version === (int)$request->finance_draft_version,409,'Reviewer wajib menyimpan draft terbaru');
+                    $saved = json_decode($financeDraft->data,true);
+                    $expected = collect($saved['spk'])->mapWithKeys(fn($x)=>[$x['spk_id'].':'.$x['payment_id']=>(float)$x['payment_request_amount']])->sortKeys()->all();
+                    $actual = collect(json_decode($request->input('spk_rows','[]'),true))->mapWithKeys(fn($x)=>[$x['spk_id'].':'.$x['payment_id']=>(float)$x['amount']])->sortKeys()->all();
+                    abort_unless($expected === $actual && ($saved['excel']??[]) == json_decode($request->details_json,true) && ($saved['meta']??[]) == json_decode($request->meta_json,true) && collect($saved['vendor']??[])->pluck('0')->map(fn($x)=>(int)$x)->sort()->values()->all() === collect($request->input('vendor_ids',[]))->map(fn($x)=>(int)$x)->sort()->values()->all(),409,'Simpan perubahan draft dahulu');
+                }
                 $meta = json_decode($request->meta_json, true);
                 $details = json_decode($request->details_json, true) ?? [];
                 $approval = json_decode($request->approval_json, true) ?? [];
@@ -795,6 +804,7 @@ class PengajuanController extends Controller
                 }
 
                 PengajuanApprovalStep::insert($insertSteps);
+                if ($financeDraft) DB::table('finance_payment_drafts')->where('id',$financeDraft->id)->update(['status'=>'submitted','pengajuan_id'=>$pengajuan->id,'submitted_at'=>now(),'updated_at'=>now()]);
                 $this->scheduleApprovalNotice((int) $pengajuan->id, 'created');
                 DB::commit();
 
@@ -1693,6 +1703,75 @@ class PengajuanController extends Controller
         return response()->json(['message' => 'Note saved']);
     }
 
+
+    private function financeDraftAccess(): void
+    {
+        abort_unless($this->vendorFinance(), 403);
+    }
+    public function financeDraftList()
+    {
+        $this->financeDraftAccess();
+        return DB::table('finance_payment_drafts')->whereIn('status', ['draft','budgeting'])->where(fn($q) => $q->where('user_id', auth()->id())->orWhere('reviewer_id', auth()->id()))->orderByDesc('id')->get(['id','status','total_budget','updated_at']);
+    }
+    private function financeDraftRecord($id)
+    {
+        $this->financeDraftAccess();
+        $d = DB::table('finance_payment_drafts')->where('id',$id)->lockForUpdate()->first();
+        abort_unless($d && in_array((int)auth()->id(), [(int)$d->user_id,(int)$d->reviewer_id], true),403);
+        abort_unless(in_array($d->status,['draft','budgeting'],true),409,'Draft sudah ditutup');
+        return $d;
+    }
+    public function financeDraftShow($id)
+    {
+        return DB::transaction(function() use ($id) { $d=$this->financeDraftRecord($id); $d->data=json_decode($d->data,true); return response()->json($d); });
+    }
+    public function financeDraftSave(Request $r)
+    {
+        $this->financeDraftAccess();
+        $v=$r->validate(['id'=>'nullable|integer','version'=>'nullable|integer','state'=>'required|array','state.excel'=>'present|array|max:1000','state.spk'=>'present|array|max:200','state.vendor'=>'present|array|max:200','state.removed'=>'present|array|max:200']);
+        return DB::transaction(function() use ($v) {
+            $s=$v['state']; $d=empty($v['id'])?null:$this->financeDraftRecord($v['id']);
+            abort_if($d && (int)$d->version !== (int)($v['version']??0),409,'Draft berubah, buka ulang');
+            $old=$d?json_decode($d->data,true):[];
+            $history=$d?json_decode($d->history??'[]',true):[];
+            $reviewer=$d? (int)$d->reviewer_id:215;
+            $isReviewer=(int)auth()->id()===$reviewer;
+            $rows=[]; $seen=[];
+            foreach (array_merge($s['spk'],$s['removed']) as $item) {
+                $key=$item['spk_id'].':'.$item['payment_id'];
+                abort_if(isset($seen[$key]),422,'SPK duplikat'); $seen[$key]=true;
+                $rows[]=['draft_id'=>$item['draft_id'],'spk_id'=>$item['spk_id'],'payment_id'=>$item['payment_id'],'amount'=>$item['payment_request_amount'],'pending'=>!empty($item['pending']),'original_recon'=>$item['original_recon'],'original_hold'=>$item['original_hold'],'original_remaining'=>!empty($item['pending'])?$item['remaining']:null,'type_biaya'=>trim($item['type_biaya']??'')?:'DRAFT'];
+            }
+            $req=new Request(['spk_rows'=>json_encode($rows),'finance_draft_id'=>$d->id??null]);
+            $locked=$this->lockSpkFinanceRows($req);
+            $byKey=[]; foreach($locked as $row) $byKey[$row['source']['spk_id'].':'.$row['source']['payment_id']]=$row;
+            foreach (['spk','removed'] as $group) foreach($s[$group] as &$item) {
+                $key=$item['spk_id'].':'.$item['payment_id']; $row=$byKey[$key]; $src=$row['source'];
+                $amount=$group==='removed'?0:(float)$src['amount'];
+                $changed=$group==='removed'||(!$src['pending'] && abs($amount-(float)$src['original_recon'])>0.001);
+                abort_if($group==='removed' && $src['pending'],422,'Hold pending/partial memerlukan rekonsiliasi terpisah; pembayaran sebelumnya tidak boleh diubah.');
+                if (!$src['pending'] && $changed) {
+                    abort_unless($isReviewer,403,'Hold/Adjustment hanya oleh reviewer');
+                    $spk=\App\Models\Spk::lockForUpdate()->findOrFail($src['spk_id']);
+                    $data=is_string($spk->data)?json_decode($spk->data,true):$spk->data;
+                    foreach($data['payments'] as &$pay) if((string)($pay['payment_id']??'')===$src['payment_id']) {
+                        $pay['adjustment']=$amount; $pay['recon_hold']=$amount==0; $pay['adjustment_by']=auth()->id(); $pay['adjustment_at']=now()->toDateTimeString(); break;
+                    } unset($pay);
+                    $spk->update(['data'=>$data]); $item['original_recon']=$amount; $item['original_hold']=$amount==0;
+                }
+                if($group==='removed') abort_unless($isReviewer,403,'Hold hanya oleh reviewer');
+                if($changed && ($isReviewer || $src['pending'])) $history[]=['at'=>now()->toDateTimeString(),'by'=>auth()->id(),'key'=>$key,'action'=>$group==='removed'?'hold':'adjustment','amount'=>$amount,'pending'=>$src['pending']];
+            } unset($item);
+            $s['removed']=[];
+            $total=collect($s['excel'])->sum(fn($x)=>(float)($x['qty']??0)*(float)($x['harga_satuan']??0))+collect($s['spk'])->sum('payment_request_amount');
+            $vendorIds=collect($s['vendor'])->pluck('0')->all();
+            if($vendorIds){$vendors=$this->lockMixedDrafts($vendorIds); abort_unless($vendors->count()===count($vendorIds)&&$vendors->every(fn($x)=>$x->status==='posted'&&!$x->finance_pengajuan_id),409,'Vendor berubah'); $total+=$vendors->sum('amount');}
+            $values=['data'=>json_encode($s,JSON_THROW_ON_ERROR),'history'=>json_encode($history,JSON_THROW_ON_ERROR),'total_budget'=>$total,'status'=>$isReviewer?'budgeting':'draft','version'=>($d->version??0)+1,'updated_at'=>now(),'keterangan'=>$s['note']??null];
+            if($d){DB::table('finance_payment_drafts')->where('id',$d->id)->update($values);$id=$d->id;}else{$id=DB::table('finance_payment_drafts')->insertGetId($values+['user_id'=>auth()->id(),'reviewer_id'=>$reviewer,'total_original'=>$total,'created_at'=>now()]);}
+            return response()->json(['id'=>$id,'version'=>$values['version'],'state'=>$s]);
+        });
+    }
+
     private function spkFinanceAccess(): void
     {
         abort_unless($this->vendorFinance() && in_array((int) auth()->id(), [215, 211, 134], true), 403);
@@ -1767,6 +1846,11 @@ class PengajuanController extends Controller
             abort_unless(\App\Models\PaymentRequest::whereIn('id', $draft->payment_request_ids ?? [])->where('spk_id', $r['spk_id'])->where('payment_id', $r['payment_id'])->exists(), 422, 'SPK bukan anggota draft');
             $spk = \App\Models\Spk::lockForUpdate()->findOrFail($r['spk_id']);
             $key = $spk->id . ':' . $r['payment_id'];
+            if (\Illuminate\Support\Facades\Schema::hasTable('finance_payment_drafts')) {
+                $reserved=DB::table('finance_payment_drafts')->whereIn('status',['draft','budgeting'])->where('id','!=',(int)$request->input('finance_draft_id',0))->whereRaw("JSON_CONTAINS(JSON_EXTRACT(data, '$.spk'), ?) OR JSON_CONTAINS(JSON_EXTRACT(data, '$.spk'), ?)",[json_encode(['spk_id'=>(int)$r['spk_id'],'payment_id'=>$r['payment_id']]),json_encode(['spk_id'=>(string)$r['spk_id'],'payment_id'=>$r['payment_id']])])->exists();
+                abort_if($reserved,409,'SPK sudah dipilih pada Finance Draft lain');
+            }
+
             abort_if(isset($seen[$key]) || (empty($r['pending']) && DB::table('finance_spk_sources')->where('spk_id', $spk->id)->where('payment_id', $r['payment_id'])->exists()), 409, 'SPK sudah masuk Finance');
             $seen[$key] = true;
             $data = is_string($spk->data) ? json_decode($spk->data, true) : $spk->data;

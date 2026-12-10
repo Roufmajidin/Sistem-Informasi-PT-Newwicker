@@ -2033,3 +2033,12 @@ Route::get('/cek-php', function () {
 Route::post('/pengajuan/{id}/hidden', [PengajuanController::class, 'setHidden'])->middleware('auth');
 Route::get('/pengajuan/spk-drafts', [PengajuanController::class, 'spkFinanceDrafts']);
 Route::get('/pengajuan/spk-drafts/{id}', [PengajuanController::class, 'spkFinanceDetail'])->whereNumber('id');
+Route::get('/pengajuan/finance-drafts',
+    [PengajuanController::class, 'financeDraftList']);
+
+Route::get('/pengajuan/finance-drafts/{id}',
+    [PengajuanController::class, 'financeDraftShow']
+)->whereNumber('id');
+
+Route::post('/pengajuan/finance-drafts/save',
+    [PengajuanController::class, 'financeDraftSave']);
