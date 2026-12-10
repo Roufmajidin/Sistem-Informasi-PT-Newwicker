@@ -1748,7 +1748,10 @@ class PengajuanController extends Controller
             foreach (['spk','removed'] as $group) foreach($s[$group] as &$item) {
                 $key=$item['spk_id'].':'.$item['payment_id']; $row=$byKey[$key]; $src=$row['source'];
                 $amount=$group==='removed'?0:(float)$src['amount'];
-                $changed=$group==='removed'||(!$src['pending'] && abs($amount-(float)$src['original_recon'])>0.001);
+                $item['payment_request_amount']=$amount;
+                $item['recon_hold']=$amount==0;
+                if (!$src['pending']) $item['adjustment']=$amount;
+                $changed=$group==='removed'||(!$src['pending'] && (abs($amount-(float)$src['original_recon'])>0.001 || ($amount==0)!==(bool)$src['original_hold']));
                 abort_if($group==='removed' && $src['pending'],422,'Hold pending/partial memerlukan rekonsiliasi terpisah; pembayaran sebelumnya tidak boleh diubah.');
                 if (!$src['pending'] && $changed) {
                     abort_unless($isReviewer,403,'Hold/Adjustment hanya oleh reviewer');
@@ -1760,7 +1763,7 @@ class PengajuanController extends Controller
                     $spk->update(['data'=>$data]); $item['original_recon']=$amount; $item['original_hold']=$amount==0;
                 }
                 if($group==='removed') abort_unless($isReviewer,403,'Hold hanya oleh reviewer');
-                if($changed && ($isReviewer || $src['pending'])) $history[]=['at'=>now()->toDateTimeString(),'by'=>auth()->id(),'key'=>$key,'action'=>$group==='removed'?'hold':'adjustment','amount'=>$amount,'pending'=>$src['pending']];
+                if($changed && ($isReviewer || $src['pending'])) $history[]=['at'=>now()->toDateTimeString(),'by'=>auth()->id(),'key'=>$key,'action'=>$amount==0?'hold':'adjustment','amount'=>$amount,'pending'=>$src['pending']];
             } unset($item);
             $s['removed']=[];
             $total=collect($s['excel'])->sum(fn($x)=>(float)($x['qty']??0)*(float)($x['harga_satuan']??0))+collect($s['spk'])->sum('payment_request_amount');

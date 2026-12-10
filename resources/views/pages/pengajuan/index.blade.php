@@ -4360,12 +4360,12 @@
             function spkfInput(v) {
                 if (v.pending) {
                     const pendingInput = `<input type="number" min="0" max="${Number(v.remaining)}" class="form-control form-control-sm spkf-pending-edit" data-key="${spkfEsc(spkfKey(v))}" value="${Number(v.payment_request_amount)}">`;
-                    return pendingInput + '<div class="mt-1"><button type="button" class="btn btn-outline-danger btn-sm spkf-quick-recon" data-value="0">Hold / 0</button> <button type="button" class="btn btn-outline-primary btn-sm spkf-quick-recon" data-value="full">Full</button></div><small>Payment Adjustment (Draft)</small>';
+                    return pendingInput + '<div class="mt-1"><button type="button" class="btn btn-outline-danger btn-sm spkf-quick-recon" data-value="0">Hold / 0</button> <button type="button" class="btn btn-outline-primary btn-sm spkf-quick-recon" data-value="full">Full</button></div><small class="spkf-budget-status">'+(Number(v.payment_request_amount)===0?'HOLD':Number(v.payment_request_amount)<Number(v.remaining)?'ADJUSTMENT':'FULL REMAINING')+'</small>';
                 }
-                const raw = v.recon_hold ? '0' : (Number(v.adjustment) || '');
+                const raw = Number(v.payment_request_amount);
                 const disabled = v.finance_followup>0 || spkfBusy.has(spkfKey(v));
                 const status = v.recon_hold ? 'HOLD' : (Number(v.payment_request_amount)<Number(v.payment_amount) ? 'ADJUSTMENT' : 'FULL PAYMENT');
-                return `<div style="min-width:125px"><input class="form-control form-control-sm spkf-adjust" data-key="${spkfEsc(spkfKey(v))}" value="${raw}" placeholder="${Number(v.payment_amount)}" list="spkf-options" ${disabled?'disabled':''} style="min-width:110px"><div style="display:flex;gap:4px;align-items:center;margin-top:4px;flex-wrap:wrap"><button type="button" class="btn btn-outline-danger btn-sm spkf-quick-recon" data-value="0" ${disabled?'disabled':''}>Hold / 0</button><button type="button" class="btn btn-outline-primary btn-sm spkf-quick-recon" data-value="full" ${disabled?'disabled':''}>Full</button><small style="font-weight:600;color:${v.recon_hold?'#b91c1c':'#475569'}">${status}</small></div></div>`;
+                return `<div style="min-width:125px"><input class="form-control form-control-sm spkf-adjust" data-key="${spkfEsc(spkfKey(v))}" value="${raw}" placeholder="${Number(v.payment_amount)}" list="spkf-options" ${disabled?'disabled':''} style="min-width:110px"><div style="display:flex;gap:4px;align-items:center;margin-top:4px;flex-wrap:wrap"><button type="button" class="btn btn-outline-danger btn-sm spkf-quick-recon" data-value="0" ${disabled?'disabled':''}>Hold / 0</button><button type="button" class="btn btn-outline-primary btn-sm spkf-quick-recon" data-value="full" ${disabled?'disabled':''}>Full</button><small class="spkf-budget-status" style="font-weight:600;color:${v.recon_hold?'#b91c1c':'#475569'}">${status}</small></div></div>`;
             }
 
             function spkfRender() {
@@ -4473,18 +4473,6 @@
                 fdPreview();
                 pendingRender();
             });
-            $(document).on('change', '.spkf-pending-edit', function() {
-                const v = spkfSelected.get(this.dataset.key),
-                    a = Number(this.value);
-                if (!v) return;
-                if (!Number.isFinite(a) || a < 0 || a > v.remaining) {
-                    this.value = v.payment_request_amount;
-                    return Swal.fire('Nominal tidak valid', '', 'warning');
-                }
-                v.payment_request_amount = a;
-                v.recon_hold = a === 0;
-                fdPreview();
-            });
             $(document).on('input', '#spkf-search', () => pendingMode ? pendingRender() : spkfDraftRender());
             $(document).on('click', '#spkf-back,#fd-close,#fd-done,#fd-open', () => spkfDrawerMode(false));
             $(document).on('click', '.spkf-detail', async function() {
@@ -4556,34 +4544,50 @@
                 if(financeDraftId){const a=await Swal.fire({title:'Hold Payment SPK ini?',text:'Perubahan diterapkan saat Simpan Draft.',icon:'warning',showCancelButton:true,confirmButtonText:'Ya, Hold Payment'});if(!a.isConfirmed)return;financeDraftRemoved.push({...v,payment_request_amount:0});}
                 spkfSelected.delete(key); fdPreview();
             });
-            $(document).on('click', '.spkf-quick-recon', function() {
-                const input = $(this).closest('td').find('.spkf-adjust, .spkf-pending-edit');
-                const v = spkfSelected.get(input.attr('data-key'));
-                if (!v || input.prop('disabled')) return;
-                input.val(this.dataset.value === 'full' ? String(v.pending ? v.remaining : v.payment_amount) : '0').trigger('change');
-            });
-            $(document).on('keydown', '.spkf-adjust', function(e) {
-                if (e.key === 'Enter') {
-                    e.preventDefault();
-                    this.blur();
+            // Single source of truth for manual input and quick budgeting buttons.
+            function spkfApplyBudget(input, requested, normalize = true) {
+                const row = $(input).closest('tr');
+                const v = spkfSelected.get(row.attr('data-spkf-key'));
+                if (!v || input.disabled) return false;
+                const max = Number(v.pending ? v.remaining : v.payment_amount);
+                const amount = Number(requested);
+                if (!Number.isFinite(max) || max < 0 || !Number.isFinite(amount) || amount < 0 || amount > max) return false;
+                v.payment_request_amount = amount;
+                v.recon_hold = amount === 0;
+                if (!v.pending) v.adjustment = amount;
+                if (normalize) input.value = String(amount);
+                row.css('background', v.recon_hold ? '#ffe4e6' : '#eaf5ff');
+                row.find('.spkf-budget-total').text(vpMoney(amount));
+                row.find('.spkf-budget-status').text(v.recon_hold ? 'HOLD' : amount < max ? 'ADJUSTMENT' : v.pending ? 'FULL REMAINING' : 'FULL PAYMENT').css('color', v.recon_hold ? '#b91c1c' : '#475569');
+                financeSync();
+                return true;
+            }
+            $(document).on('mousedown', '.spkf-quick-recon', function(e) { e.preventDefault(); });
+            $(document).on('click', '.spkf-quick-recon', function(e) {
+                e.preventDefault();
+                const row = $(this).closest('tr');
+                const input = row.find('.spkf-adjust, .spkf-pending-edit').get(0);
+                const v = spkfSelected.get(row.attr('data-spkf-key'));
+                if (!v || !input) return;
+                if (!spkfApplyBudget(input, this.dataset.value === 'full' ? Number(v.pending ? v.remaining : v.payment_amount) : 0)) {
+                    Swal.fire('Nominal tidak valid', '', 'warning');
                 }
             });
-            $(document).on('change', '.spkf-adjust', function() {
-                const v = spkfSelected.get(this.dataset.key);
+            $(document).on('keydown', '.spkf-adjust, .spkf-pending-edit', function(e) {
+                if (e.key === 'Enter') { e.preventDefault(); this.blur(); }
+            });
+            $(document).on('input change', '.spkf-adjust, .spkf-pending-edit', function(e) {
+                const v = spkfSelected.get($(this).closest('tr').attr('data-spkf-key'));
                 if (!v) return;
                 let raw = this.value.trim();
+                if (raw === '' && e.type === 'input') return;
                 if (/^hold(?:\s*\/\s*0)?$/i.test(raw)) raw = '0';
-                const amount = raw === '' ? Number(v.payment_amount) : Number(raw.replace(',', '.'));
-                if (!Number.isFinite(amount) || amount < 0 || amount > Number(v.payment_amount)) {
-                    fdPreview();
-                    return Swal.fire('Nominal tidak valid', '', 'warning');
+                const amount = raw === '' ? Number(v.payment_request_amount) : Number(raw.replace(',', '.'));
+                if (!spkfApplyBudget(this, amount, e.type !== 'input') && e.type === 'change') {
+                    this.value = String(v.payment_request_amount);
+                    Swal.fire('Nominal tidak valid', '', 'warning');
                 }
-                v.adjustment = amount;
-                v.recon_hold = amount === 0;
-                v.payment_request_amount = amount;
-                fdPreview();
             });
-
 
             let financeDraftId=null, financeDraftVersion=null, financeDraftRemoved=[];
             const financeDraftState=()=>({excel:excelDetails,meta:excelMeta,approval:excelApproval,spk:[...spkfSelected.values()],vendor:[...fdSelected.entries()],edits:[...fdEdits.entries()],removed:financeDraftRemoved,note:$('[name="keterangan"]').val()});
@@ -4592,6 +4596,7 @@
                 spkfSelected.clear(); (s.spk||[]).forEach(v=>spkfSelected.set(spkfKey(v),v));
                 fdSelected.clear(); (s.vendor||[]).forEach(([k,v])=>fdSelected.set(Number(k),v));
                 fdEdits.clear(); (s.edits||[]).forEach(([k,v])=>fdEdits.set(Number(k),v));
+                spkfSelected.forEach(v => { v.recon_hold = Number(v.payment_request_amount) === 0; });
                 financeDraftRemoved=[]; $('[name="keterangan"]').val(s.note||''); fdPreview();
             }
             $(document).on('change','[name="type_pengajuan"]',function(){ $('#finance-draft-save').toggle(this.value==='Finance'); });
@@ -4715,7 +4720,7 @@
                 });
                 spkfSelected.forEach((v, key) => {
                     rows.push(
-                        `<tr data-spkf-key="${spkfEsc(key)}" style="background:${v.recon_hold?'#ffe4e6':'#eaf5ff'}"><td>${++n}</td>${financeCell(v.date,'date',true)}${financeCell(v.no_po,'no_po',true)}${financeCell(v.spk_no,'no_inv',true)}${financeCell(v.type_biaya,'type_biaya')}${financeCell('','no_telp',true)}<td><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><span style="min-width:0;overflow-wrap:anywhere">${spkfEsc(financeUpper(v.supplier))} (${spkfEsc(financeUpper(v.payment_note))})</span><a class="btn btn-outline-primary btn-sm" style="margin-left:auto;flex-shrink:0;white-space:nowrap" href="/spk/views/${Number(v.spk_id)}" target="_blank" rel="noopener noreferrer">VIEW SPK</a></div></td>${financeCell(1,'qty',true)}<td>${spkfInput(v)}</td><td>${vpMoney(v.payment_request_amount)}</td><td><button type="button" class="btn btn-sm btn-outline-danger spkf-remove">×</button></td></tr>`
+                        `<tr data-spkf-key="${spkfEsc(key)}" style="background:${v.recon_hold?'#ffe4e6':'#eaf5ff'}"><td>${++n}</td>${financeCell(v.date,'date',true)}${financeCell(v.no_po,'no_po',true)}${financeCell(v.spk_no,'no_inv',true)}${financeCell(v.type_biaya,'type_biaya')}${financeCell('','no_telp',true)}<td><div style="display:flex;align-items:center;justify-content:space-between;gap:12px"><span style="min-width:0;overflow-wrap:anywhere">${spkfEsc(financeUpper(v.supplier))} (${spkfEsc(financeUpper(v.payment_note))})</span><a class="btn btn-outline-primary btn-sm" style="margin-left:auto;flex-shrink:0;white-space:nowrap" href="/spk/views/${Number(v.spk_id)}" target="_blank" rel="noopener noreferrer">VIEW SPK</a></div></td>${financeCell(1,'qty',true)}<td>${spkfInput(v)}</td><td class="spkf-budget-total">${vpMoney(v.payment_request_amount)}</td><td><button type="button" class="btn btn-sm btn-outline-danger spkf-remove">×</button></td></tr>`
                         );
                 });
                 $('#excel-table tbody').html(rows.join(''));
@@ -4734,8 +4739,9 @@
                 const draftTotal = [...fdSelected.values()].reduce((a, v) => a + Number(v.amount), 0) + [...spkfSelected
                 .values()].reduce((a, v) => a + Number(v.payment_request_amount), 0);
                 $('#fd-total').text('Dipilih: ' + vpMoney(draftTotal));
-                $('#finance-combined-total').text('Grand Total: ' + vpMoney(excelDetails.reduce((a, d) => a + Number(d
-                    .total_harga || 0), 0) + draftTotal));
+                const held = [...spkfSelected.values()].filter(v => Number(v.payment_request_amount) === 0);
+                const adjusted = [...spkfSelected.values()].filter(v => Number(v.payment_request_amount) > 0 && Number(v.payment_request_amount) < Number(v.pending ? v.remaining : v.payment_amount));
+                $('#finance-combined-total').text('Hold: ' + held.length + ' SPK | Adjustment: ' + adjusted.length + ' SPK | Grand Total: ' + vpMoney(excelDetails.reduce((a, d) => a + Number(d.total_harga || 0), 0) + draftTotal));
             }
             $(document).on('change', '.nw-file-btn input', function() {
                 const label = $(this).closest('label');
@@ -4752,7 +4758,12 @@
                 if (custom) input.trigger('focus');
             });
             $(document).on('input', '#excel-table .finance-cell', function() {
-                if (!financeTextFields.includes(this.dataset.field) || this.readOnly) return;
+                if (this.readOnly) return;
+                if (['qty', 'harga_satuan'].includes(this.dataset.field)) {
+                    if (this.value.trim() !== '' && Number.isSafeInteger(Number(this.value)) && Number(this.value) >= 0) $(this).trigger('change');
+                    return;
+                }
+                if (!financeTextFields.includes(this.dataset.field)) return;
                 const start = this.selectionStart,
                     end = this.selectionEnd;
                 this.value = financeUpper(this.value);
