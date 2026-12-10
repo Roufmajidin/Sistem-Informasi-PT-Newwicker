@@ -4195,19 +4195,21 @@
                 if (button.disabled) return;
                 button.disabled = true;
                 try {
+                    const isSpk = Number(button.dataset.spk || 0) > 0;
                     const result = await Swal.fire({
-                        title: 'Hapus item ini?',
-                        text: 'Baris ini akan dihapus. Jika berasal dari Vendor Payment, payment sumber akan dipindahkan ke Hold.',
+                        title: isSpk ? 'Hold Payment SPK ini?' : 'Hapus item ini?',
+                        text: isSpk ? 'Baris dikeluarkan dari Finance. Recon normal menjadi Hold; alokasi partial kembali ke sisa pembayaran tanpa mengubah pembayaran sebelumnya.' : 'Baris ini akan dihapus. Jika berasal dari Vendor Payment, payment sumber akan dipindahkan ke Hold.',
                         icon: 'warning',
                         showCancelButton: true,
                         confirmButtonColor: '#d33',
-                        confirmButtonText: 'Ya, hapus',
+                        confirmButtonText: isSpk ? 'Ya, Hold Payment' : 'Ya, hapus',
                         cancelButtonText: 'Batal'
                     });
                     if (!result.isConfirmed) return;
                     const res = await $.ajax({
                         url: '/pengajuan/' + parentId + '/finance-detail/' + detailId,
                         method: 'DELETE',
+                        data: { hold_spk: isSpk ? 1 : 0 },
                         headers: {
                             'X-CSRF-TOKEN': $('meta[name="csrf-token"]').attr('content')
                         }
@@ -5669,7 +5671,7 @@
                         <td>${d.no_po}</td>
                         <td>${d.no_inv}</td>
                         <td>${vpEsc(d.type_biaya)}</td><td>${vpEsc(d.no_telp)}</td>
-                        <td><div style="display:flex;align-items:center;gap:8px">${canDeleteRow ? `<button type="button" class="btn-delete-finance-row" style="flex:0 0 auto;display:inline-block;background:#fff;color:#b91c1c;border:1px solid #b91c1c;padding:4px 7px;cursor:pointer;font-size:12px" title="Hapus item" aria-label="Hapus item" data-parent="${res.id}" data-detail="${d.id}" data-allowed="${canDeleteRow ? '1' : '0'}" onclick="event.stopPropagation(); window.deleteFinanceRowAction(this)" ondblclick="event.stopPropagation()">Hapus</button>` : ''}<span>${vpEsc(d.nama_barang)}</span>${Number(d.attachment_count||0)>0?`<a href="/pengajuan/view-detail/${Number(d.id)}" target="_blank" rel="noopener" style="color:#1765d5;text-decoration:underline;white-space:nowrap" onclick="event.stopPropagation()">Tap here</a>`:''}</div></td>
+                        <td><div style="display:flex;align-items:center;gap:8px">${canDeleteRow ? `<button type="button" class="btn-delete-finance-row" style="flex:0 0 auto;display:inline-block;background:#fff;color:#b91c1c;border:1px solid #b91c1c;padding:4px 7px;cursor:pointer;font-size:12px" title="Hapus item" aria-label="Hapus item" data-parent="${res.id}" data-detail="${d.id}" data-spk="${Number(d.spk_id || 0)}" data-allowed="${canDeleteRow ? '1' : '0'}" onclick="event.stopPropagation(); window.deleteFinanceRowAction(this)" ondblclick="event.stopPropagation()">Hapus</button>` : ''}<span>${vpEsc(d.nama_barang)}</span>${Number(d.attachment_count||0)>0?`<a href="/pengajuan/view-detail/${Number(d.id)}" target="_blank" rel="noopener" style="color:#1765d5;text-decoration:underline;white-space:nowrap" onclick="event.stopPropagation()">Tap here</a>`:''}</div></td>
                         <td>${d.qty}</td>
                         <td>${formatRupiah(d.harga_satuan)} ${res.can_edit_finance_price && Number(d.qty)>0 && (res.approval_steps||[]).some(s=>s.status!=='approved') ? `<button type="button" class="btn btn-sm btn-outline-primary nw-fin-price" data-parent="${Number(res.id)}" data-step="${Number((res.approval_steps||[]).find(s=>s.status!=='approved').id)}" data-row="${Number(d.id)}" data-price="${Number(d.harga_satuan)}">Edit</button>`:''}</td>
                         ${finDecision ? `<td class="nw-fin-choice" data-row="${Number(d.id)}" data-total="${harga}" data-status="${d.approval_status || 'pending'}" ondblclick="event.stopPropagation()">${Number(d.qty)<=0 ? 'Hold' : res.can_finance_item_approve ? `<button type="button" class="btn btn-sm btn-outline-success nw-fin-decision" data-status="approved">✓</button> <button type="button" class="btn btn-sm btn-outline-danger nw-fin-decision" data-status="rejected">✕</button><input class="form-control form-control-sm nw-fin-remark" maxlength="2000" placeholder="Remark (opsional)" style="display:none;margin-top:5px">` : `<b>${vpEsc(d.approval_status||'pending')}</b><div>${vpEsc(d.approval_remark||'')}</div>`}</td>` : ''}

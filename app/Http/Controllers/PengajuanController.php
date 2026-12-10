@@ -2170,7 +2170,7 @@ class PengajuanController extends Controller
         ]);
     }
     // Called inside the existing Finance transaction. Only mapped rows are affected.
-    private function reviseSpkAllocation($detail, ?float $amount): void
+    private function reviseSpkAllocation($detail, ?float $amount, bool $holdOnDelete = false): void
     {
         $source = DB::table('finance_spk_sources')->where('finance_detail_id', $detail->id)->first();
         if (!$source)
@@ -2205,7 +2205,13 @@ class PengajuanController extends Controller
                 $found = true;
                 $current = !empty($payment['recon_hold']) ? 0 : (float) ($payment['adjustment'] ?: $payment['amount']);
                 abort_unless($current === (float) $detail->total_harga, 409, 'Recon SPK berubah.');
-                if ($amount === null) {
+                if ($amount === null && $holdOnDelete) {
+                    $payment['adjustment'] = 0;
+                    $payment['recon_hold'] = true;
+                    $payment['adjustment_by'] = auth()->id();
+                    $payment['adjustment_at'] = now()->toDateTimeString();
+                    unset($data['finance_original_recon'][$key]);
+                } elseif ($amount === null) {
                     abort_unless(isset($data['finance_original_recon'][$key]), 409, 'Snapshot Recon lama tidak tersedia; rekonsiliasi manual diperlukan.');
                     foreach (['adjustment', 'recon_hold', 'adjustment_by', 'adjustment_at'] as $field)
                         unset($payment[$field]);
@@ -2904,9 +2910,11 @@ class PengajuanController extends Controller
                 $rows = PengajuanDetail::where('pengajuan_id', $id)->lockForUpdate()->get();
                 $detail = $rows->firstWhere('id', $detailId);
                 abort_unless($detail, 404, 'Item tidak ditemukan');
-                if (DB::table('finance_spk_sources')->where('finance_detail_id', $detailId)->exists()) {
+                $spkHeld = DB::table('finance_spk_sources')->where('finance_detail_id', $detailId)->exists();
+                if ($spkHeld) {
                     abort_unless($parent->status === 'pending', 422, 'Pengajuan tidak pending');
-                    $this->reviseSpkAllocation($detail, null);
+                    abort_unless(request()->boolean('hold_spk'), 422, 'Konfirmasi Hold Payment SPK diperlukan.');
+                    $this->reviseSpkAllocation($detail, null, true);
                 }
                 // Match both keys: never delete attachments belonging to another item.
                 $files = DB::table('pengajuan_files')->where('pengajuan_id', $id)->where('pengajuan_detail_id', $detailId);
@@ -2929,7 +2937,7 @@ class PengajuanController extends Controller
                 $detail->delete();
 
                 // Totals are derived by the existing detail view; meta has no total columns.
-                return ['status' => true, 'vendor_held' => $linked->isNotEmpty(), 'message' => $linked->isNotEmpty() ? 'Item dihapus dan Vendor Payment dipindahkan ke Hold.' : 'Item berhasil dihapus'];
+                return ['status' => true, 'vendor_held' => $linked->isNotEmpty(), 'message' => $spkHeld ? 'Item SPK dikeluarkan; recon normal di-Hold atau alokasi partial dikembalikan ke sisa pembayaran.' : ($linked->isNotEmpty() ? 'Item dihapus dan Vendor Payment dipindahkan ke Hold.' : 'Item berhasil dihapus')];
             });
         } catch (\Symfony\Component\HttpKernel\Exception\HttpExceptionInterface $e) {
             return response()->json(['status' => false, 'message' => $e->getMessage()], $e->getStatusCode());
