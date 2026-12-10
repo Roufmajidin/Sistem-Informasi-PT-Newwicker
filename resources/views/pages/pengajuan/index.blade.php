@@ -4707,6 +4707,16 @@
                 excelBudgetOriginal(d);
                 return `<td><input class="finance-cell" data-field="harga_satuan" inputmode="numeric" value="${Number(d.harga_satuan)}" style="width:100%;min-width:110px"><div class="mt-1"><button type="button" class="btn btn-outline-danger btn-sm excel-budget-quick" data-value="0">Hold / 0</button> <button type="button" class="btn btn-outline-primary btn-sm excel-budget-quick" data-value="full">Full</button></div><small class="excel-budget-status">${excelBudgetStatus(d)}</small></td>`;
             }
+            function excelApplyBudget(row, d, key, value) {
+                excelBudgetOriginal(d);
+                d[key] = value;
+                d.total_harga = Number(d.qty || 0) * Number(d.harga_satuan || 0);
+                const status = excelBudgetStatus(d);
+                row.find('.finance-line-total').text(vpMoney(d.total_harga));
+                row.find('.excel-budget-status').text(status);
+                row.css('background', status === 'HOLD' ? '#ffe4e6' : '');
+                financeSync();
+            }
             $(document).on('mousedown', '.excel-budget-quick', function(e) { e.preventDefault(); });
             $(document).on('click', '.excel-budget-quick', function(e) {
                 e.preventDefault();
@@ -4714,8 +4724,14 @@
                 const d = excelDetails[Number(row.attr('data-excel-index'))];
                 if (!d) return;
                 excelBudgetOriginal(d);
-                if (this.dataset.value === 'full') row.find('[data-field="qty"]').val(d.original_qty).trigger('change');
-                row.find('[data-field="harga_satuan"]').val(this.dataset.value === 'full' ? excelBudgetOriginal(d) : 0).trigger('change');
+                const full = this.dataset.value === 'full';
+                if (full) {
+                    d.qty = Number(d.original_qty);
+                    row.find('[data-field="qty"]').val(d.qty);
+                }
+                const value = full ? excelBudgetOriginal(d) : 0;
+                row.find('[data-field="harga_satuan"]').val(value);
+                excelApplyBudget(row, d, 'harga_satuan', value);
             });
 
             function fdPreview() {
@@ -4757,6 +4773,7 @@
             function financeSync() {
                 excelDetails.forEach((d, i) => {
                     d.no = i + 1;
+                    d.total_harga = Number(d.qty || 0) * Number(d.harga_satuan || 0);
                     financeTextFields.forEach(k => {
                         if (d[k] != null) d[k] = financeUpper(d[k]);
                     });
@@ -4786,10 +4803,13 @@
                 input.toggle(custom).val(custom ? '' : this.value).trigger('change');
                 if (custom) input.trigger('focus');
             });
-            $(document).on('input', '#excel-table .finance-cell', function() {
+            $(document).on('input', '.finance-cell', function() {
                 if (this.readOnly) return;
                 if (['qty', 'harga_satuan'].includes(this.dataset.field)) {
-                    if (this.value.trim() !== '' && Number.isSafeInteger(Number(this.value)) && Number(this.value) >= 0) $(this).trigger('change');
+                    const row = $(this).closest('tr[data-excel-index]');
+                    const d = excelDetails[Number(row.attr('data-excel-index'))];
+                    const value = Number(this.value);
+                    if (d && this.value.trim() !== '' && Number.isSafeInteger(value) && value >= 0) excelApplyBudget(row, d, this.dataset.field, value);
                     return;
                 }
                 if (!financeTextFields.includes(this.dataset.field)) return;
@@ -4825,15 +4845,8 @@
                         this.value = d[k];
                         return;
                     }
-                    const old = Number(d.total_harga || 0);
-                    excelBudgetOriginal(d);
-                    d[k] = value;
-                    d.total_harga = Number(d.qty) * Number(d.harga_satuan);
-                    const delta = d.total_harga - old;
-                    excelMeta.grand_total = Number(excelMeta.grand_total || 0) + delta;
-                    row.find('.finance-line-total').text(vpMoney(d.total_harga));
-                    row.find('.excel-budget-status').text(excelBudgetStatus(d));
-                    row.css('background', excelBudgetStatus(d) === 'HOLD' ? '#ffe4e6' : '');
+                    excelApplyBudget(row, d, k, value);
+                    return;
                 } else d[k] = this.value;
                 financeSync();
             });
