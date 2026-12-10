@@ -2417,6 +2417,30 @@ class PengajuanController extends Controller
     }
     public function viewDetailImage($detailId)
     {
+        $scope = request()->query('photo_scope');
+        if (in_array($scope, ['proposal', 'item'], true)) {
+            $parent = Pengajuan::with('approvalSteps')->where('type_pengajuan', 'All Divisi')->findOrFail($detailId);
+            $viewer = auth()->user();
+            abort_unless($viewer, 403);
+            abort_if(!$this->canHidePengajuan() && (int) $parent->is_hidden === 1, 404);
+            abort_unless($this->canHidePengajuan()
+                || $this->purchasingSource($parent)
+                || (int) $parent->user_id === (int) $viewer->id
+                || in_array((int) $viewer->karyawan?->divisi_id, [25, 26, 38, 32, 46, 37], true)
+                || $parent->approvalSteps->contains(fn($step) => (int) $step->approver_user_id === (int) $viewer->id), 403);
+            $query = $parent->files()->where('type', 'image');
+            if ($scope === 'proposal') {
+                abort_unless($parent->request_type === 'photo_request', 404);
+                $query->whereNull('pengajuan_divisi_id');
+            } else {
+                $itemId = (int) request()->query('item_id');
+                abort_unless($itemId > 0, 404);
+                $query->where('pengajuan_divisi_id', $itemId);
+            }
+            $files = $query->orderBy('id')->get();
+            abort_if($files->isEmpty(), 404, 'Tidak ada gambar');
+            return view('pages.pengajuan.viewer', compact('files'));
+        }
         $detail = \App\Models\PengajuanDetail::findOrFail($detailId);
         $files = \App\Models\PengajuanFile::where('pengajuan_detail_id', $detailId)->get();
         if (\Illuminate\Support\Facades\Schema::hasColumn('pengajuan_vendor', 'finance_detail_id')) {
