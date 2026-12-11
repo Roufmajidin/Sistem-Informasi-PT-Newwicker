@@ -8,13 +8,18 @@
                 // Central route policy: unknown routes retain all legacy assets.
                 // Add groups only after checking the page and shared JS dependencies.
                 $nwRouteAssetExclusions = [
-                    '/' => ['camera', 'qrcode'], // Main dashboard: pilot optimization.
+                    '/' => ['camera', 'qrcode', 'xlsx', 'jquery_ui', 'flatpickr', 'datatables'],
+                    'inventory' => ['camera', 'qrcode', 'xlsx', 'jquery_ui', 'flatpickr', 'datatables'],
                 ];
                 $nwDisabledAssets = [];
                 foreach ($nwRouteAssetExclusions as $pattern => $groups) {
                     if (request()->is($pattern)) {
                         $nwDisabledAssets = array_merge($nwDisabledAssets, $groups);
                     }
+                }
+                // Emergency compatibility mode for this request only.
+                if (request()->query('nw_legacy_assets') === '1') {
+                    $nwDisabledAssets = [];
                 }
                 $nwAssetEnabled = static function ($group) use ($__env, $nwDisabledAssets) {
                     // Existing explicit page overrides still take precedence.
