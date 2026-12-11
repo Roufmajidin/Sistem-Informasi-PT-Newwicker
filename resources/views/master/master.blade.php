@@ -3,6 +3,35 @@
         <html lang="en">
 
         <head>
+            {{-- Asset opt-out: default semua library existing tetap aktif. --}}
+            @php
+                // Central route policy: unknown routes retain all legacy assets.
+                // Add groups only after checking the page and shared JS dependencies.
+                $nwRouteAssetExclusions = [
+                    '/' => ['camera', 'qrcode'], // Main dashboard: pilot optimization.
+                ];
+                $nwDisabledAssets = [];
+                foreach ($nwRouteAssetExclusions as $pattern => $groups) {
+                    if (request()->is($pattern)) {
+                        $nwDisabledAssets = array_merge($nwDisabledAssets, $groups);
+                    }
+                }
+                $nwAssetEnabled = static function ($group) use ($__env, $nwDisabledAssets) {
+                    // Existing explicit page overrides still take precedence.
+                    $override = trim($__env->yieldContent('nw_asset_' . $group, ''));
+                    if ($override === '0' || $override === '1') {
+                        return $override === '1';
+                    }
+                    return !in_array($group, $nwDisabledAssets, true);
+                };
+            @endphp
+            {{-- Mulai koneksi CDN lebih awal tanpa mengubah urutan script. --}}
+            <link rel="preconnect" href="https://cdn.jsdelivr.net" crossorigin>
+            <link rel="preconnect" href="https://cdnjs.cloudflare.com" crossorigin>
+            <link rel="dns-prefetch" href="https://cdn.sheetjs.com">
+            <link rel="dns-prefetch" href="https://code.jquery.com">
+            <link rel="dns-prefetch" href="https://cdn.datatables.net">
+
 
             <meta charset="utf-8" />
 
@@ -225,7 +254,9 @@
 
             {{-- Bootstrap editable legacy tidak dimuat sebelum jQuery --}}
 
-            <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+            @if ($nwAssetEnabled('flatpickr'))
+                <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/flatpickr/dist/flatpickr.min.css">
+            @endif
 
             <!-- <link href="https://fonts.googleapis.com/css2?family=Poppins:wght@300;400;500;600;700&display=swap" rel="stylesheet"> -->
 
@@ -859,7 +890,9 @@
 
                     <!-- Bootstrap 4 -->
                     <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
-                    <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+                    @if ($nwAssetEnabled('qrcode'))
+                        <script src="https://cdn.jsdelivr.net/npm/qrcode@1.5.3/build/qrcode.min.js"></script>
+                    @endif
 
                     <script src="{{ asset('assets/libs/jquery/jquery/dist/jquery.js') }}"></script>
 
@@ -973,38 +1006,48 @@
 
                     {{-- Bootstrap 4 bundle duplikat dihapus; menggunakan Bootstrap lokal --}}
 
-                    <script src="{{ asset('assets/cam/cam.js') }}" type="text/javascript"></script>
+                    @if ($nwAssetEnabled('camera'))
+                        <script src="{{ asset('assets/cam/cam.js') }}" type="text/javascript"></script>
+                    @endif
 
                     {{-- <script src="{{asset('assets/chatr.js')}}" type="text/javascript"></script> --}}
 
                     <!-- <script src="{{ asset('assets/pengajuan.js') }}" type="text/javascript"></script> -->
 
-                    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+                    @if ($nwAssetEnabled('xlsx'))
+                        <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+                    @endif
 
-                    <link rel="stylesheet" href="https://code.jquery.com/ui/1.13.2/themes/base/jquery-ui.css">
+                    @if ($nwAssetEnabled('jquery_ui'))
+                        <link rel="stylesheet" href="https://code.jquery.com/ui/1.13.2/themes/base/jquery-ui.css">
 
-                    <script src="https://code.jquery.com/ui/1.13.2/jquery-ui.min.js"></script>
+                        <script src="https://code.jquery.com/ui/1.13.2/jquery-ui.min.js"></script>
+                    @endif
 
                     <!-- JS -->
 
-                    <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+                    @if ($nwAssetEnabled('flatpickr'))
+                        <script src="https://cdn.jsdelivr.net/npm/flatpickr"></script>
+                    @endif
 
-                    <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
+                    @if ($nwAssetEnabled('datatables'))
+                        <link rel="stylesheet" href="https://cdn.datatables.net/1.13.6/css/jquery.dataTables.min.css">
 
-                    <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
+                        <script src="https://cdn.datatables.net/1.13.6/js/jquery.dataTables.min.js"></script>
 
-                    <!-- DataTables Buttons extension -->
+                        <!-- DataTables Buttons extension -->
 
-                    <link rel="stylesheet"
-                        href="https://cdn.datatables.net/buttons/2.4.1/css/buttons.dataTables.min.css">
+                        <link rel="stylesheet"
+                            href="https://cdn.datatables.net/buttons/2.4.1/css/buttons.dataTables.min.css">
 
-                    <script src="https://cdn.datatables.net/buttons/2.4.1/js/dataTables.buttons.min.js"></script>
+                        <script src="https://cdn.datatables.net/buttons/2.4.1/js/dataTables.buttons.min.js"></script>
 
-                    <script src="https://cdn.datatables.net/buttons/2.4.1/js/buttons.html5.min.js"></script>
+                        <script src="https://cdn.datatables.net/buttons/2.4.1/js/buttons.html5.min.js"></script>
 
-                    <!-- JSZip (dibutuhkan untuk export Excel) -->
+                        <!-- JSZip (dibutuhkan untuk export Excel) -->
 
-                    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+                        <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+                    @endif
 
                     <script>
                         // if (window.history && window.history.pushState) {
@@ -2334,7 +2377,7 @@
                                 function voiceLabel() {
                                     el('voice').textContent = enabled ? 'Voice ON' : 'Voice OFF';
                                     el('voice').title = enabled && !unlocked ? 'Click anywhere once to allow browser audio' :
-                                    'Toggle voice';
+                                        'Toggle voice';
                                 }
 
                                 function unlock() {
