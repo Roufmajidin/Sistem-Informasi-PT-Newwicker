@@ -60,12 +60,18 @@
         #ppsPage dialog {
             border: 1px solid #ccc;
             padding: 0;
-            width: min(1150px, 96vw);
-            max-width: 96vw;
-            height: 94vh;
-            max-height: 94vh
+            width: min(1600px, 92vw);
+            max-width: min(1600px, 92vw);
+            height: 90vh;
+            max-height: 90vh;
+            margin: auto;
+            overflow: hidden
         }
 
+        #ppsPage dialog[open] { display: flex; flex-direction: column; }
+        #ppsPage dialog > div:first-child { flex: 0 0 auto; }
+        #ppsPage dialog > iframe, #ppsPage dialog > #ppsWait { flex: 1 1 0; min-height: 0; height: auto; display: block; }
+        #ppsPage dialog > #ppsWait { display: flex; }
         #ppsPage dialog::backdrop {
             background: #0007
         }
@@ -324,6 +330,9 @@
                 .status));
             return d;
         }
+        function ppsLookup(kind, params, signal) {
+            return ppsRequest(ppsBase + '/lookup/' + kind + '?' + params.toString(), {signal});
+        }
         let ppsFrameReady, ppsDetailAbort;
 
         function ppsPrepareFrame() {
@@ -344,6 +353,7 @@
         }
         async function ppsOpen(id, mode) {
             const seq = ++ppsOpenSeq;
+            document.getElementById('ppsFrame').contentWindow?.closePicker?.();
             ppsDetailAbort?.abort();
             const ctrl = new AbortController();
             ppsDetailAbort = ctrl;
@@ -382,6 +392,7 @@
         }
         document.getElementById('ppsDialog').addEventListener('close', () => {
             ++ppsOpenSeq;
+            document.getElementById('ppsFrame').contentWindow?.closePicker?.();
             ppsDetailAbort?.abort();
             document.getElementById('ppsWait').replaceChildren();
         });

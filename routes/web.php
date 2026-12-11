@@ -2010,13 +2010,18 @@ Route::middleware('auth')
         ])->whereNumber('id');
 
     });
+// Replace only the existing PPS route group. All routes use PpsController.
 Route::middleware('auth')->prefix('pre-production-samples')->name('pre-production-samples.')->group(function () {
-    Route::get('/', [PpsController::class, 'index'])->name('index');
-    Route::post('/', [PpsController::class, 'store'])->name('store');
-    Route::get('/{pps}', [PpsController::class, 'show'])->whereNumber('pps')->name('show');
-    Route::put('/{pps}', [PpsController::class, 'update'])->whereNumber('pps')->name('update');
-    Route::get('/{pps}/excel', [PpsController::class, 'excel'])->whereNumber('pps')->name('excel');
+    Route::get('/', [\App\Http\Controllers\PpsController::class, 'index'])->name('index');
+    Route::post('/', [\App\Http\Controllers\PpsController::class, 'store'])->name('store');
+    Route::get('/lookup/orders', [\App\Http\Controllers\PpsController::class, 'orders'])->name('lookup.orders');
+    Route::get('/lookup/items', [\App\Http\Controllers\PpsController::class, 'items'])->name('lookup.items');
+    Route::get('/{pps}', [\App\Http\Controllers\PpsController::class, 'show'])->whereNumber('pps')->name('show');
+    Route::put('/{pps}', [\App\Http\Controllers\PpsController::class, 'update'])->whereNumber('pps')->name('update');
+    Route::get('/{pps}/excel', [\App\Http\Controllers\PpsController::class, 'excel'])->whereNumber('pps')->name('excel');
+    Route::get('/{pps}/attachments/{attachment}', [\App\Http\Controllers\PpsController::class, 'attachment'])->whereNumber('pps')->whereNumber('attachment')->name('attachment');
 });
+
 Route::get('/cad-article-search', [\App\Http\Controllers\CadController::class, 'searchArticles'])->middleware('auth');
 Route::post('/cad-article-update', [\App\Http\Controllers\CadController::class, 'updateArticle'])->middleware('auth');
 \Illuminate\Support\Facades\Route::middleware('auth')->get('/hutang', [\App\Http\Controllers\KreditorController::class, 'hutang'])->name('hutang.index');
@@ -2035,15 +2040,20 @@ Route::get('/cek-php', function () {
 Route::post('/pengajuan/{id}/hidden', [PengajuanController::class, 'setHidden'])->middleware('auth');
 Route::get('/pengajuan/spk-drafts', [PengajuanController::class, 'spkFinanceDrafts']);
 Route::get('/pengajuan/spk-drafts/{id}', [PengajuanController::class, 'spkFinanceDetail'])->whereNumber('id');
-Route::get('/pengajuan/finance-drafts',
-    [PengajuanController::class, 'financeDraftList']);
+Route::get(
+    '/pengajuan/finance-drafts',
+    [PengajuanController::class, 'financeDraftList']
+);
 
-Route::get('/pengajuan/finance-drafts/{id}',
+Route::get(
+    '/pengajuan/finance-drafts/{id}',
     [PengajuanController::class, 'financeDraftShow']
 )->whereNumber('id');
 
-Route::post('/pengajuan/finance-drafts/save',
-    [PengajuanController::class, 'financeDraftSave']);
+Route::post(
+    '/pengajuan/finance-drafts/save',
+    [PengajuanController::class, 'financeDraftSave']
+);
 
 Route::middleware(['auth'])
     ->prefix('kpi')
