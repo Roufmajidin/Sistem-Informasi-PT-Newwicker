@@ -2780,7 +2780,7 @@ class CogController extends Controller
             'id',
 
             'name',
-
+            'image',
             'article_number',
 
             'released',

@@ -12,9 +12,9 @@
 
 </div>
 
-<div class="table-responsive table-sticky mt-4">
+<div class="bom-list-wrap table-responsive table-sticky mt-4">
 
-<table class="table table-bordered" id="bomReleasedTable">
+<table class="table table-bordered" id="cogReleasedTable">
         <thead>
 
             <tr>
@@ -23,7 +23,7 @@
                 <th style="width:80px; text-align:center;">Photo</th>
                 <th>Name</th>
                 <th>Article Number</th>
-                <th>release</th>
+                <th>Release</th>
                 <th width="200">Action</th>
 
             </tr>
@@ -41,10 +41,23 @@
                 </td>
 
                 <td style="text-align:center; vertical-align:middle;">
-                    @if(!empty($bom->image))
-                        <img src="{{ asset('storage/' . ltrim($bom->image, '/')) }}"
-                             alt="Foto produk" loading="lazy" decoding="async"
-                             style="width:60px;height:60px;object-fit:contain;border:1px solid #e2e8f0;border-radius:6px;background:#fff;"
+                    @php
+                        $bomPhoto = trim((string) ($bom->image ?? ''));
+                        $bomPhoto = str_replace('\\', '/', $bomPhoto);
+                        $bomPhotoUrl = null;
+                        if ($bomPhoto !== '' && !in_array(strtoupper($bomPhoto), ['#VALUE!', '#N/A', 'NULL', '-'], true)) {
+                            if (preg_match('~^https?://~i', $bomPhoto)) {
+                                $bomPhotoUrl = $bomPhoto;
+                            } else {
+                                $bomPhoto = ltrim($bomPhoto, '/');
+                                $bomPhoto = preg_replace('~^(?:storage/app/public/|public/storage/|storage/|public/)~', '', $bomPhoto);
+                                $bomPhotoUrl = asset('storage/' . $bomPhoto);
+                            }
+                        }
+                    @endphp
+                    @if($bomPhotoUrl)
+                        <img src="{{ $bomPhotoUrl }}" alt="{{ $bom->name }}"
+                             loading="eager" decoding="async" class="bom-list-photo"
                              onerror="this.style.display='none';this.nextElementSibling.style.display='inline';">
                         <span style="display:none;color:#94a3b8;">—</span>
                     @else
@@ -212,7 +225,7 @@
     let checkbox = $(this);
 
     $.ajax({
-        url: '/bom-prduksi/bom/' + checkbox.data('id') + '/toggle-release',
+        url: '/bom-produksi/bom/' + checkbox.data('id') + '/toggle-release',
         type: 'POST',
         data: {
             _token: '{{ csrf_token() }}',
@@ -267,7 +280,7 @@ $('#searchBoms').on('keyup', function () {
 
     let keyword = $(this).val().toLowerCase();
 
-    $('#bomReleasedTable tbody tr').each(function () {
+    $('#cogReleasedTable tbody tr').each(function () {
 
         let name = $(this)
             .find('td:eq(2)')
@@ -391,4 +404,15 @@ window.addEventListener('pageshow', function (event) {
     text-align:center;
 
 }
+</style>
+
+<style>
+#cogReleasedTable { width:100%; margin-bottom:0; border-collapse:separate; border-spacing:0; }
+#cogReleasedTable th, #cogReleasedTable td { border:0 !important; border-right:1px solid #d5dee8 !important; border-bottom:1px solid #d5dee8 !important; vertical-align:middle; padding:10px 12px; }
+#cogReleasedTable tr > :first-child { border-left:1px solid #d5dee8 !important; }
+#cogReleasedTable thead th { background:#243447 !important; color:#fff !important; font-weight:600; white-space:nowrap; border-top:1px solid #243447 !important; border-right-color:#405166 !important; }
+#cogReleasedTable tbody td { background:#fff; }
+#cogReleasedTable tbody tr:hover td { background:#f1f6fc; }
+#cogReleasedTable td:last-child { white-space:nowrap; }
+#cogReleasedTable .bom-list-photo { width:60px; height:60px; object-fit:contain; border:1px solid #d5dee8; border-radius:6px; background:#fff; padding:3px; }
 </style>

@@ -28,9 +28,9 @@
 
     </div>
 </div>
-<div class="table-responsive mt-4">
+<div class="bom-list-wrap table-responsive mt-4">
 
-<table class="table table-bordered" id="bomTable">
+<table class="table table-bordered" id="sampleDraftTable">
         <thead>
 
             <tr>
@@ -39,7 +39,7 @@
                 <th style="width:80px;text-align:center;">Photo</th>
                 <th>Name</th>
                 <th>Article Number</th>
-                <th>release</th>
+                <th>Release</th>
                 <th width="200">Action</th>
 
             </tr>
@@ -57,15 +57,27 @@
                 </td>
 
                 <td style="width:80px;text-align:center;vertical-align:middle;">
-                    @php($bomPhoto = trim((string) ($bom->image ?? '')))
-                    @if ($bomPhoto !== '' && !in_array(strtoupper($bomPhoto), ['#VALUE!', '#N/A', 'NULL', '-'], true))
-                        <img src="{{ asset('storage/' . ltrim($bomPhoto, '/')) }}"
-                             alt="{{ $bom->name }}" loading="lazy" decoding="async"
-                             style="width:60px;height:60px;object-fit:contain;background:#fff;border:1px solid #e2e8f0;border-radius:6px;padding:3px;"
+                    @php
+                        $bomPhoto = trim((string) ($bom->image ?? ''));
+                        $bomPhoto = str_replace('\\', '/', $bomPhoto);
+                        $bomPhotoUrl = null;
+                        if ($bomPhoto !== '' && !in_array(strtoupper($bomPhoto), ['#VALUE!', '#N/A', 'NULL', '-'], true)) {
+                            if (preg_match('~^https?://~i', $bomPhoto)) {
+                                $bomPhotoUrl = $bomPhoto;
+                            } else {
+                                $bomPhoto = ltrim($bomPhoto, '/');
+                                $bomPhoto = preg_replace('~^(?:storage/app/public/|public/storage/|storage/|public/)~', '', $bomPhoto);
+                                $bomPhotoUrl = asset('storage/' . $bomPhoto);
+                            }
+                        }
+                    @endphp
+                    @if($bomPhotoUrl)
+                        <img src="{{ $bomPhotoUrl }}" alt="{{ $bom->name }}"
+                             loading="lazy" decoding="async" class="bom-list-photo"
                              onerror="this.style.display='none';this.nextElementSibling.style.display='inline';">
-                        <span class="text-muted" style="display:none;">—</span>
+                        <span style="display:none;color:#94a3b8;">—</span>
                     @else
-                        <span class="text-muted">—</span>
+                        <span style="color:#94a3b8;">—</span>
                     @endif
                 </td>
 
@@ -356,4 +368,15 @@ window.addEventListener('pageshow', function (event) {
     text-align:center;
 
 }
+</style>
+
+<style>
+#sampleDraftTable { width:100%; margin-bottom:0; border-collapse:separate; border-spacing:0; }
+#sampleDraftTable th, #sampleDraftTable td { border:0 !important; border-right:1px solid #d5dee8 !important; border-bottom:1px solid #d5dee8 !important; vertical-align:middle; padding:10px 12px; }
+#sampleDraftTable tr > :first-child { border-left:1px solid #d5dee8 !important; }
+#sampleDraftTable thead th { background:#243447 !important; color:#fff !important; font-weight:600; white-space:nowrap; border-top:1px solid #243447 !important; border-right-color:#405166 !important; }
+#sampleDraftTable tbody td { background:#fff; }
+#sampleDraftTable tbody tr:hover td { background:#f1f6fc; }
+#sampleDraftTable td:last-child { white-space:nowrap; }
+#sampleDraftTable .bom-list-photo { width:60px; height:60px; object-fit:contain; border:1px solid #d5dee8; border-radius:6px; background:#fff; padding:3px; }
 </style>

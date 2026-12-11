@@ -2804,6 +2804,7 @@ class BomController extends Controller
 
             'name',
 
+            'image',
             'article_number',
 
             'released',
