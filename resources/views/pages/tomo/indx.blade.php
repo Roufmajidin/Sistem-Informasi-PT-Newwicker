@@ -1,6 +1,6 @@
 @extends('master.master')
 
-@section('title', 'Dashboard Pengajuan Tomo')
+@section('title', 'Dashboard Pengajuan ' . ucfirst(strtolower($type ?? 'TOMO')))
 
 <style>
     .tomo-page {
@@ -2207,7 +2207,7 @@
 
             <div class="tomo-title">
 
-                <h2>Dashboard Pengajuan Tomo</h2>
+                <h2>Dashboard Pengajuan {{ ucfirst(strtolower($type ?? 'TOMO')) }}</h2>
 
                 <p>Cari PO / nama items, klik <b>Ajukan</b>. Sudah mengajukan? Klik pada items untuk melihat pengajuan.</p>
 
@@ -2215,7 +2215,7 @@
 
             <div id="tomoSearchAnchor" aria-hidden="true"></div>
             <div class="tomo-sticky" id="tomoSearchBar">
-                <form method="GET" action="{{ route('produksi.tomo') }}" class="tomo-search" role="search">
+                <form method="GET" action="{{ route('produksi.' . strtolower($type)) }}" class="tomo-search" role="search">
                     <div class="tomo-search-field">
                         <svg class="tomo-search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor"
                             stroke-width="2" aria-hidden="true">
@@ -2231,7 +2231,7 @@
                     </div>
                     <button class="tomo-btn tomo-search-submit" type="submit" aria-label="Cari">Cari</button>
                 </form>
-                <div class="tomo-tabs" role="tablist" aria-label="Navigasi Tomo">
+                <div class="tomo-tabs" role="tablist" aria-label="Navigasi {{ $type }}">
                     <button type="button" role="tab" aria-selected="true" class="tomo-tab active" data-tab="items"
                         onclick="tomoSwitchTab('items')">Daftar PO</button>
                     <button type="button" role="tab" aria-selected="false" class="tomo-tab" data-tab="history"
@@ -2303,8 +2303,8 @@
                                                 class="tomo-status unknown tomo-item-status"
                                                 style="display:none"></span><button type="button"
                                                 class="tomo-ajukan tomo-item-ajukan"
-                                                style="{{ !empty($item['spks']) ? 'display:none' : '' }}"
-                                                onclick="tomoOpenForm(this.closest('.tomo-item'))">+ Ajukan</button><button
+                                                
+                                                onclick="tomoOpenForm(this.closest('.tomo-item'))">{{ !empty($item['spks']) ? '+ Ajukan Ulang' : '+ Ajukan' }}</button><button
                                                 type="button" class="tomo-detail tomo-item-detail" style="display:none"
                                                 onclick="tomoOpenItemHistory(this.closest('.tomo-item'))">👁 Lihat
 
@@ -2350,7 +2350,7 @@
 
             <div class="tomo-dialog-head">
 
-                <h3 id="tomoModalTitle">Ajukan SPK Tomo Finishing</h3><button class="tomo-x" type="button"
+                <h3 id="tomoModalTitle">Ajukan SPK {{ $type }} Finishing</h3><button class="tomo-x" type="button"
                     onclick="tomoClose()">×</button>
 
             </div>
@@ -2483,15 +2483,15 @@
 
             'use strict';
 
-            const API_URL = @json(route('produksi.tomo.submissions.index'));
+            const API_URL = @json(route('produksi.' . strtolower($type) . '.submissions.index'));
 
-            const STORE_URL = @json(route('produksi.tomo.submissions.store'));
+            const STORE_URL = @json(route('produksi.' . strtolower($type) . '.submissions.store'));
 
             const CSRF = @json(csrf_token());
 
             let tomoPoints = [];
 
-            const POINTS_URL = @json(route('produksi.tomo.points'));
+            const POINTS_URL = @json(route('produksi.' . strtolower($type) . '.points'));
 
             async function tomoLoadPoints() {
 
@@ -2676,16 +2676,10 @@
 
                     detail.style.display = entries.length ? 'inline-block' : 'none';
 
-                    // Artikel dengan harga SPK sebelumnya = repeating.
-                    // Jangan tampilkan Ajukan walaupun belum ada submission TOMO.
                     const isRepeating = el.dataset.hasRepeat === '1';
-                    ajukan.style.display = !isRepeating &&
-                        (!latest || statusClass(latest.status) === 'ditolak') ?
-                        'inline-block' : 'none';
-
-                    ajukan.textContent = latest && statusClass(latest.status) === 'ditolak' ? '+ Ajukan Lagi' :
-
-                        '+ Ajukan';
+                    const hasActive = entries.some(entry => ['pending', 'diproses'].includes(statusClass(entry.status)));
+                    ajukan.style.display = hasActive ? 'none' : 'inline-block';
+                    ajukan.textContent = (isRepeating || entries.length) ? '+ Ajukan Ulang' : '+ Ajukan';
 
                 });
 
@@ -2787,7 +2781,7 @@
 
                 const requestId = ++tomoPointRequestId;
 
-                if (el.dataset.hasRepeat === '1') return;
+                if (submissionsForItem(el).some(entry => ['pending', 'diproses'].includes(statusClass(entry.status)))) return;
                 activeItem = el;
 
                 const data = {
@@ -2806,7 +2800,7 @@
 
                 fillProduct(data);
 
-                document.getElementById('tomoModalTitle').textContent = 'Ajukan SPK Tomo Finishing';
+                document.getElementById('tomoModalTitle').textContent = 'Ajukan SPK ' + @json($type) + ' Finishing';
 
                 document.getElementById('tomoFormPanel').classList.remove('tomo-hidden');
 

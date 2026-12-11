@@ -1,6 +1,6 @@
 @extends('master.master')
 
-@section('title', 'Review Pengajuan Tomo')
+@section('title', 'Review Pengajuan Finishing')
 
 @section('content')
 
@@ -893,6 +893,10 @@
             }
 
         }
+        .tr-tabs { display:flex; gap:8px; border-bottom:1px solid #cbd5e1; margin-bottom:16px; flex-wrap:wrap; }
+        .tr-tabs a { padding:12px 20px; color:#475569; font-weight:700; text-decoration:none; border-bottom:3px solid transparent; }
+        .tr-tabs a.active { color:#174ea6; border-bottom-color:#174ea6; background:#e8eef6; border-radius:8px 8px 0 0; }
+        .tr-tabs a:focus-visible { outline:2px solid #2563eb; outline-offset:-2px; }
     </style>
 
     <div class="tr-page">
@@ -901,13 +905,21 @@
 
             <div>
 
-                <h2>Review Pengajuan Tomo</h2><small>Konfirmasi review terlebih dahulu, kemudian approve atau tolak
+                <h2>Review Pengajuan Finishing</h2><small>Konfirmasi review terlebih dahulu, kemudian approve atau tolak
 
                     pengajuan.</small>
 
             </div><button type="button" class="tr-btn" id="trShowPoints">⚙ Master Points</button>
 
         </div>
+
+        <nav class="tr-tabs" aria-label="Jenis pengajuan finishing">
+            @foreach (['tomo' => 'Pengajuan Tomo', 'subandi' => 'Pengajuan Subandi'] as $tab => $label)
+                <a href="{{ route('png.finishing', ['tab' => $tab]) }}" data-turbo="false"
+                   class="{{ strtolower($type) === $tab ? 'active' : '' }}"
+                   @if(strtolower($type) === $tab) aria-current="page" @endif>{{ $label }}</a>
+            @endforeach
+        </nav>
 
         <div id="trAlert" class="tr-alert" role="status"></div>
 
@@ -1022,15 +1034,15 @@
 
             const endpoints = {
 
-                list: @json(route('png.tomo.data')),
+                list: @json(route('png.' . strtolower($type) . '.data')),
 
-                status: @json(route('png.tomo.status', ['id' => '__ID__'])),
+                status: @json(route('png.' . strtolower($type) . '.status', ['id' => '__ID__'])),
 
-                points: @json(route('png.tomo.points')),
+                points: @json(route('png.' . strtolower($type) . '.points')),
 
-                pointUpdate: @json(route('png.tomo.points.update', ['id' => '__ID__'])),
+                pointUpdate: @json(route('png.' . strtolower($type) . '.points.update', ['id' => '__ID__'])),
 
-                pointStore: @json(route('png.tomo.points.store'))
+                pointStore: @json(route('png.' . strtolower($type) . '.points.store'))
 
             };
 

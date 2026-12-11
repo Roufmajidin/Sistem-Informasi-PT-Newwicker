@@ -116,6 +116,21 @@ Route::get('/produksi/tomo/submissions', [TomoController::class, 'submissions'])
 Route::post('/produksi/tomo/submissions', [TomoController::class, 'store'])
     ->middleware('throttle:10,1')
     ->name('produksi.tomo.submissions.store');
+Route::get('/produksi/subandi', [TomoController::class, 'index'])
+    ->name('produksi.subandi');
+
+Route::get('/produksi/subandi/points', [TomoController::class, 'points'])
+    ->middleware('throttle:60,1')
+    ->name('produksi.subandi.points');
+
+Route::get('/produksi/subandi/submissions', [TomoController::class, 'submissions'])
+    ->middleware('throttle:60,1')
+    ->name('produksi.subandi.submissions.index');
+
+Route::post('/produksi/subandi/submissions', [TomoController::class, 'store'])
+    ->middleware('throttle:10,1')
+    ->name('produksi.subandi.submissions.store');
+
 Route::middleware(['auth'])
     ->prefix('warehouse/incoming')
     ->name('warehouse.incoming.')
@@ -1431,6 +1446,8 @@ Route::middleware('auth')->group(function () {
 // PENGAJUAN TOMO
 // ==========================================
 
+    Route::get('/pengajuan-finishing', [SpkController::class, 'pengajuanTomo'])->name('png.finishing');
+
     // Halaman utama
     Route::get(
         '/pengajuan-tomo',
@@ -1471,6 +1488,46 @@ Route::middleware('auth')->group(function () {
         '/pengajuan-tomo/points/{id}',
         [TomoController::class, 'pointUpdate']
     )->name('png.tomo.points.update');
+
+    Route::get(
+        '/pengajuan-subandi',
+        [SpkController::class, 'pengajuanTomo']
+    )->name('png.subandi');
+
+    // Data pengajuan
+    Route::get(
+        '/pengajuan-subandi/data',
+        [SpkController::class, 'pengajuanTomoData']
+    )->name('png.subandi.data');
+
+    // Update status pengajuan
+    Route::patch(
+        '/pengajuan-subandi/status/{id}',
+        [SpkController::class, 'pengajuanTomoStatus']
+    )->name('png.subandi.status');
+
+    // ==========================================
+// MASTER POINTS FINISHING
+// Controller: TomoController
+// ==========================================
+
+    // Ambil daftar master points
+    Route::get(
+        '/pengajuan-subandi/points',
+        [TomoController::class, 'masterPoints']
+    )->name('png.subandi.points');
+
+    // Simpan master point baru
+    Route::post(
+        '/pengajuan-subandi/points',
+        [TomoController::class, 'pointStore']
+    )->name('png.subandi.points.store');
+
+    // Update master point
+    Route::put(
+        '/pengajuan-subandi/points/{id}',
+        [TomoController::class, 'pointUpdate']
+    )->name('png.subandi.points.update');
 
     Route::post('/spk/update/{spk}', [SpkController::class, 'save'])->name('spk.update');
     Route::post('/spk/create/{po}', [SpkController::class, 'save'])->name('spk.create');

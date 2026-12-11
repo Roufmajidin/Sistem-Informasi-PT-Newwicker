@@ -12,8 +12,36 @@ class TomoController extends Controller
             ->orderBy('sort_order')->orderBy('id')
             ->get(['id', 'name', 'harga_mutlak', 'satuan', 'sort_order', 'is_active']));
     }
+    private function submissionType(Request $request): string
+    {
+        return $request->routeIs('produksi.subandi*') ? 'SUBANDI' : 'TOMO';
+    }
+
+    public function pointStore(Request $request)
+    {
+        $v = $request->validate([
+            'name' => ['required', 'string', 'max:255'],
+            'harga_mutlak' => ['required', 'numeric', 'min:0', 'max:999999999'],
+            'satuan' => ['required', 'string', 'max:30'],
+            'sort_order' => ['nullable', 'integer', 'min:0'],
+            'is_active' => ['sometimes', 'boolean'],
+        ]);
+        $id = DB::table('tomo_points')->insertGetId([
+            'name' => trim($v['name']),
+            'harga_mutlak' => $v['harga_mutlak'],
+            'satuan' => trim($v['satuan']),
+            'sort_order' => $v['sort_order'] ?? ((int) DB::table('tomo_points')->max('sort_order') + 1),
+            'is_active' => $v['is_active'] ?? true,
+            'created_at' => now(), 'updated_at' => now(),
+        ]);
+        return response()->json(['message' => 'Point berhasil ditambahkan.', 'id' => $id,
+            'point' => DB::table('tomo_points')->where('id', $id)->first()], 201);
+    }
+
     public function index(Request $request)
     {
+        $type = $this->submissionType($request);
+        $supplierName = $type === 'TOMO' ? 'TOMO FINISHING' : 'SUBANDI';
         $search = trim((string) $request->query('search', ''));
         // Normalisasi Article Code agar beda huruf besar/kecil
         // dan spasi tidak mengganggu pencocokan.
@@ -37,7 +65,7 @@ class TomoController extends Controller
         // ==================================================
         // Nama tabel 'spk' mengikuti screenshot database.
         $historicalSpks = DB::table('spk')
-            ->where('data', 'like', '%TOMO FINISHING%')
+            ->where('data', 'like', '%' . $supplierName . '%')
             ->orderByDesc('id')
             ->get(['id', 'po_id', 'data']);
         // ==================================================
@@ -93,7 +121,7 @@ class TomoController extends Controller
                     trim((string) ($data['sup'] ?? ''))
                 )
             );
-            if ($supplier !== 'TOMO FINISHING') {
+            if ($supplier !== $supplierName) {
                 continue;
             }
             $spkNumber = $data['no_spk']
@@ -223,7 +251,7 @@ class TomoController extends Controller
             ->values();
         return view(
             'pages.tomo.indx',
-            compact('cards', 'pos', 'search')
+            compact('cards', 'pos', 'search', 'type')
         );
     }
     // Publik: hanya point aktif. Pengelolaan master point dilakukan admin di database.
@@ -273,7 +301,7 @@ class TomoController extends Controller
     }
     public function submissions(Request $request)
     {
-        $query = DB::table('tomo_submissions')->orderByDesc('id');
+        $query = DB::table('tomo_submissions')->where('submission_type', $this->submissionType($request))->orderByDesc('id');
         if ($request->filled('search')) {
             $term = trim((string) $request->query('search'));
             $query->where(function ($q) use ($term) {
@@ -429,7 +457,8 @@ class TomoController extends Controller
         // ==========================================
         // 6. SIMPAN KE DUA TABEL
         // ==========================================
-        $result = DB::transaction(function () use ($data, $po, $detail, $article, $name, $qty, $total, $snapshot) {
+        $type = $this->submissionType($request);
+        $result = DB::transaction(function () use ($type, $data, $po, $detail, $article, $name, $qty, $total, $snapshot) {
             // Lock item PO untuk mencegah submit bersamaan
             $lockedDetail = $po->detailPos()
                 ->whereKey($detail->id)
@@ -445,17 +474,17 @@ class TomoController extends Controller
             // CEK DUPLIKAT TOMO SUBMISSIONS
             // ======================================
             $exists = DB::table('tomo_submissions')
+                ->where('submission_type', $type)
                 ->where('detail_po_id', $detail->id)
                 ->whereIn('status', [
                     'pending',
                     'diproses',
-                    'disetujui',
                 ])
                 ->exists();
             if ($exists) {
                 throw ValidationException::withMessages([
                     'item' =>
-                        'Barang ini sudah memiliki pengajuan Tomo aktif.',
+                        'Barang ini sudah memiliki pengajuan ' . $type . ' aktif.',
                 ]);
             }
             // ======================================
@@ -466,14 +495,21 @@ class TomoController extends Controller
             )
                 ->where('po_id', $po->id)
                 ->where('detail_po_id', $detail->id)
-                ->where('sub_name', 'TOMO')
-                ->where('submission_by', 'TOMO')
+                ->where('sub_name', $type)
+                ->where('submission_by', $type)
                 ->where('closed', 0)
+                ->where(function ($query) {
+                    $query->whereNull('tomo_submission_id')
+                        ->orWhereNotIn('tomo_submission_id', function ($sub) {
+                            $sub->select('id')->from('tomo_submissions')
+                                ->whereIn('status', ['disetujui', 'ditolak']);
+                        });
+                })
                 ->exists();
             if ($hargaExists) {
                 throw ValidationException::withMessages([
                     'item' =>
-                        'Pengajuan harga TOMO untuk item ini sudah ada.',
+                        'Pengajuan harga ' . $type . ' untuk item ini sudah ada.',
                 ]);
             }
             // ======================================
@@ -482,6 +518,7 @@ class TomoController extends Controller
             $submittedAt = now();
             $tomoId = DB::table('tomo_submissions')
                 ->insertGetId([
+                    'submission_type' => $type,
                     'po_code' => $po->order_no,
                     'detail_po_id' => $detail->id,
                     'article_code' => $article,
@@ -515,8 +552,8 @@ class TomoController extends Controller
                         // Kategori pekerjaan TOMO
                         'bahan_kategori_id' => 10,
                         // Identitas pengajuan
-                        'sub_name' => 'TOMO',
-                        'submission_by' => 'TOMO',
+                        'sub_name' => $type,
+                        'submission_by' => $type,
                         // Harga pengajuan sub
                         'pengajuan_sub_price' => $total,
                         // TANGGAL SUBMIT TOMO
@@ -539,7 +576,7 @@ class TomoController extends Controller
         // ==========================================
         return response()->json([
             'success' => true,
-            'message' => 'Pengajuan Tomo berhasil disimpan.',
+            'message' => 'Pengajuan ' . $type . ' berhasil disimpan.',
             'id' => $result['tomo_id'],
             'tomo_submission_id' => $result['tomo_id'],
             'pengajuan_harga_id' =>
@@ -548,8 +585,8 @@ class TomoController extends Controller
             'po_code' => $po->order_no,
             'detail_po_id' => $detail->id,
             'bahan_kategori_id' => 10,
-            'sub_name' => 'TOMO',
-            'submission_by' => 'TOMO',
+            'sub_name' => $type,
+            'submission_by' => $type,
             'total' => $total,
             'sub_date' => $result['submitted_at']->toDateTimeString(),
             'status' => 'pending',

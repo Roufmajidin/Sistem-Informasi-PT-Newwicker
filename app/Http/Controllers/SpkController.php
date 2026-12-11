@@ -11057,14 +11057,20 @@ class SpkController extends Controller
             'next_sequence' => $highest + 1,
         ];
     }
-    public function pengajuanTomo()
+    public function pengajuanTomo(Request $request)
     {
-        return view('pages.spk.tomo');
+        if (!$request->routeIs('png.finishing')) {
+            return redirect()->route('png.finishing', ['tab' => $request->routeIs('png.subandi') ? 'subandi' : 'tomo']);
+        }
+        $tab = $request->query('tab', 'tomo');
+        $type = $tab === 'subandi' ? 'SUBANDI' : 'TOMO';
+        return view('pages.spk.tomo', compact('type'));
     }
 
     public function pengajuanTomoData(Request $request)
     {
         return response()->json(DB::table('tomo_submissions')
+            ->where('submission_type', $request->routeIs('png.subandi*') ? 'SUBANDI' : 'TOMO')
             ->orderByDesc('id')->limit(2000)->get()->map(function ($row) {
                 $row->rows = json_decode($row->points_json ?: '[]', true) ?: [];
                 unset($row->points_json);
@@ -11079,7 +11085,7 @@ class SpkController extends Controller
             'review_notes' => ['nullable', 'string', 'max:3000'],
         ]);
         if ($data['action'] === 'reject' && blank($data['review_notes'] ?? null)) {
-            throw ValidationException::withMessages(['review_notes' => 'Alasan penolakan wajib diisi.']);
+            throw \Illuminate\Validation\ValidationException::withMessages(['review_notes' => 'Alasan penolakan wajib diisi.']);
         }
         $transitions = [
             'confirm' => ['from' => 'pending', 'to' => 'diproses'],
@@ -11088,6 +11094,7 @@ class SpkController extends Controller
         ];
         $transition = $transitions[$data['action']];
         $affected = DB::table('tomo_submissions')
+            ->where('submission_type', $request->routeIs('png.subandi*') ? 'SUBANDI' : 'TOMO')
             ->where('id', $id)->where('status', $transition['from'])
             ->update([
                 'status' => $transition['to'],
