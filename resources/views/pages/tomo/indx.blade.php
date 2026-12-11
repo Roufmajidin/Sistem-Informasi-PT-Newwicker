@@ -2266,7 +2266,7 @@
 
                                     <div>
 
-                                        @if (!empty($item['image']))
+                                        @if (!empty($item['image']) && !preg_match('/#(?:VALUE!|REF!|N\/A|DIV\/0!|NAME\?|NUM!|NULL!)/i', urldecode($item['image'])))
                                             <button type="button" class="tomo-photo" aria-label="Perbesar foto"
                                                 onclick="tomoZoomOpen(this.closest('.tomo-item').dataset.image)"><img
                                                     class="tomo-image" src="{{ $item['image'] }}"
@@ -2441,7 +2441,8 @@
     </div>
 
     <div id="tomoZoom" class="tomo-zoom" onclick="if(event.target===this)tomoZoomClose()"><img id="tomoZoomImage"
-            alt="Foto diperbesar">
+            alt="Foto diperbesar" style="display:none">
+        <div id="tomoZoomMessage" role="status" style="color:white;text-align:center;padding:16px;max-width:90vw"></div>
 
         <div style="display:flex;gap:8px"><button onclick="tomoZoomChange(-.25)">−</button><button
                 onclick="tomoZoomChange(.25)">+</button><button onclick="tomoZoomClose()">Tutup ×</button></div>
@@ -3115,32 +3116,77 @@
 
             };
 
+            let tomoZoomRequest = 0;
             window.tomoZoomOpen = function(url) {
-
-                if (!url) return;
-
+                const request = ++tomoZoomRequest;
+                const image = document.getElementById('tomoZoomImage');
+                const popup = document.getElementById('tomoZoom');
+                const message = document.getElementById('tomoZoomMessage');
                 zoomScale = 1;
-
-                document.getElementById('tomoZoomImage').src = url;
-
-                document.getElementById('tomoZoomImage').style.setProperty('--scale', 1);
-
-                document.getElementById('tomoZoom').classList.add('open')
-
+                image.style.display = 'none';
+                image.removeAttribute('src');
+                image.style.setProperty('--scale', 1);
+                image.style.width = '';
+                image.style.height = '';
+                message.style.display = 'block';
+                message.textContent = 'Memuat foto...';
+                popup.classList.add('open');
+                function fail(text) {
+                    if (request !== tomoZoomRequest) return;
+                    image.style.display = 'none';
+                    image.removeAttribute('src');
+                    message.style.display = 'block';
+                    message.textContent = text;
+                }
+                let parsed;
+                try {
+                    if (!url || /#(?:VALUE!|REF!|N\/A|DIV\/0!|NAME\?|NUM!|NULL!)/i.test(decodeURIComponent(url))) throw new Error('invalid');
+                    parsed = new URL(url, document.baseURI);
+                    if (!['http:', 'https:', 'data:', 'blob:'].includes(parsed.protocol)) throw new Error('invalid');
+                } catch (error) {
+                    fail('Foto tidak tersedia atau path foto tidak valid.');
+                    return;
+                }
+                const source = new Image();
+                if (/^https?:$/.test(parsed.protocol) && parsed.origin !== location.origin) source.crossOrigin = 'anonymous';
+                source.onload = function() {
+                    if (request !== tomoZoomRequest) return;
+                    try {
+                        const canvas = document.createElement('canvas');
+                        const IMAGE_RESOLUTION = 0.25;
+                        const IMAGE_QUALITY = 0.25;
+                        canvas.width = Math.max(1, Math.round(source.naturalWidth * IMAGE_RESOLUTION));
+                        canvas.height = Math.max(1, Math.round(source.naturalHeight * IMAGE_RESOLUTION));
+                        const ctx = canvas.getContext('2d');
+                        ctx.fillStyle = '#fff';
+                        ctx.fillRect(0, 0, canvas.width, canvas.height);
+                        ctx.drawImage(source, 0, 0, canvas.width, canvas.height);
+                        const preview = canvas.toDataURL('image/jpeg', IMAGE_QUALITY);
+                        const fit = Math.min(1, innerWidth * .94 / source.naturalWidth, innerHeight * .70 / source.naturalHeight);
+                        image.style.width = Math.max(1, Math.round(source.naturalWidth * fit)) + 'px';
+                        image.style.height = Math.max(1, Math.round(source.naturalHeight * fit)) + 'px';
+                        image.src = preview;
+                        image.style.display = 'block';
+                        message.style.display = 'none';
+                    } catch (error) {
+                        fail('Preview 5% tidak tersedia. Periksa akses foto (CORS).');
+                    }
+                };
+                source.onerror = function() { fail('Foto gagal dimuat. Periksa path foto atau izin akses server (CORS).'); };
+                source.src = parsed.href;
             };
-
             window.tomoZoomChange = function(delta) {
-
+                const image = document.getElementById('tomoZoomImage');
+                if (image.style.display === 'none') return;
                 zoomScale = Math.max(.5, Math.min(4, zoomScale + delta));
-
-                document.getElementById('tomoZoomImage').style.setProperty('--scale', zoomScale)
-
+                image.style.setProperty('--scale', zoomScale);
             };
-
             window.tomoZoomClose = function() {
-
-                document.getElementById('tomoZoom').classList.remove('open')
-
+                ++tomoZoomRequest;
+                const image = document.getElementById('tomoZoomImage');
+                image.style.display = 'none';
+                image.removeAttribute('src');
+                document.getElementById('tomoZoom').classList.remove('open');
             };
 
             document.addEventListener('keydown', e => {

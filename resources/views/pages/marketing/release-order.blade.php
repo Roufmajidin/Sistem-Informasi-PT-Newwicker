@@ -4823,4 +4823,89 @@
                 });
             })();
         </script>
+        {{-- Product photo viewer: isolated from row editing and chat. --}}
+        <style>
+            #detail-table .photo-cell img { cursor: zoom-in; }
+            #pfiPhotoViewer { position: fixed; inset: 0; width: min(1100px, 94vw); height: 88vh; max-width: 94vw; max-height: 88vh; margin: auto; padding: 0; border: 0; border-radius: 10px; background: #151a22; color: white; overflow: hidden; }
+            #pfiPhotoViewer::backdrop { background: rgba(0,0,0,.78); }
+            #pfiPhotoViewer .pfi-photo-toolbar { display:flex; align-items:center; gap:8px; padding:12px; flex-wrap:wrap; background:#242c38; }
+            #pfiPhotoViewer .pfi-photo-toolbar button { background:#374151; color:white; border:1px solid #64748b; border-radius:5px; padding:7px 12px; cursor:pointer; }
+            #pfiPhotoViewer .pfi-photo-stage { position:relative; flex:1; min-height:0; overflow:hidden; display:grid; place-items:center; touch-action:none; }
+            #pfiPhotoViewer[open] { display:flex; flex-direction:column; }
+            #pfiPhotoViewer img { max-width:100%; max-height:100%; width:auto; height:auto; object-fit:contain; user-select:none; transform-origin:center; cursor:grab; }
+            #pfiPhotoViewer img:active { cursor:grabbing; }
+        </style>
+        <dialog id="pfiPhotoViewer" aria-label="Product photo preview">
+            <div class="pfi-photo-toolbar">
+                <strong style="margin-right:auto">Product Photo</strong>
+                <button type="button" data-photo-action="out" aria-label="Zoom out">−</button>
+                <span id="pfiPhotoScale">100%</span>
+                <button type="button" data-photo-action="in" aria-label="Zoom in">+</button>
+                <button type="button" data-photo-action="reset">Reset</button>
+                <button type="button" data-photo-action="close" aria-label="Close preview">Close ×</button>
+            </div>
+            <div class="pfi-photo-stage"><img alt="Product photo" draggable="false"></div>
+            <div style="text-align:center;padding:8px;font-size:12px">Scroll to zoom · Drag to move · Esc to close</div>
+        </dialog>
+        <script>
+            (() => {
+                const viewer = document.getElementById('pfiPhotoViewer');
+                if (!viewer || viewer.dataset.ready) return;
+                viewer.dataset.ready = '1';
+                const stage = viewer.querySelector('.pfi-photo-stage');
+                const image = stage.querySelector('img');
+                const label = viewer.querySelector('#pfiPhotoScale');
+                let scale = 1, x = 0, y = 0, drag = null, previous = null;
+                function paint() {
+                    image.style.transform = `translate(${x}px, ${y}px) scale(${scale})`;
+                    label.textContent = Math.round(scale * 100) + '%';
+                }
+                function reset() { scale = 1; x = y = 0; paint(); }
+                function zoom(factor, px = 0, py = 0) {
+                    const next = Math.max(1, Math.min(8, scale * factor));
+                    const ratio = next / scale;
+                    x = px - (px - x) * ratio;
+                    y = py - (py - y) * ratio;
+                    scale = next;
+                    if (scale === 1) x = y = 0;
+                    paint();
+                }
+                // Capture before the existing delegated editable-row click handler.
+                const openPhoto = e => {
+                    if (!viewer.isConnected) { document.removeEventListener('click', openPhoto, true); return; }
+                    const thumb = e.target.closest?.('#detail-table .photo-cell img');
+                    if (!thumb || !thumb.getAttribute('src')) return;
+                    e.preventDefault(); e.stopPropagation();
+                    previous = thumb;
+                    image.src = thumb.currentSrc || thumb.src;
+                    reset();
+                    if (!viewer.open) viewer.showModal();
+                };
+                document.addEventListener('click', openPhoto, true);
+                stage.addEventListener('wheel', e => {
+                    e.preventDefault();
+                    const r = stage.getBoundingClientRect();
+                    zoom(Math.exp(-Math.max(-150, Math.min(150, e.deltaY)) * .002), e.clientX-r.left-r.width/2, e.clientY-r.top-r.height/2);
+                }, {passive:false});
+                stage.addEventListener('pointerdown', e => {
+                    if (e.button !== 0 || scale === 1) return;
+                    drag = {id:e.pointerId, x:e.clientX-x, y:e.clientY-y};
+                    stage.setPointerCapture(e.pointerId);
+                });
+                stage.addEventListener('pointermove', e => {
+                    if (!drag || drag.id !== e.pointerId) return;
+                    x = e.clientX-drag.x; y = e.clientY-drag.y; paint();
+                });
+                for (const event of ['pointerup','pointercancel','lostpointercapture']) stage.addEventListener(event, () => {drag=null;});
+                viewer.addEventListener('click', e => {
+                    const action = e.target.closest('[data-photo-action]')?.dataset.photoAction;
+                    if (action === 'in') zoom(1.25);
+                    if (action === 'out') zoom(.8);
+                    if (action === 'reset') reset();
+                    if (action === 'close' || e.target === viewer) viewer.close();
+                });
+                stage.addEventListener('dblclick', () => scale > 1 ? reset() : zoom(2));
+                viewer.addEventListener('close', () => { drag=null; image.removeAttribute('src'); reset(); previous?.focus(); });
+            })();
+        </script>
 @endsection
