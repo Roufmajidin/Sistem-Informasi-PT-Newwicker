@@ -20,6 +20,7 @@
             <tr>
 
                 <th>No</th>
+                <th style="width:80px;text-align:center;">Photo</th>
                 <th>Name</th>
                 <th>Article Number</th>
                 <th>release</th>
@@ -39,11 +40,24 @@
                     {{ $loop->iteration }}
                 </td>
 
-                <td>
+                <td style="width:80px;text-align:center;vertical-align:middle;">
+                    @php($bomPhoto = trim((string) ($bom->image ?? '')))
+                    @if ($bomPhoto !== '' && !in_array(strtoupper($bomPhoto), ['#VALUE!', '#N/A', 'NULL', '-'], true))
+                        <img src="{{ asset('storage/' . ltrim($bomPhoto, '/')) }}"
+                             alt="{{ $bom->name }}" loading="lazy" decoding="async"
+                             style="width:60px;height:60px;object-fit:contain;background:#fff;border:1px solid #e2e8f0;border-radius:6px;padding:3px;"
+                             onerror="this.style.display='none';this.nextElementSibling.style.display='inline';">
+                        <span class="text-muted" style="display:none;">—</span>
+                    @else
+                        <span class="text-muted">—</span>
+                    @endif
+                </td>
+
+                <td class="bom-list-name">
                     {{ $bom->name }}
                 </td>
 
-                <td>
+                <td class="bom-list-article">
                     {{ $bom->article_number }}
                 </td>
                 <td>
@@ -254,15 +268,15 @@ $('#searchBoms').on('keyup', function () {
 
     let keyword = $(this).val().toLowerCase();
 
-    $('#bomTable tbody tr').each(function () {
+    $(this).closest('.row').nextAll('.table-responsive').first().find('tbody tr').each(function () {
 
         let name = $(this)
-            .find('td:eq(1)')
+            .find('.bom-list-name')
             .text()
             .toLowerCase();
 
         let article = $(this)
-            .find('td:eq(2)')
+            .find('.bom-list-article')
             .text()
             .toLowerCase();
 

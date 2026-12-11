@@ -36,6 +36,7 @@
             <tr>
 
                 <th>No</th>
+                <th style="width:80px; text-align:center;">Photo</th>
                 <th>Name</th>
                 <th>Article Number</th>
                 <th>release</th>
@@ -53,6 +54,18 @@
 
                 <td>
                     {{ $loop->iteration }}
+                </td>
+
+                <td style="text-align:center; vertical-align:middle;">
+                    @if(!empty($bom->image))
+                        <img src="{{ asset('storage/' . ltrim($bom->image, '/')) }}"
+                             alt="Foto produk" loading="lazy" decoding="async"
+                             style="width:60px;height:60px;object-fit:contain;border:1px solid #e2e8f0;border-radius:6px;background:#fff;"
+                             onerror="this.style.display='none';this.nextElementSibling.style.display='inline';">
+                        <span style="display:none;color:#94a3b8;">—</span>
+                    @else
+                        <span style="color:#94a3b8;">—</span>
+                    @endif
                 </td>
 
                 <td>
@@ -273,12 +286,12 @@ $('#searchBom').on('keyup', function () {
     $('#bomTable tbody tr').each(function () {
 
         let name = $(this)
-            .find('td:eq(1)')
+            .find('td:eq(2)')
             .text()
             .toLowerCase();
 
         let article = $(this)
-            .find('td:eq(2)')
+            .find('td:eq(3)')
             .text()
             .toLowerCase();
 
