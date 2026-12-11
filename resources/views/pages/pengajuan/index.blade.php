@@ -2464,6 +2464,7 @@
         <script src="https://unpkg.com/html5-qrcode"></script>
         <script src="https://code.jquery.com/jquery-3.6.0.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/xlsx/dist/xlsx.full.min.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
         <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/zoomist@1/dist/zoomist.min.css" />
         <script src="https://cdn.jsdelivr.net/npm/zoomist@1/dist/zoomist.min.js"></script>
         <script src="https://cdn.jsdelivr.net/npm/exif-js"></script>
@@ -5517,10 +5518,11 @@
 
                             if (res.type_pengajuan === 'Finance') {
                                 metaHtml =
-                                    `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;gap:8px;border-bottom:1px solid #cbd5e1;padding:0 0 12px;margin-bottom:14px;color:#111"><div><img src="{{ asset('/assets/images/NEWWICKER WHITE.png') }}" height="80" alt="NewWicker" style="max-width:100%;object-fit:contain"></div><h4 style="text-align:center;margin:0;font-weight:bold">PAYMENT REQUEST</h4><div></div></div>` +
+                                    `<div style="display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;gap:8px;border-bottom:1px solid #cbd5e1;padding:0 0 12px;margin-bottom:14px;color:#111"><div><img src="{{ asset('/assets/images/NEWWICKER WHITE.png') }}" height="80" alt="NewWicker" style="max-width:100%;object-fit:contain"></div><h4 style="text-align:center;margin:0;font-weight:bold">PAYMENT REQUEST</h4><details class="nw-fin-print" style="width:max-content;position:relative;justify-self:end;align-self:start"><summary class="btn btn-outline-primary">Print ▾</summary><div style="position:absolute;right:0;top:100%;z-index:20;display:flex;gap:6px;padding:6px;border:1px solid #ddd;background:#fff;box-shadow:0 4px 12px #0002"><button type="button" class="btn btn-outline-danger nw-fin-pdf">PDF</button><button type="button" class="btn btn-outline-success nw-fin-excel">Excel</button></div></details></div>` +
                                     metaHtml;
                             }
                             $('#view-meta').html(metaHtml);
+                            if (res.type_pengajuan === 'Finance') $('#view-meta #btn-chat').remove();
                             if (Number(res.user_id) === Number(window.authUserIdd)) {
                                 $('#view-meta').prepend($(
                                     '<button type="button" class="btn btn-outline-primary btn-sm mb-2 mr-2 nw-copy-pengajuan"><i class="fa fa-link"></i> Copy Link</button>'
@@ -5586,7 +5588,7 @@
 
 
                             let contentHtml = '';
-                            if (res.user_id == window.authUserIdd && res.type_pengajuan !== 'Director' && !res
+                            if (res.user_id == window.authUserIdd && res.type_pengajuan !== 'Director' && res.type_pengajuan !== 'Finance' && !res
                                 .pr_items) {
 
                                 contentHtml += `
@@ -5640,6 +5642,7 @@
                         contentHtml += '</div>';
                     }
                     else if (res.type_pengajuan === 'Finance') {
+
                         const finDecision = res.can_finance_item_approve || res.has_finance_decisions;
                         const canDeleteRow = res.can_delete_finance_detail === true;
                         if (res.can_append_finance === true) contentHtml +=
@@ -5729,7 +5732,7 @@
                         <td>${vpEsc(d.type_biaya)}</td><td>${vpEsc(d.no_telp)}</td>
                         <td><div style="display:flex;align-items:center;gap:8px">${canDeleteRow ? `<button type="button" class="btn-delete-finance-row" style="flex:0 0 auto;display:inline-block;background:#fff;color:#b91c1c;border:1px solid #b91c1c;padding:4px 7px;cursor:pointer;font-size:12px" title="Hapus item" aria-label="Hapus item" data-parent="${res.id}" data-detail="${d.id}" data-spk="${Number(d.spk_id || 0)}" data-allowed="${canDeleteRow ? '1' : '0'}" onclick="event.stopPropagation(); window.deleteFinanceRowAction(this)" ondblclick="event.stopPropagation()">Hapus</button>` : ''}<span>${vpEsc(d.nama_barang)}</span>${Number(d.attachment_count||0)>0?`<a href="/pengajuan/view-detail/${Number(d.id)}" target="_blank" rel="noopener" style="color:#1765d5;text-decoration:underline;white-space:nowrap" onclick="event.stopPropagation()">Tap here</a>`:''}</div></td>
                         <td>${d.qty}</td>
-                        <td>${formatRupiah(d.harga_satuan)} ${res.can_edit_finance_price && Number(d.qty)>0 && (res.approval_steps||[]).some(s=>s.status!=='approved') ? `<button type="button" class="btn btn-sm btn-outline-primary nw-fin-price" data-parent="${Number(res.id)}" data-step="${Number((res.approval_steps||[]).find(s=>s.status!=='approved').id)}" data-row="${Number(d.id)}" data-price="${Number(d.harga_satuan)}">Edit</button>`:''}</td>
+                        <td><div style="display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%"><span>${formatRupiah(d.harga_satuan)}</span> ${res.can_edit_finance_price && Number(d.qty)>0 && (res.approval_steps||[])[1]?.status !== 'approved' && (res.approval_steps||[]).some(s=>s.status!=='approved') ? `<button type="button" class="btn btn-sm btn-outline-primary nw-fin-price" title="Edit harga satuan" aria-label="Edit harga satuan" data-parent="${Number(res.id)}" data-step="${Number((res.approval_steps||[]).find(s=>s.status!=='approved').id)}" data-row="${Number(d.id)}" data-price="${Number(d.harga_satuan)}"><i class="fa fa-pencil" aria-hidden="true"></i></button>`:''}</div></td>
                         ${finDecision ? `<td class="nw-fin-choice" data-row="${Number(d.id)}" data-total="${harga}" data-status="${d.approval_status || 'pending'}" ondblclick="event.stopPropagation()">${Number(d.qty)<=0 ? 'Hold' : res.can_finance_item_approve ? `<button type="button" class="btn btn-sm btn-outline-success nw-fin-decision" data-status="approved">✓</button> <button type="button" class="btn btn-sm btn-outline-danger nw-fin-decision" data-status="rejected">✕</button><input class="form-control form-control-sm nw-fin-remark" maxlength="2000" placeholder="Remark (opsional)" style="display:none;margin-top:5px">` : `<b>${vpEsc(d.approval_status||'pending')}</b><div>${vpEsc(d.approval_remark||'')}</div>`}</td>` : ''}
                         <td>${formatRupiah(harga)}</td>
 
@@ -6113,6 +6116,114 @@
                                 win.print();
                             });
                         });
+                    $('#view-meta .nw-fin-excel').on('click', async function() {
+                        if (typeof ExcelJS === 'undefined') return Swal.fire('Library ExcelJS belum tersedia');
+                        const button = this; button.disabled = true;
+                        try {
+                        const paid = (res.details || []).filter(r => Number(r.total_harga) > 0);
+                        const holds = res.finance_pdf_hold_rows || [];
+                        const num = v => v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v);
+                        const txt = v => String(v ?? '').replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\uFFFE\uFFFF]/g,'');
+                        const sum = rows => rows.reduce((a,r)=>a+(num(r.amount) ?? 0),0);
+                        const payment = [['PAYMENT REQUEST', 'Finance #'+res.id], ['Tanggal',txt(res.meta?.tanggal),'Type',txt(res.meta?.type_pembayaran)], [], ['No','Date','NO PO','NO INV / SPK','TYPE BIAYA','NO TELP','Nama Barang/Item/Jasa','QTY','Harga Satuan','Total Harga','Approval Status'], ...paid.map((r,i)=>[i+1,txt(r.date),txt(r.no_po),txt(r.no_inv),txt(r.type_biaya),txt(r.no_telp),txt(r.nama_barang),num(r.qty),num(r.harga_satuan),num(r.total_harga),txt(r.approval_status)]), [], ['Grand Total Payment',null,null,null,null,null,null,null,null,paid.reduce((a,r)=>a+Number(r.total_harga),0)]];
+                        const hold = [['HOLD PAYMENT LIST','Finance #'+res.id], ['Snapshot',res.finance_pdf_snapshot_id ? 'DR-FIN-'+res.finance_pdf_snapshot_id : 'N/A'], [], ['No','Source','Date','NO PO','NO INV / SPK','TYPE BIAYA','Nama Barang/Item/Jasa','Hold Amount'], ...holds.map((r,i)=>[i+1,txt(r.source),txt(r.date),txt(r.po),txt(r.ref),txt(r.category),txt(r.item),num(r.amount) ?? 'N/A']), [], ['Total HOLD Excel',null,null,null,null,null,null,sum(holds.filter(r=>r.source==='Excel'))], ['Total HOLD SPK',null,null,null,null,null,null,sum(holds.filter(r=>r.source==='SPK'))], ['Grand Total HOLD (known)',null,null,null,null,null,null,sum(holds)], [!res.finance_pdf_snapshot_id?'Snapshot tidak tersedia; HOLD historis tidak dapat dipastikan.':holds.length===0?'Tidak ada HOLD pada snapshot.':'HOLD tidak termasuk pembayaran. N/A tidak termasuk total.']];
+                        const wb = new ExcelJS.Workbook();
+                        let logoId = null;
+                        const logo = document.querySelector('#view-meta img');
+                        if (logo) {
+                            try {
+                                if (logo.decode) await logo.decode();
+                                const canvas = document.createElement('canvas');
+                                canvas.width = logo.naturalWidth; canvas.height = logo.naturalHeight;
+                                canvas.getContext('2d').drawImage(logo,0,0);
+                                logoId = wb.addImage({base64:canvas.toDataURL('image/png'),extension:'png'});
+                            } catch(e) { console.warn('Logo Excel unavailable',e); }
+                        }
+                        const border = {style:'thin',color:{argb:'FFB7C3D0'}};
+                        const fill = color => ({type:'pattern',pattern:'solid',fgColor:{argb:color}});
+                        const add = (name, title, rows, widths, moneyCols) => {
+                            const n=widths.length;
+                            const ws=wb.addWorksheet(name,{properties:{outlineLevelRow:1,outlineProperties:{summaryBelow:false}},views:[{state:'frozen',xSplit:0,ySplit:5,topLeftCell:'A6',activeCell:'A6',showGridLines:false}],pageSetup:{paperSize:9,orientation:'landscape'}});
+                            ws.columns=widths.map(width=>({width}));
+                            ws.mergeCells(1,1,2,2); ws.mergeCells(1,3,2,n);
+                            ws.getCell('A1').value=logoId===null?'NewWicker':'';
+                            ws.getCell('A1').font={bold:true,size:16,color:{argb:'FF8C795B'}};
+                            if(logoId!==null) ws.addImage(logoId,'A1:B2');
+                            ws.getCell('C1').value=title; ws.getCell('C1').font={bold:true,size:20,color:{argb:'FF293C50'}};
+                            ws.getCell('C1').alignment={horizontal:'center',vertical:'middle'};
+                            ws.getRow(1).height=24; ws.getRow(2).height=24;
+                            ws.mergeCells(3,1,3,n); ws.getCell('A3').value='PT. NewWicker Indonesia | Finance #'+res.id+' | Tanggal: '+txt(res.meta?.tanggal)+' | Type: '+txt(res.meta?.type_pembayaran);
+                            ws.getCell('A3').font={bold:true,size:11};
+                            rows.forEach((values,i)=>{
+                                const row=ws.getRow(i+5); values.forEach((v,j)=>{if(v!==null && v!==undefined) row.getCell(j+1).value=typeof v==='string'?txt(v):v;});
+                                const header=i===0, total=/^(Grand Total|Total HOLD)/i.test(txt(values[0]));
+                                row.height=header?30:22;
+                                for(let c=1;c<=n;c++) {
+                                    const cell=row.getCell(c); cell.border={top:border,bottom:border,left:border,right:border};
+                                    cell.fill=fill(header?'FF293C50':total?'FFDCE7F0':i%2?'FFFFFFFF':'FFF3F6F9');
+                                    cell.font={name:'Calibri',size:11,bold:header||total,color:{argb:header?'FFFFFFFF':'FF172334'}};
+                                    cell.alignment={vertical:'middle',wrapText:true,horizontal:moneyCols.includes(c-1)?'right':'left'};
+                                    if(moneyCols.includes(c-1)&&typeof cell.value==='number') cell.numFmt='#,##0.00';
+                                }
+                            });
+                            return ws;
+                        };
+                        add('PAYMENT','PAYMENT REQUEST',payment.slice(3),[8,15,20,30,24,20,65,12,20,22,20],[8,9]);
+                        add('HOLD','PAYMENT REQUEST - HOLD',hold.slice(3),[8,15,15,20,30,24,65,24],[7]);
+                        const groups=new Map();
+                        paid.forEach(r=>{
+                            const name=txt(r.nama_barang).replace(/\s*\((?:KASBON|PELUNASAN)\)\s*$/i,'').trim().replace(/\s+/g,' ').toUpperCase() || '(TANPA NAMA)';
+                            if(!groups.has(name)) groups.set(name,[]); groups.get(name).push(r);
+                        });
+                        const summary=[['No','Nama Barang/Item/Jasa','Date','NO PO','Keterangan','NO INV / SPK','Jumlah / QTY','TYPE BIAYA','Harga Satuan','Total Harga','Jumlah Item','Total Payment','NO TELP','Approval Status']];
+                        const blocks=[];
+                        let index=0;
+                        for(const [name,items] of groups){
+                            const first=summary.length+5;
+                            const total=items.reduce((a,r)=>a+Number(r.total_harga),0);
+                            items.forEach((r,i)=>summary.push([i===0?++index:'',i===0?name:'',txt(r.date),txt(r.no_po),txt(r.nama_barang),txt(r.no_inv),num(r.qty),txt(r.type_biaya),num(r.harga_satuan),num(r.total_harga),i===0?items.length:'',i===0?total:'',txt(r.no_telp),txt(r.approval_status)]));
+                            blocks.push([first,summary.length+4]);
+                        }
+                        const grand=paid.reduce((a,r)=>a+Number(r.total_harga),0);
+                        summary.push(['Grand Total Payment','','','','','','','','',grand,'',grand,'','']);
+                        const ws=add('PAYMENT SUMMARY','PAYMENT REQUEST - SUMMARY',summary,[8,40,15,20,50,30,12,24,20,22,13,24,20,20],[8,9,11]);
+                        ws.properties.outlineLevelRow=0;
+                        const summaryBorder={style:'thin',color:{argb:'FFB8C5D1'}};
+                        for(const [first,last] of blocks){
+                            for(const col of [1,2,11,12]){
+                                if(last>first) ws.mergeCells(first,col,last,col);
+                                const cell=ws.getRow(first).getCell(col);
+                                cell.fill=fill('FFDCE7F0');
+                                cell.font={name:'Calibri',size:11,bold:true,color:{argb:'FF172334'}};
+                                cell.alignment={vertical:'middle',horizontal:col===12?'right':col===2?'left':'center',wrapText:true};
+                                cell.border={top:summaryBorder,bottom:summaryBorder,left:summaryBorder,right:summaryBorder};
+                                if(col===12) cell.numFmt='#,##0.00';
+                            }
+                        }
+                        const buffer=await wb.xlsx.writeBuffer();
+                        const verify=new ExcelJS.Workbook(); await verify.xlsx.load(buffer);
+                        if(verify.worksheets.length!==3 || verify.getWorksheet('PAYMENT').getCell('A5').value!=='No' || verify.getWorksheet('PAYMENT SUMMARY').getCell('A5').value!=='No') throw new Error('Validasi workbook gagal');
+                        const url=URL.createObjectURL(new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+                        const a=document.createElement('a');a.href=url;a.download='Finance-'+res.id+'-Payment-Hold-Summary.xlsx';document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),30000);
+                        } catch(e) { console.error(e); Swal.fire('Export Excel gagal',String(e.message||e),'error'); } finally {button.disabled=false;}
+                    });
+                    $('#view-meta .nw-fin-pdf').on('click', function() {
+                        const win = window.open('', '_blank');
+                        if (!win) return Swal.fire('Izinkan pop-up untuk mencetak PDF');
+                        const e = v => String(v ?? '').replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));
+                        const money = v => v == null ? 'N/A' : 'Rp '+Number(v).toLocaleString('id-ID');
+                        const paid = (res.details || []).filter(r=>Number(r.total_harga)>0);
+                        const holds = res.finance_pdf_hold_rows || [];
+                        const total = paid.reduce((a,r)=>a+Number(r.total_harga),0);
+                        const holdTotal = source => holds.filter(r=>r.source===source && r.amount!=null).reduce((a,r)=>a+Number(r.amount),0);
+                        const logo = document.querySelector('#view-meta img')?.src || '';
+                        const head = title => `<header class="doc-head"><div>${logo ? `<img src="${e(logo)}" alt="NewWicker">` : '<strong>NewWicker</strong>'}</div><h1>${title}</h1><div></div></header><div class="meta"><span><b>Tanggal:</b> ${e(res.meta?.tanggal ?? '-')}</span><span><b>Nomor:</b> ${e(res.meta?.nomor ?? '-')}</span><span><b>Type:</b> ${e(res.meta?.type_pembayaran ?? '-')}</span></div><p class="ref">Finance #${e(res.id)} | Draft: ${res.finance_pdf_snapshot_id ? 'DR-FIN-'+e(res.finance_pdf_snapshot_id) : 'N/A'}</p>`;
+                        const table = (headers, rows) => `<table><thead><tr>${headers.map(h=>`<th>${e(h)}</th>`).join('')}</tr></thead><tbody>${rows.map(r=>`<tr>${r.map(v=>`<td>${e(v)}</td>`).join('')}</tr>`).join('')}</tbody></table>`;
+                        win.document.write(`<!doctype html><html><head><title>Finance-${e(res.id)}</title><style>@page{size:A4 landscape;margin:12mm}body{font:11px Arial;color:#172334}h1{font-size:22px;text-align:center;margin:0;color:#111}.doc-head{display:grid;grid-template-columns:1fr 1.6fr 1fr;align-items:center;border-bottom:1px solid #cbd5e1;padding-bottom:12px;margin-bottom:12px}.doc-head img{height:65px;max-width:100%;object-fit:contain}.meta{display:flex;gap:24px;flex-wrap:wrap;color:#111}.ref{color:#475569;margin:8px 0 14px}body{-webkit-print-color-adjust:exact;print-color-adjust:exact}table{width:100%;border-collapse:collapse;table-layout:auto}th,td{border:1px solid #aab4c0;padding:6px;overflow-wrap:anywhere}th{background:#2d3d4d;color:#fff;text-align:left}tbody tr:nth-child(even){background:#f7f9fb}section.hold h1{color:#9b2525}thead{display:table-header-group}tr{break-inside:avoid}section.hold{break-before:page;page-break-before:always}h3{text-align:right}p{line-height:1.5}</style></head><body>${head('PAYMENT REQUEST')}${table(['No','Date','PO','Invoice / SPK','Type Biaya','Item','Qty','Unit Price','Total'],paid.map((r,i)=>[i+1,r.date,r.no_po,r.no_inv,r.type_biaya,r.nama_barang,r.qty,money(r.harga_satuan),money(r.total_harga)]))}<h3>Grand Total Payment: ${money(total)}</h3><section class="hold">${head('HOLD PAYMENT LIST')}${!res.finance_pdf_snapshot_id?'<p>Snapshot Finance Draft tidak tersedia; daftar HOLD historis tidak dapat dipastikan.</p>':holds.length===0?'<p>Tidak ada HOLD pada snapshot yang tersedia.</p>':''}${table(['No','Source','Date','PO','Invoice / SPK','Type Biaya','Item','Hold Amount'],holds.map((r,i)=>[i+1,r.source,r.date,r.po,r.ref,r.category,r.item,money(r.amount)]))}<h3>Total Hold Excel (known): ${money(holdTotal('Excel'))}</h3><h3>Total Hold SPK (known): ${money(holdTotal('SPK'))}</h3><h3>Total Hold (known): ${money(holdTotal('Excel')+holdTotal('SPK'))}</h3>${holds.some(r=>r.amount==null)?'<p>N/A: nominal original tidak tersedia; tidak termasuk total HOLD.</p>':''}<p>HOLD tidak termasuk Grand Total Payment. Daftar HOLD berdasarkan snapshot saat submit.</p></section></body></html>`);
+                        win.document.close();
+                        const images = Array.from(win.document.images);
+                        Promise.all(images.map(img => img.decode ? img.decode().catch(()=>{}) : Promise.resolve())).then(()=>{ if (!win.closed) { win.focus(); win.print(); } });
+                    });
                     if (res.can_create_payment) nwInlinePR = res; initImageViewer();
                 }
             });

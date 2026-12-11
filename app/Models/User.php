@@ -86,4 +86,13 @@ class User extends Authenticatable
         )->withTimestamps();
     }
 
+    public function kpis()
+    {
+        return $this->hasMany(\App\Models\Kpi::class);
+    }
+
+    public function kpiResults()
+    {
+        return $this->hasMany(\App\Models\KpiResult::class);
+    }
 }

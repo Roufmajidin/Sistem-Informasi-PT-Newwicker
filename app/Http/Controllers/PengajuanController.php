@@ -1524,6 +1524,27 @@ class PengajuanController extends Controller
 
         $data->setAttribute('can_edit_finance_price', $this->vendorFinance() && $data->type_pengajuan === 'Finance' && $data->status === 'pending');
         $data->setAttribute('can_append_finance', $this->canAppendFinance($data));
+        // Read-only submitted budgeting snapshot; never use current PPIC balances for historical HOLD.
+        if ($data->type_pengajuan === 'Finance') {
+            $snapshot = DB::table('finance_payment_drafts')->where('pengajuan_id', $data->id)
+                ->where('status', 'submitted')->orderByDesc('id')->first(['id','data']);
+            $state = $snapshot ? json_decode($snapshot->data, true) : null;
+            $holds = [];
+            foreach (($state['excel'] ?? []) as $r) {
+                if ((float)($r['qty'] ?? 0) * (float)($r['harga_satuan'] ?? 0) != 0) continue;
+                $original = isset($r['original_qty'], $r['original_harga_satuan'])
+                    ? (float)$r['original_qty'] * (float)$r['original_harga_satuan'] : null;
+                $holds[] = ['source'=>'Excel','date'=>$r['date']??'', 'po'=>$r['no_po']??'', 'ref'=>$r['no_inv']??'', 'item'=>$r['nama_barang']??'', 'category'=>$r['type_biaya']??'', 'amount'=>$original];
+            }
+            foreach (($state['spk'] ?? []) as $r) {
+                if (!isset($r['payment_request_amount']) || (float)$r['payment_request_amount'] != 0) continue;
+                $original = !empty($r['pending']) ? ($r['remaining']??null) : ($r['payment_amount']??null);
+                $holds[] = ['source'=>'SPK','date'=>$r['date']??'', 'po'=>$r['no_po']??'', 'ref'=>$r['spk_no']??'', 'item'=>trim(($r['supplier']??'').' '.($r['payment_note']??'')), 'category'=>$r['type_biaya']??'', 'amount'=>$original === null ? null : (float)$original];
+            }
+            $data->setAttribute('finance_pdf_hold_rows', $holds);
+            $data->setAttribute('finance_pdf_snapshot_id', is_array($state) ? $snapshot->id : null);
+        }
+
         $data->setAttribute('can_delete_finance_detail', $this->canDeleteFinanceDetail()
             && $data->type_pengajuan === 'Finance');
 
@@ -1582,6 +1603,9 @@ class PengajuanController extends Controller
         if ($data->type_pengajuan === 'Finance') {
             $data->setAttribute('can_finance_item_approve', $data->approvalSteps->contains(fn($s) => strtolower(trim($s->step_name)) === 'approve by' && $s->can_approve));
             $data->setAttribute('has_finance_decisions', $data->details->contains(fn($r) => in_array($r->approval_status, ['approved', 'rejected'], true)));
+            if ($data->approvalSteps->contains(fn($s) => (int) $s->step_order === 2 && $s->status === 'approved')) {
+                $data->setAttribute('can_edit_finance_price', false);
+            }
             if ($data->has_finance_decisions) {
                 $data->setAttribute('can_edit_finance_price', false);
                 $data->setAttribute('can_delete_finance_detail', false);
@@ -2326,7 +2350,8 @@ class PengajuanController extends Controller
             abort_unless($this->vendorFinance(), 403);
             abort_unless(in_array($next->status, ['pending', 'rejected'], true), 422);
             $row = PengajuanDetail::where('pengajuan_id', $parentId)->whereKey($v['detail_id'])->lockForUpdate()->firstOrFail();
-            abort_if(DB::table('pengajuan_details')->where('pengajuan_id', $parentId)->whereIn('approval_status', ['approved', 'rejected'])->exists(), 422, 'Keputusan item sudah tersimpan');
+            abort_if($steps->contains(fn($s) => (int) $s->step_order === 2 && $s->status === 'approved'), 422, 'Harga terkunci: Checked By sudah approve');
+            abort_if(\Illuminate\Support\Facades\Schema::hasColumn('pengajuan_details', 'approval_status') && DB::table('pengajuan_details')->where('pengajuan_id', $parentId)->whereIn('approval_status', ['approved', 'rejected'])->exists(), 422, 'Keputusan item sudah tersimpan');
             abort_if((float) $row->qty <= 0, 422, 'Item hold tidak dapat diubah');
             foreach (['pengajuan_vendor', 'kreditor_mutasi'] as $table) {
                 abort_if(DB::table($table)->where('finance_detail_id', $row->id)->exists(), 422, 'Item terhubung pembayaran. Revisi dari sumber pembayaran.');

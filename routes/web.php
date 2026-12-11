@@ -59,6 +59,8 @@ use App\Http\Controllers\UpahActiveController;
 use App\Http\Controllers\PackingController;
 use App\Http\Controllers\KreditorController;
 use App\Http\Controllers\PpsController;
+use App\Http\Controllers\KpiController;
+
 
 Route::prefix('produksi/packing')->group(function () {
     Route::get('/', [PackingController::class, 'index'])->name('produksi.packing');
@@ -2042,3 +2044,47 @@ Route::get('/pengajuan/finance-drafts/{id}',
 
 Route::post('/pengajuan/finance-drafts/save',
     [PengajuanController::class, 'financeDraftSave']);
+
+Route::middleware(['auth'])
+    ->prefix('kpi')
+    ->name('kpi.')
+    ->group(function () {
+
+        Route::get('/admin', [KpiController::class, 'indexAdmin'])
+            ->name('index_admin');
+
+        Route::post('/store', [KpiController::class, 'store'])
+            ->name('store');
+
+        Route::post('/mass/preview', [KpiController::class, 'previewMass'])
+            ->name('mass.preview');
+
+        Route::post('/mass/store', [KpiController::class, 'storeMass'])
+            ->name('mass.store');
+
+        Route::get('/detail/{kpi}', [KpiController::class, 'show'])
+            ->name('show');
+
+        Route::put('/update/{kpi}', [KpiController::class, 'update'])
+            ->name('update');
+
+        Route::patch('/toggle/{kpi}', [KpiController::class, 'toggle'])
+            ->name('toggle');
+
+        Route::put('/item/{item}', [KpiController::class, 'updateItem'])
+            ->name('item.update');
+
+        Route::patch('/item/{item}/toggle', [KpiController::class, 'toggleItem'])
+            ->name('item.toggle');
+
+        // AJAX ERP DATA
+        Route::get('/getMom', [KpiController::class, 'getMom'])->name('getMom');
+        Route::get('/getPengajuanHarga', [KpiController::class, 'getPengajuanHarga'])->name('getPengajuanHarga');
+        Route::post('/userid/{userId}/draft', [KpiController::class, 'saveDraft'])->name('saveDraft');
+
+
+        // KPI ASSESSMENT USER
+        Route::get('/userid/{userId}', [KpiController::class, 'detail'])
+            ->name('detail');
+
+    });
