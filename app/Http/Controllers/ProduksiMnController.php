@@ -1841,6 +1841,7 @@ class ProduksiMnController extends Controller
                     'item_name' => $itemName,
                     'item_image' => $itemImage,
                     'material' => $detail['material'] ?? '-',
+                    'finish_color' => $detail['finishing'] ?? '-',
                     'qty' => (float) ($detail['qty'] ?? 0),
                     'spks' => [],
                     'unfinish' => [

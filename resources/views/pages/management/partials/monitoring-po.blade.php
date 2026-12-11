@@ -184,8 +184,10 @@
                                             Item
                                         </th>
 
+                                        <th rowspan="2" class="mn-finish-col">Finish Color</th>
+
                                         @foreach ($categories as $categoryKey => $categoryLabel)
-                                            <th colspan="{{ in_array($categoryKey, ['final', 'box', 'packaging']) ? 1 : 2 }}"
+                                            <th colspan="{{ $categoryKey === 'final' ? 1 : 2 }}"
                                                 class="text-center">
                                                 {{ $categoryLabel }}
                                             </th>
@@ -202,7 +204,7 @@
                                                 @continue($statusKey == 'reject')
 
                                                 {{-- Final & Packaging hanya PASS --}}
-                                                @if (in_array($categoryKey, ['final', 'box']) && $statusKey == 'in')
+                                                @if ($categoryKey === 'final' && $statusKey == 'in')
                                                     @continue
                                                 @endif
                                                 <th class="text-center status-col {{ $status['class'] }}">
@@ -360,6 +362,8 @@
                                                 </a>
 
                                             </td>
+
+                                            <td class="mn-finish-col">{{ is_scalar($item['finish_color'] ?? null) && trim((string) $item['finish_color']) !== '' ? $item['finish_color'] : '-' }}</td>
 
                                             {{-- DYNAMIC CATEGORY + STATUS --}}
                                             @php

@@ -1430,6 +1430,20 @@
             height: 54px;
         }
     }
+
+    .mn-erp-page .mn-table > tbody > tr > td.mn-finish-col { white-space: normal; overflow-wrap: break-word; font-size: 12px; font-weight: 600; }
+    .mn-erp-page .mn-table > thead > tr:first-child > th.mn-finish-col { width: 150px; }
+    .mn-erp-page .mn-table > tbody > tr > td.status-col { font-size: 14px !important; font-weight: 600; }
+    .mn-erp-page .mn-table > tbody > tr > td.status-col > .spk-hover-target { font-size: inherit; font-weight: 600; }
+    .mn-ajax-loader { background: #111827; backdrop-filter: none; z-index: 99999; }
+    .mn-tetris-ui { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:14px; color:#fff; font:600 13px Arial,sans-serif; }
+    .mn-tetris-ui canvas { width:144px; height:180px; border:1px solid #334155; border-radius:5px; }
+    .mn-tetris-track { width:144px; height:3px; background:#253244; overflow:hidden; border-radius:4px; }
+    .mn-tetris-track i { display:block; width:40%; height:100%; background:#38bdf8; animation:mn-tetris-slide 1.2s linear infinite; }
+    @keyframes mn-tetris-slide { from {transform:translateX(-100%)} to {transform:translateX(250%)} }
+    #mnLazyLoader { background:#111827; border-radius:8px; padding:16px; }
+    #mnLazyLoader canvas { width:72px; height:90px; }
+    @media (prefers-reduced-motion:reduce) { .mn-tetris-track i { animation:none; } }
 </style>
 @section('content')
 @section('btn')
@@ -1750,6 +1764,26 @@
                 });
             }
 
+            const shapes = [[[1, 1], [1, 1]], [[1, 0], [1, 0], [1, 1]], [[1, 1, 1], [0, 1, 0]], [[1, 1, 1, 1]], [[0, 1, 1], [1, 1, 0]]];
+            const colors = ['#fbbf24', '#a78bfa', '#38bdf8', '#34d399', '#fb7185'];
+            function tickTetris(st, t) {
+                const b = st.board, g = st.ui.querySelector('canvas').getContext('2d');
+                function fits(p, y) { return p.a.every((r, j) => r.every((v, i) => !v || (y + j < 10 && !b[y + j][p.x + i]))); }
+                function spawn() { let k = Math.floor(Math.random() * shapes.length), a = shapes[k], best = -1, choices = []; for (let x = 0; x <= 8 - a[0].length; x++) { let p = { a, x, y: 0, c: colors[k] }, y = 0; if (!fits(p, 0)) continue; while (fits(p, y + 1)) y++; if (y > best) { best = y; choices = [p]; } else if (y === best) choices.push(p); } if (!choices.length || best < 1) { b.forEach(r => r.fill(null)); return { a, x: 0, y: 0, c: colors[k] }; } return choices[Math.floor(Math.random() * choices.length)]; }
+                if (!st.piece) st.piece = spawn(); if (t - st.last > 100) { st.last = t; let p = st.piece; if (fits(p, p.y + 1)) p.y++; else { p.a.forEach((r, j) => r.forEach((v, i) => { if (v) b[p.y + j][p.x + i] = p.c; })); for (let y = 9; y >= 0; y--)if (b[y].every(Boolean)) { b.splice(y, 1); b.unshift(Array(8).fill(null)); y++; } st.piece = spawn(); } }
+                g.fillStyle = '#111827'; g.fillRect(0, 0, 144, 180); function cell(x, y, c) { g.fillStyle = c; g.fillRect(x * 18 + 1, y * 18 + 1, 16, 16); g.fillStyle = 'rgba(255,255,255,.24)'; g.fillRect(x * 18 + 2, y * 18 + 2, 14, 3); }
+                for (let y = 0; y < 10; y++)for (let x = 0; x < 8; x++) { g.strokeStyle = '#253044'; g.strokeRect(x * 18, y * 18, 18, 18); if (b[y][x]) cell(x, y, b[y][x]); } let p = st.piece; p.a.forEach((r, j) => r.forEach((v, i) => { if (v) cell(p.x + i, p.y + j, p.c); }));
+            }
+            function mountTetris(loader) {
+                loader.innerHTML = '<div class="mn-tetris-ui" role="status"><canvas width="144" height="180" aria-hidden="true"></canvas><strong>Sedang memuat data ...</strong><div class="mn-tetris-track"><i></i></div></div>';
+                const st = {ui: loader, board: Array.from({length:10}, () => Array(8).fill(null)), piece:null, last:0};
+                const canvas = loader.querySelector('canvas');
+                if (!canvas.getContext('2d')) return;
+                const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+                function frame(t) { if (!loader.isConnected) return; tickTetris(st,t); if (!reduced) requestAnimationFrame(frame); }
+                requestAnimationFrame(frame);
+            }
+
             function showLoader() {
 
                 if (document.getElementById('mnAjaxLoader')) {
@@ -1759,12 +1793,7 @@
                 const loader = document.createElement('div');
                 loader.id = 'mnAjaxLoader';
                 loader.className = 'mn-ajax-loader';
-                loader.innerHTML = `
-                            <div class="mn-ajax-loader-card">
-                                <span class="spinner-border" role="status"></span>
-                                <span>Memuat data...</span>
-                            </div>
-                        `;
+                mountTetris(loader);
                 document.body.appendChild(loader);
             }
 
@@ -1813,11 +1842,7 @@
 
                 const loader = document.createElement('div');
                 loader.id = 'mnLazyLoader';
-                loader.style.cssText =
-                    'padding:20px;text-align:center;color:#64748b;font-size:12px;';
-                loader.innerHTML =
-                    '<span class="spinner-border spinner-border-sm me-2" role="status"></span>' +
-                    'Memuat PO berikutnya...';
+                mountTetris(loader);
 
                 const sentinel = getSentinel();
                 if (sentinel) {
@@ -2020,6 +2045,7 @@
                 }
 
                 requestController = new AbortController();
+                const activeRequest = requestController;
 
                 setLoading(true);
                 showLoader();
@@ -2032,7 +2058,7 @@
                             'X-Requested-With': 'XMLHttpRequest',
                             'Accept': 'text/html'
                         },
-                        signal: requestController.signal
+                        signal: activeRequest.signal
                     });
 
                     if (!response.ok) {
@@ -2091,9 +2117,11 @@
 
                 } finally {
 
-                    setLoading(false);
-                    hideLoader();
-                    requestController = null;
+                    if (requestController === activeRequest) {
+                        setLoading(false);
+                        hideLoader();
+                        requestController = null;
+                    }
 
                 }
             }
