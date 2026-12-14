@@ -235,6 +235,7 @@
           @section('btn')
             <h4 style="margin:0">Pre Production Sample Card</h4>
           @endsection
+            <a class="ppsbtn" href="{{ route('pass-card.index') }}" data-turbo="false">Go to Pass Card's</a>
             <form id="ppsSearchForm" method="GET" action="{{ route('pre-production-samples.index') }}"
                 style="display:flex;gap:6px;margin-left:auto"><input class="pps-search" id="ppsSearch" name="q"
                     value="{{ $q }}" placeholder="Cari article, product, PFI"><a class="ppsbtn"
@@ -282,6 +283,9 @@
                                                 <rect x="4" y="3" width="16" height="18" rx="1" />
                                                 <path d="M4 9h16M4 15h16M10 9v12" />
                                             </svg></a>
+                                    @if ((int) $row->created_by === (int) auth()->id())
+                                    <button type="button" class="pps-action" style="color:#b91c1c" title="Delete" aria-label="Delete" onclick="ppsDelete(this, {{ $row->id }})"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7M14 10v7"/></svg></button>
+                                    @endif
                                 </td>
                         </tr>@empty<tr>
                                 <td colspan="7">Belum ada PPS.</td>
@@ -308,6 +312,14 @@
             ppsCard = @json(view('pages.pps.card')->render());
         let ppsTimer, ppsOpenSeq = 0;
 
+        async function ppsDelete(button,id){
+            if(!window.confirm('Are you sure you want to delete this data?')) return;
+            button.disabled=true;
+            try {
+                await ppsRequest(ppsBase+'/'+id,{method:'DELETE'});
+                window.location.reload();
+            } catch(e){ppsToast(e.message || 'Delete failed',true);button.disabled=false;}
+        }
         function ppsToast(message, error = false) {
             const t = document.getElementById('ppsToast');
             t.textContent = message;

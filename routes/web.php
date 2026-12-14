@@ -60,6 +60,7 @@ use App\Http\Controllers\PackingController;
 use App\Http\Controllers\KreditorController;
 use App\Http\Controllers\PpsController;
 use App\Http\Controllers\KpiController;
+use App\Http\Controllers\PassCardController;
 
 
 Route::prefix('produksi/packing')->group(function () {
@@ -2155,3 +2156,24 @@ Route::middleware(['auth'])
             ->name('detail');
 
     });
+    Route::middleware('auth')->group(function(){
+ Route::get('/pass-card',[PassCardController::class,'index'])->name('pass-card.index');
+ Route::post('/pass-card',[PassCardController::class,'save'])->name('pass-card.save');
+});
+Route::middleware('auth')->group(function(){
+ Route::get('/pass-card/orders',[\App\Http\Controllers\PpsController::class,'orders'])->name('pass-card.orders');
+ Route::get('/pass-card/items',[\App\Http\Controllers\PpsController::class,'items'])->name('pass-card.items');
+});
+Route::middleware('auth')->group(function () {
+
+    Route::delete('/pass-card/{id}',
+        [PassCardController::class, 'destroy'])
+        ->whereNumber('id')
+        ->name('pass-card.destroy');
+
+    Route::delete('/pre-production-samples/{pps}',
+        [PpsController::class, 'destroy'])
+        ->whereNumber('pps')
+        ->name('pre-production-samples.destroy');
+
+});
