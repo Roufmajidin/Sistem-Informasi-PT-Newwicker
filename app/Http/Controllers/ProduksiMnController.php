@@ -3345,7 +3345,7 @@ class ProduksiMnController extends Controller
         if ($dataOnly) {
             return response()->json([
                 'desktop' => view('pages.management.partials.'.$viewName.'_rows', compact('spks', 'hideHarga'))->render(),
-                'mobile' => view('pages.management.partials.'.$viewName.'_cards', compact('spks'))->render(),
+            'mobile' => view('pages.management.partials.'.$viewName.'_cards', compact('spks'))->render(),
                 'next_cursor' => $nextCursor,
                 'has_more' => $hasMore,
                 'count' => count($spks),
