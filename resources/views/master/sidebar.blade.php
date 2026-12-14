@@ -181,7 +181,19 @@
                          @endif
                      @endauth
 
-
+                     {{-- MENU KPI MANAGEMENT --}}
+                     @auth
+                         @if (auth()->user()->accessModules()->where('name', 'kpi_mr')->exists())
+                             <li class="{{ request()->is('kpi*') ? 'active' : '' }}">
+                                 <a href="{{ url('/kpi/admin') }}">
+                                     <span class="nav-icon">
+                                         <i class="material-icons">assessment</i>
+                                     </span>
+                                     <span class="nav-text">KPI Management</span>
+                                 </a>
+                             </li>
+                         @endif
+                     @endauth
                      {{-- MENU MINUTES OF MEETING --}}
                      @auth
                          @if (auth()->user()->accessModules()->where('name', 'MoM')->exists())
@@ -571,7 +583,8 @@
                                              </span>
                                          </a>
                                      </li>
-                                     <li class="{{ request()->is('pre-production-samples', 'pre-production-samples/*') ? 'active' : '' }}">
+                                     <li
+                                         class="{{ request()->is('pre-production-samples', 'pre-production-samples/*') ? 'active' : '' }}">
                                          <a href="{{ url('/pre-production-samples') }}">
                                              <span class="nav-icon">
                                                  <i class="material-icons">assignment</i>
@@ -616,11 +629,11 @@
                              <!-- </li>
 
 
-                                                                                                                                                 <a href="/request">
-                                                                                                                                                     <span class="nav-icon"><i class="material-icons">event_note</i></span>
-                                                                                                                                                     <span class="nav-text">Agenda</span>
-                                                                                                                                                 </a>
-                                                                                                                                             </li> -->
+                                                                                                                                                     <a href="/request">
+                                                                                                                                                         <span class="nav-icon"><i class="material-icons">event_note</i></span>
+                                                                                                                                                         <span class="nav-text">Agenda</span>
+                                                                                                                                                     </a>
+                                                                                                                                                 </li> -->
 
                              <li>
                                  <a href="/request">
@@ -1071,7 +1084,8 @@
                              </li>
                              {{-- PPS - BERDASARKAN ACCESS CONTROL --}}
                              @if (Auth::user()->accessModules()->where('name', 'PPS')->exists())
-                                 <li class="{{ request()->is('pre-production-samples', 'pre-production-samples/*') ? 'active' : '' }}">
+                                 <li
+                                     class="{{ request()->is('pre-production-samples', 'pre-production-samples/*') ? 'active' : '' }}">
                                      <a href="{{ url('/pre-production-samples') }}">
                                          <span class="nav-icon">
                                              <i class="material-icons">assignment</i>
