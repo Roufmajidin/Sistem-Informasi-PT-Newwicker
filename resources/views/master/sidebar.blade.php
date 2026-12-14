@@ -185,7 +185,7 @@
                      @auth
                          @if (auth()->user()->accessModules()->where('name', 'kpi_mr')->exists())
                              <li class="{{ request()->is('kpi*') ? 'active' : '' }}">
-                                 <a href="{{ url('/kpi/admin') }}">
+                                 <a href="{{ url('/kpi/userid/191') }}">
                                      <span class="nav-icon">
                                          <i class="material-icons">assessment</i>
                                      </span>
