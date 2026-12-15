@@ -179,6 +179,55 @@
             {{ session('success') }}
         </div>
     @endif
+<style>
+#nw-zoom-guide:not([open]){display:none!important}
+#nw-zoom-guide[open]{display:block!important;position:fixed!important;inset:0!important;margin:auto!important;width:min(760px,94vw)!important;max-height:94vh!important;padding:0!important;border:0!important;border-radius:14px;background:white;color:#243447;overflow:auto;box-shadow:0 18px 60px #0005}
+#nw-zoom-guide::backdrop{background:rgba(15,23,42,.65)}
+#nw-zoom-guide .zg-card{padding:22px;box-sizing:border-box}
+#nw-zoom-guide .zg-image{display:block;width:100%;max-height:55vh;object-fit:contain;margin:12px auto}
+#nw-zoom-guide .zg-footer{display:flex;align-items:center;gap:8px;margin-top:16px}
+#nw-zoom-guide [hidden]{display:none!important}
+@media print{#nw-zoom-guide{display:none!important}}
+</style>
+    <dialog id="nw-zoom-guide" aria-labelledby="zg-title">
+        <div class="zg-card">
+            <small id="zg-step" style="color:#64748b">STEP 1 / 2</small>
+            <h3 id="zg-title" style="margin:8px 0">Touchpad Pinch-to-Zoom</h3>
+            <p id="zg-desc">Arahkan kursor ke tabel, lalu renggangkan atau rapatkan dua jari pada touchpad untuk mengatur zoom.</p>
+            <img class="zg-image" id="zg-image" alt="Panduan zoom tabel" src="{{ asset('assets/Touchpad Pinch-to-Zoom Guide.png') }}" data-pinch="{{ asset('assets/Touchpad Pinch-to-Zoom Guide.png') }}" data-mouse="{{ asset('assets/zoom-mouse.png') }}" data-mouse-legacy="{{ asset('assets/Ctrl + Scroll Mouse_ Table Zoom Guide.png') }}">
+            <p id="zg-image-error" hidden style="color:#b45309;font-size:13px"></p>
+            <div class="zg-footer">
+                <button type="button" class="btn btn-outline-secondary" id="zg-skip">Skip</button>
+                <span style="flex:1"></span>
+                <button type="button" class="btn btn-outline-primary" id="zg-back" hidden>Back</button>
+                <button type="button" class="btn btn-primary" id="zg-next">Next</button>
+            </div>
+        </div>
+    </dialog>
+<script>
+(function(){
+ const key='nw_pengajuan_zoom_guide_v1';
+ function init(){
+  const d=document.getElementById('nw-zoom-guide');
+  if(!d || d.dataset.ready) return;
+  d.dataset.ready='1';
+  document.body.appendChild(d);
+  let step=0;
+  const q=id=>d.querySelector('#'+id), img=q('zg-image'), next=q('zg-next'), back=q('zg-back');
+  function render(){q('zg-step').textContent='STEP '+(step+1)+' / 2';q('zg-title').textContent=step?'Ctrl + Scroll Mouse':'Touchpad Pinch-to-Zoom';q('zg-desc').textContent=step?'Tahan Ctrl lalu scroll mouse di atas tabel.':'Renggangkan atau rapatkan dua jari pada touchpad di atas tabel.';img.hidden=false;q('zg-image-error').hidden=true;img.dataset.retry='0';img.src=step?img.dataset.mouse:img.dataset.pinch;back.hidden=!step;next.textContent=step?'Finish':'Next';}
+  function finish(){try{localStorage.setItem(key,'done')}catch(e){} if(d.open)d.close();}
+  function open(){step=0;render();if(!d.open)d.showModal();}
+  img.addEventListener('error',()=>{if(step && img.dataset.retry==='0'){img.dataset.retry='1';img.src=img.dataset.mouseLegacy.replace(/\+/g,'%2B').replace(/ /g,'%20');return;}img.hidden=true;const msg=q('zg-image-error');msg.textContent=step?'Gambar tidak ditemukan. Pastikan public/assets/zoom-mouse.png tersedia.':'Gambar panduan touchpad tidak ditemukan.';msg.hidden=false;});
+  q('zg-skip').onclick=finish;back.onclick=()=>{step=0;render();};next.onclick=()=>{if(step)finish();else{step=1;render();}};
+  d.addEventListener('cancel',e=>{e.preventDefault();finish();});
+  window.nwOpenZoomGuide=open;
+  const help=document.getElementById('nw-zoom-guide-help');if(help)help.onclick=open;
+  let done=false;try{done=localStorage.getItem(key)==='done'}catch(e){}
+  if(!done)open();
+ }
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
+</script>
     <div class="box nw-pg-page">
 
         {{-- ====== HEADER ====== --}}
@@ -265,6 +314,7 @@
                             <i class="fa fa-check-circle"></i> Payment Approved (All Dept)
                         </a>
                     @endif
+                    <button type="button" id="nw-zoom-guide-help" class="btn btn-outline-primary btn-sm" title="Table Zoom Guide" aria-label="Table Zoom Guide" style="margin-left:auto;flex:0 0 32px;width:32px;height:32px;padding:0;font-weight:700;">?</button>
                 </div>
             </div>
 
@@ -785,7 +835,8 @@
                     Simpan</button>
                 <button type="button" class="btn btn-outline-primary btn-sm" id="nw-local-save"
                     style="display:none">Save Draft</button>
-                <button type="button" class="btn-close close-modal nw-pengajuan-close" aria-label="Tutup">✕</button>
+                <button type="button" id="nw-finance-header-draft" class="btn btn-outline-primary btn-sm" style="display:none">Save Draft</button>
+                <button type="button" class="close-modal nw-pengajuan-close" aria-label="Tutup">✕</button>
             </div>
 
             <div class="modal-body nw-pengajuan-body">
@@ -911,7 +962,7 @@
                                     id="spkf-loading-text"></span></div><datalist id="spkf-options">
                                 <option value="0">HOLD / 0</option>
                             </datalist>
-                            <div style="flex:1;min-height:0;overflow:auto;background:#fff">
+                            <div class="nw-zoom-spkf" style="flex:1;min-height:0;overflow:auto;background:#fff">
                                 <table class="table table-bordered table-sm" style="font-size:12px;width:100%;margin:0">
                                     <thead style="position:sticky;top:0;background:white;z-index:1">
                                         <tr>
@@ -2539,7 +2590,7 @@
             }
 
             function nwSignDefaults(panel) {
-                nwSignAdd(panel, 'Checked By', 133);
+                if (!panel.closest('#director-section').length) nwSignAdd(panel, 'Checked By', 133);
                 nwSignAdd(panel, 'Knowing By', 215);
                 nwSignAdd(panel, 'Approved By', 190);
             }
@@ -3449,6 +3500,7 @@
                 }
                 $('#modal-pengajuan').addClass('active');
                 $('[name="type_pengajuan"]').trigger('change');
+                nwLocalButton();
             });
 
             $(document).on('click', '#modal-pengajuan .close-modal', async function(e) {
@@ -5618,7 +5670,7 @@
                                 const m = res.vendor_summary || {};
                                 const money = n => 'Rp ' + Number(n || 0).toLocaleString('id-ID');
                                 contentHtml +=
-                                    `<div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:8px"><div><a class="btn btn-outline-primary" target="_blank" href="/pengajuan/director-print/${res.id}">Print PDF</a></div></div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;gap:8px;color:#111"><div><img src="{{ asset('/assets/images/NEWWICKER WHITE.png') }}" height="80" alt="NewWicker" style="max-width:100%;object-fit:contain"></div><h4 style="text-align:center;margin:0;font-weight:bold">REIMBURSEMENT</h4><div style="justify-self:end;border:1px solid #222;padding:6px 16px;text-align:center"><small>Need by Date</small><br><b>${esc(d.need)}</b></div></div><div style="display:grid;grid-template-columns:1fr 1fr;border:1px solid #222;font-size:12px;margin-top:8px"><div style="padding:6px;border-right:1px solid #222;border-bottom:1px solid #222">Requisition No: A-${res.id} | Date: ${esc(d.date)}</div><div style="padding:6px;border-bottom:1px solid #222">Department: DIREKTUR</div><div style="padding:6px;border-right:1px solid #222">Vendor: ${esc(d.vendor)}</div><div style="padding:6px">No. Rek: ${esc(d.account)} | A/N: ${esc(d.account_name)}</div><div style="grid-column:1/-1;border-top:1px solid #222;padding:6px;white-space:pre-wrap;overflow-wrap:anywhere">Keterangan: ${esc(res.keterangan)}</div><div style="padding:6px;border-top:1px solid #222">Estimate Payment Date: ${res.can_vendor_finance ? `<input type="date" id="director-estimate" value="${esc((res.estimate_payment_date||'').slice(0,10))}">` : esc(res.estimate_payment_date)}</div><div style="padding:6px;border-top:1px solid #222">Actual Payment Date: ${res.can_vendor_finance ? `<input type="date" id="director-actual" readonly title="Otomatis saat lunas" value="${esc((res.actual_payment_date||'').slice(0,10))}"> <button class="btn btn-sm btn-primary director-save-dates" data-id="${res.id}">Save</button>` : esc(res.actual_payment_date)}</div></div><div style="overflow-x:auto;margin:12px 0"><table style="width:100%;min-width:950px;border-collapse:collapse;font-size:12px"><thead><tr style="background:#fff;color:#111">${['No', 'Category', 'Attachment', 'Description', 'Qty', 'Sat', 'Unit Price', 'Total', 'Keterangan', 'Reviewer 2', 'Approval Decision', 'Remark'].map(h => `<th style="border:1px solid #333;padding:9px;text-align:left">${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr style="background:#fff">${[i + 1, esc(r.category), (res.files || []).filter(f => f.type === 'image' && r.id != null && String(f.pengajuan_divisi_id) === String(r.id)).map(f=>directorSavedThumb(f,esc)).join('') || '-', esc(r.description), Number(r.qty||0).toLocaleString('id-ID',{maximumFractionDigits:2}), esc(r.unit), money(r.price), money(r.total), esc(r.keterangan), res.can_reviewer2 ? `<div class="director-choice" data-row="${Number(r.id)}" data-total="${Number(r.total||0)}" data-status="pending"><button type="button" class="btn btn-outline-success btn-sm director-decision" data-status="approved">✓ ACC</button> <button type="button" class="btn btn-outline-danger btn-sm director-decision" data-status="rejected">✕ Reject</button><small class="director-choice-label d-block"></small></div><input class="form-control form-control-sm director-remark" maxlength="2000" data-row="${Number(r.id)}" placeholder="">`:
+                                    `<div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:8px"><div><a class="btn btn-outline-primary" target="_blank" href="/pengajuan/director-print/${res.id}">Print PDF</a></div></div><div style="display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;gap:8px;color:#111"><div><img src="{{ asset('/assets/images/NEWWICKER WHITE.png') }}" height="80" alt="NewWicker" style="max-width:100%;object-fit:contain"></div><h4 style="text-align:center;margin:0;font-weight:bold">REIMBURSEMENT</h4><div style="justify-self:end;border:1px solid #222;padding:6px 16px;text-align:center"><small>Need by Date</small><br><b>${esc(d.need)}</b></div></div><div style="display:grid;grid-template-columns:1fr 1fr;border:1px solid #222;font-size:12px;margin-top:8px"><div style="padding:6px;border-right:1px solid #222;border-bottom:1px solid #222">Requisition No: A-${res.id} | Date: ${esc(d.date)}</div><div style="padding:6px;border-bottom:1px solid #222">Department: DIREKTUR</div><div style="padding:6px;border-right:1px solid #222">Vendor: ${esc(d.vendor)}</div><div style="padding:6px">No. Rek: ${esc(d.account)} | A/N: ${esc(d.account_name)}</div><div style="grid-column:1/-1;border-top:1px solid #222;padding:6px;white-space:pre-wrap;overflow-wrap:anywhere">Keterangan: ${esc(res.keterangan)}</div><div style="padding:6px;border-top:1px solid #222">Estimate Payment Date: ${res.can_vendor_finance ? `<input type="date" id="director-estimate" value="${esc((res.estimate_payment_date||'').slice(0,10))}">` : esc(res.estimate_payment_date)}</div><div style="padding:6px;border-top:1px solid #222">Actual Payment Date: ${res.can_vendor_finance ? `<input type="date" id="director-actual" readonly title="Otomatis saat lunas" value="${esc((res.actual_payment_date||'').slice(0,10))}"> <button class="btn btn-sm btn-primary director-save-dates" data-id="${res.id}">Save</button>` : esc(res.actual_payment_date)}</div></div><div class="nw-zoom-director-detail" style="overflow-x:auto;margin:12px 0"><table style="width:100%;min-width:950px;border-collapse:collapse;font-size:12px"><thead><tr style="background:#fff;color:#111">${['No', 'Category', 'Attachment', 'Description', 'Qty', 'Sat', 'Unit Price', 'Total', 'Keterangan', 'Reviewer 2', 'Approval Decision', 'Remark'].map(h => `<th style="border:1px solid #333;padding:9px;text-align:left">${h}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr style="background:#fff">${[i + 1, esc(r.category), (res.files || []).filter(f => f.type === 'image' && r.id != null && String(f.pengajuan_divisi_id) === String(r.id)).map(f=>directorSavedThumb(f,esc)).join('') || '-', esc(r.description), Number(r.qty||0).toLocaleString('id-ID',{maximumFractionDigits:2}), esc(r.unit), money(r.price), money(r.total), esc(r.keterangan), res.can_reviewer2 ? `<div class="director-choice" data-row="${Number(r.id)}" data-total="${Number(r.total||0)}" data-status="pending"><button type="button" class="btn btn-outline-success btn-sm director-decision" data-status="approved">✓ ACC</button> <button type="button" class="btn btn-outline-danger btn-sm director-decision" data-status="rejected">✕ Reject</button><small class="director-choice-label d-block"></small></div><input class="form-control form-control-sm director-remark" maxlength="2000" data-row="${Number(r.id)}" placeholder="">`:
                                     `<span style="color:${r.reviewer2_status==='approved'?'#198754':r.reviewer2_status==='rejected'?'#dc3545':'#64748b'}">${esc(r.reviewer2_status||'pending')}</span><div>${esc(r.reviewer2_remark||'')}</div>`,
                                     res.can_item_approve ?
                                     `<div class="director-choice" data-row="${Number(r.id)}" data-total="${Number(r.total||0)}" data-status="pending" style="min-width:160px;text-align:center;white-space:normal"><div role="group" aria-label="Approval decision" style="display:flex;gap:5px;justify-content:center"><button type="button" class="btn btn-outline-success btn-sm director-decision" data-status="approved" aria-pressed="false" style="white-space:nowrap;flex:1">✓ ACC</button><button type="button" class="btn btn-outline-danger btn-sm director-decision" data-status="rejected" aria-pressed="false" style="white-space:nowrap;flex:1">✕ Reject</button></div><small class="director-choice-label text-muted" aria-live="polite" style="display:block;margin-top:5px"></small></div>` :
@@ -5628,7 +5680,7 @@
                                     esc(r.approval_remark)].map((v, j) =>
                                 `<td style="border:1px solid #333;padding:8px;vertical-align:top;text-align:${[4, 6, 7].includes(j) ? 'right' : j === 0 ? 'center' : 'left'};${[4, 6, 7].includes(j) ? 'white-space:nowrap' : 'white-space:pre-wrap;overflow-wrap:anywhere'}">${v}</td>`
                             ).join('')
-                        }</tr>`).join('')}</tbody><tfoot><tr><td colspan="7" style="border:1px solid #333;padding:9px;text-align:right"><b>Grand Total</b></td><td style="border:1px solid #333;padding:9px;text-align:right"><b>${money(rows.reduce((a,r)=>a+Number(r.total||0),0))}</b></td><td colspan="4"></td></tr></tfoot></table></div><div style="text-align:right;padding:8px"><div>Reviewer 2 ACC: <b style="color:#198754">${money(rows.filter(r=>r.reviewer2_status==='approved').reduce((a,r)=>a+Number(r.total||0),0))}</b></div><div>Final ACC: <b style="color:#198754">${money(rows.filter(r=>r.approval_status==='approved').reduce((a,r)=>a+Number(r.total||0),0))}</b></div>${res.can_reviewer2||res.can_item_approve ? '<div class="director-live-total">Selected ACC: Rp 0 | Reject: Rp 0</div>' : ''}</div>`;
+                        }</tr>`).join('')}</tbody><tfoot><tr><td colspan="7" style="border:1px solid #333;padding:9px;text-align:right"><b>Grand Total</b></td><td style="border:1px solid #333;padding:9px;text-align:right"><b>${money(rows.reduce((a,r)=>a+Number(r.total||0),0))}</b></td><td colspan="4"></td></tr></tfoot></table></div><div style="text-align:right;padding:8px"><div>Reviewer 2 ACC: <b style="color:#198754">${money(rows.filter(r=>r.reviewer2_status==='approved').reduce((a,r)=>a+Number(r.total||0),0))}</b></div><div>Final ACC: <b style="color:#198754">${money(rows.filter(r=>r.approval_status==='approved').reduce((a,r)=>a+Number(r.total||0),0))}</b></div>${(res.can_reviewer2 || res.can_item_approve) ? '<div class="director-live-total">Selected ACC: Rp 0 | Reject: Rp 0</div>' : ''}</div>`;
                         contentHtml +=
                         `<div style="max-width:100%;overflow-x:auto"><h6>Record Finance</h6>${nwHistoryTable(res.record_payments||[])}</div>`;
                         if ((res.files || []).some(f => f.type === 'image' && !f.pengajuan_divisi_id)) contentHtml +=
@@ -7301,13 +7353,17 @@
             }
 
             function nwLocalEligible() {
-                return !nwFullEditId && $('[name="type_pengajuan"]').val() === 'All Divisi';
+                return !nwFullEditId && $('#form-pengajuan [name="type_pengajuan"]').val() === 'All Divisi';
             }
 
             function nwLocalButton() {
                 $('#nw-local-save').toggle(nwLocalEligible());
+                $('#nw-finance-header-draft').toggle(!nwFullEditId && $('#form-pengajuan [name="type_pengajuan"]').val() === 'Finance');
             }
-            $(document).on('change', '[name="type_pengajuan"]', nwLocalButton);
+            $(document).on('change', '#form-pengajuan [name="type_pengajuan"]', nwLocalButton);
+            $(document).on('click', '#nw-finance-header-draft', function() {
+                if (!$('#finance-draft-save').prop('disabled')) $('#finance-draft-save').trigger('click');
+            });
             $(document).on('click', '.nw-full-edit', () => {
                 nwLocalId = null;
                 $('#nw-local-save').hide();
@@ -8368,8 +8424,8 @@
                     if (cells.length < 3) return;
 
                     function sync() {
-                        const a = cells[0].getBoundingClientRect().width,
-                            b = cells[1].getBoundingClientRect().width;
+                        const a = cells[0].offsetWidth,
+                            b = cells[1].offsetWidth;
                         if (a && b) {
                             wrap.style.setProperty('--pg-freeze-left2', a + 'px');
                             wrap.style.setProperty('--pg-freeze-left3', (a + b) + 'px');
@@ -8414,4 +8470,92 @@
                 box-shadow: none;
             }
         </style>
-    @endsection
+
+        <style>
+            .nw-table-zoom-bar { display:flex; align-items:center; justify-content:flex-end; gap:4px; padding:4px 0; font-size:12px; }
+            .nw-table-zoom-bar button { border:1px solid #cbd5e1; background:#fff; color:#334155; border-radius:4px; min-width:30px; height:27px; cursor:pointer; }
+            .nw-table-zoom-bar button:disabled { opacity:.45; cursor:default; }
+            .nw-table-zoom-bar .nw-zoom-reset { min-width:58px; }
+            @media print { .nw-table-zoom-bar {display:none!important;} table[data-nw-table-zoom] {zoom:1!important;} }
+        </style>
+        <script>
+            (function () {
+                const key = '__nwPengajuanTableZoom';
+                if (window[key]) window[key].disconnect();
+                const selector = '#pg-scroll,#vp-scroll,#excel-preview,#modal-pengajuan .nw-pr-scroll,#modal-pengajuan .director-table-wrap,#modal-view .nw-pr-detail-scroll,#modal-view .excel-wrapper,.nw-zoom-director-detail,.nw-zoom-spkf';
+                const registered = new Map();
+                function setup(wrap) {
+                    if (registered.has(wrap)) return;
+                    const bar = document.createElement('div');
+                    bar.className = 'nw-table-zoom-bar';
+                    bar.innerHTML = '<span>Table zoom</span><button type="button" aria-label="Zoom out">−</button><button type="button" class="nw-zoom-reset" title="Reset zoom">100%</button><button type="button" aria-label="Zoom in">+</button>';
+                    wrap.before(bar);
+                    const [minus, reset, plus] = bar.querySelectorAll('button');
+                    let scale = 1, gestureBase = 1;
+                    const table = () => wrap.querySelector('table');
+                    function apply() {
+                        const el = table();
+                        if (!el) return;
+                        el.dataset.nwTableZoom = '1';
+                        el.style.zoom = String(scale);
+                        const label = Math.round(scale * 100) + '%';
+                        if (reset.textContent !== label) reset.textContent = label;
+                        minus.disabled = scale <= .5;
+                        plus.disabled = scale >= 2;
+                    }
+                    function set(value, event) {
+                        const next = Math.max(.5, Math.min(2, Math.round(value * 1000) / 1000));
+                        if (next === scale) return;
+                        const rect = wrap.getBoundingClientRect();
+                        const x = event ? Math.max(0,event.clientX - rect.left) : 0;
+                        const y = event ? Math.max(0,event.clientY - rect.top) : 0;
+                        const left = (wrap.scrollLeft + x) / scale;
+                        const top = (wrap.scrollTop + y) / scale;
+                        scale = next; apply();
+                        wrap.scrollLeft = left * scale - x;
+                        wrap.scrollTop = top * scale - y;
+                    }
+                    const wheel = e => {
+                        if (!e.ctrlKey && !e.metaKey) return;
+                        if (!table()) return;
+                        e.preventDefault();
+                        const delta = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? wrap.clientHeight : 1);
+                        set(scale * Math.exp(-Math.max(-150,Math.min(150,delta)) * .003), e);
+                    };
+                    const start = e => { e.preventDefault(); gestureBase = scale; };
+                    const change = e => { e.preventDefault(); set(gestureBase * e.scale, e); };
+                    const end = e => e.preventDefault();
+                    const listeners = [['wheel',wheel],['gesturestart',start],['gesturechange',change],['gestureend',end]];
+                    listeners.forEach(([name,fn]) => wrap.addEventListener(name,fn,{passive:false}));
+                    minus.onclick = () => set(scale - .1);
+                    plus.onclick = () => set(scale + .1);
+                    reset.onclick = () => set(1);
+                    const ro = new ResizeObserver(() => { bar.style.display = !wrap.getClientRects().length || !wrap.clientWidth ? 'none' : ''; });
+                    ro.observe(wrap);
+                    registered.set(wrap, {apply, destroy(){ro.disconnect();bar.remove();listeners.forEach(([name,fn])=>wrap.removeEventListener(name,fn));}});
+                    apply();
+                }
+                function scan() {
+                    registered.forEach((entry,wrap)=>{if(!wrap.isConnected){entry.destroy();registered.delete(wrap);}});
+                    document.querySelectorAll(selector).forEach(wrap=>{setup(wrap);registered.get(wrap).apply();});
+                }
+                const observer = new MutationObserver(records => { if(records.some(r=>Array.from(r.addedNodes).concat(Array.from(r.removedNodes)).some(n=>n.nodeType===1 && (n.matches('table,'+selector)||n.querySelector('table,'+selector))))) scan(); });
+                observer.observe(document.body,{childList:true,subtree:true});
+                window[key] = {disconnect(){observer.disconnect();registered.forEach(e=>e.destroy());registered.clear();}};
+                scan();
+            })();
+        </script>
+    
+
+<style>
+#modal-pengajuan .nw-pengajuan-modal-content {width:100% !important;max-width:100% !important;min-width:0 !important;box-sizing:border-box;overflow-x:hidden !important;}
+#modal-pengajuan .nw-pengajuan-header {display:flex !important;align-items:center;flex-wrap:wrap;gap:8px !important;width:100% !important;max-width:100% !important;min-width:0 !important;box-sizing:border-box;position:sticky !important;top:0;z-index:100;flex-shrink:0;}
+#modal-pengajuan .nw-pengajuan-title-wrap {flex:1 1 180px;min-width:0;overflow-wrap:anywhere;}
+#modal-pengajuan .nw-pengajuan-close {display:inline-flex !important;align-items:center;justify-content:center;position:static !important;inset:auto !important;transform:none !important;float:none !important;flex:0 0 38px;opacity:1 !important;margin:0 !important;visibility:visible !important;background:#f1f3f6;color:#334155;}
+#modal-pengajuan #nw-local-save,#modal-pengajuan #nw-finance-header-draft {flex:0 0 auto;white-space:nowrap;}
+#modal-pengajuan .nw-pengajuan-body,#modal-pengajuan #form-pengajuan,#modal-pengajuan .nw-form-card {min-width:0 !important;max-width:100% !important;box-sizing:border-box;}
+#modal-pengajuan .nw-pengajuan-body {overflow-x:hidden !important;}
+#modal-pengajuan .nw-pr-scroll,#modal-pengajuan .director-table-wrap {max-width:100%;min-width:0;overflow-x:auto !important;}
+</style>
+
+@endsection
