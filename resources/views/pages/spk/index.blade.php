@@ -2,6 +2,325 @@
 @extends('master.master')
 @section('title', 'SPK Pages')
 @section('content')
+
+    {{-- SPK Rubik: isolated visual loading only --}}
+    <style>
+        #spkRubikOverlay {
+            position: fixed;
+            inset: 0;
+            z-index: 10000000;
+            display: none;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+            background: rgba(248, 250, 252, .72)
+        }
+
+        #spkRubikOverlay .spk-rubik-panel {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            padding: 24px 36px;
+            background: white;
+            border-radius: 12px;
+            box-shadow: 0 8px 32px #0002;
+            color: #334155;
+            font: 13px Arial, sans-serif;
+            gap: 8px
+        }
+
+        #spkRubikOverlay .scene {
+            width: 90px;
+            height: 90px;
+            perspective: 600px;
+            margin: 35px
+        }
+
+        #spkRubikOverlay .cube {
+            width: 90px;
+            height: 90px;
+            position: relative;
+            transform-style: preserve-3d;
+            animation: spkRubikSpin 5s linear infinite
+        }
+
+        #spkRubikOverlay .layer {
+            position: absolute;
+            inset: 0;
+            transform-style: preserve-3d
+        }
+
+        #spkRubikOverlay .layer.top {
+            animation: spkRubikTwist 2.5s ease-in-out infinite
+        }
+
+        #spkRubikOverlay .tile {
+            position: absolute;
+            width: 28px;
+            height: 28px;
+            border: 2px solid #171717;
+            border-radius: 4px;
+            background: var(--color);
+            backface-visibility: visible
+        }
+
+        #spkRubikOverlay .scene {
+            transform: scale(.75);
+            margin: 8px 0 14px
+        }
+
+        @@keyframes spkRubikSpin {
+            from {
+                transform: rotateX(-25deg) rotateY(0deg)
+            }
+
+            to {
+                transform: rotateX(-25deg) rotateY(360deg)
+            }
+        }
+
+        @@keyframes spkRubikTwist {
+
+            0%,
+            20% {
+                transform: rotateY(0)
+            }
+
+            45%,
+            65% {
+                transform: rotateY(90deg)
+            }
+
+            90%,
+            100% {
+                transform: rotateY(180deg)
+            }
+        }
+
+        @@media(prefers-reduced-motion:reduce) {
+
+            #spkRubikOverlay .cube,
+            #spkRubikOverlay .layer.top {
+                animation: none
+            }
+
+            #spkRubikOverlay .cube {
+                transform: rotateX(-25deg) rotateY(35deg)
+            }
+        }
+    </style>
+    <div id="spkRubikOverlay" role="status" aria-live="polite">
+        <div class="spk-rubik-panel">
+            <div class="scene" aria-hidden="true">
+                <div class="cube">
+                    <div class="layer top">
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#16a34a;transform:translate3d(-30px,-30px,45px) "></div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#2563eb;transform:translate3d(-30px,-30px,-45px) rotateY(180deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#dc2626;transform:translate3d(45px,-30px,-30px) rotateY(90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#f97316;transform:translate3d(-45px,-30px,-30px) rotateY(-90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#16a34a;transform:translate3d(0px,-30px,45px) "></div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#2563eb;transform:translate3d(0px,-30px,-45px) rotateY(180deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#dc2626;transform:translate3d(45px,-30px,0px) rotateY(90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#f97316;transform:translate3d(-45px,-30px,0px) rotateY(-90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#16a34a;transform:translate3d(30px,-30px,45px) "></div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#2563eb;transform:translate3d(30px,-30px,-45px) rotateY(180deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#dc2626;transform:translate3d(45px,-30px,30px) rotateY(90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#f97316;transform:translate3d(-45px,-30px,30px) rotateY(-90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#fff;transform:translate3d(-30px,-30px,-30px) translateY(-15px) rotateX(90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#fff;transform:translate3d(-30px,-30px,0px) translateY(-15px) rotateX(90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#fff;transform:translate3d(-30px,-30px,30px) translateY(-15px) rotateX(90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#fff;transform:translate3d(0px,-30px,-30px) translateY(-15px) rotateX(90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#fff;transform:translate3d(0px,-30px,0px) translateY(-15px) rotateX(90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#fff;transform:translate3d(0px,-30px,30px) translateY(-15px) rotateX(90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#fff;transform:translate3d(30px,-30px,-30px) translateY(-15px) rotateX(90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#fff;transform:translate3d(30px,-30px,0px) translateY(-15px) rotateX(90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#fff;transform:translate3d(30px,-30px,30px) translateY(-15px) rotateX(90deg)">
+                        </div>
+                    </div>
+                    <div class="layer ">
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#16a34a;transform:translate3d(-30px,0px,45px) "></div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#2563eb;transform:translate3d(-30px,0px,-45px) rotateY(180deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#dc2626;transform:translate3d(45px,0px,-30px) rotateY(90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#f97316;transform:translate3d(-45px,0px,-30px) rotateY(-90deg)">
+                        </div>
+                        <div class="tile" style="left:31px;top:31px;--color:#16a34a;transform:translate3d(0px,0px,45px) ">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#2563eb;transform:translate3d(0px,0px,-45px) rotateY(180deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#dc2626;transform:translate3d(45px,0px,0px) rotateY(90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#f97316;transform:translate3d(-45px,0px,0px) rotateY(-90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#16a34a;transform:translate3d(30px,0px,45px) "></div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#2563eb;transform:translate3d(30px,0px,-45px) rotateY(180deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#dc2626;transform:translate3d(45px,0px,30px) rotateY(90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#f97316;transform:translate3d(-45px,0px,30px) rotateY(-90deg)">
+                        </div>
+                    </div>
+                    <div class="layer ">
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#16a34a;transform:translate3d(-30px,30px,45px) "></div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#2563eb;transform:translate3d(-30px,30px,-45px) rotateY(180deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#dc2626;transform:translate3d(45px,30px,-30px) rotateY(90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#f97316;transform:translate3d(-45px,30px,-30px) rotateY(-90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#16a34a;transform:translate3d(0px,30px,45px) "></div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#2563eb;transform:translate3d(0px,30px,-45px) rotateY(180deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#dc2626;transform:translate3d(45px,30px,0px) rotateY(90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#f97316;transform:translate3d(-45px,30px,0px) rotateY(-90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#16a34a;transform:translate3d(30px,30px,45px) "></div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#2563eb;transform:translate3d(30px,30px,-45px) rotateY(180deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#dc2626;transform:translate3d(45px,30px,30px) rotateY(90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#f97316;transform:translate3d(-45px,30px,30px) rotateY(-90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#facc15;transform:translate3d(-30px,30px,-30px) translateY(15px) rotateX(-90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#facc15;transform:translate3d(-30px,30px,0px) translateY(15px) rotateX(-90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#facc15;transform:translate3d(-30px,30px,30px) translateY(15px) rotateX(-90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#facc15;transform:translate3d(0px,30px,-30px) translateY(15px) rotateX(-90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#facc15;transform:translate3d(0px,30px,0px) translateY(15px) rotateX(-90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#facc15;transform:translate3d(0px,30px,30px) translateY(15px) rotateX(-90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#facc15;transform:translate3d(30px,30px,-30px) translateY(15px) rotateX(-90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#facc15;transform:translate3d(30px,30px,0px) translateY(15px) rotateX(-90deg)">
+                        </div>
+                        <div class="tile"
+                            style="left:31px;top:31px;--color:#facc15;transform:translate3d(30px,30px,30px) translateY(15px) rotateX(-90deg)">
+                        </div>
+                    </div>
+                </div>
+            </div><strong>LOADING...</strong><small id="spkRubikMessage">Please wait a moment</small>
+        </div>
+    </div>
+    <script>
+        const spkLoadingRubik = true;
+        const spkConnectionWarningMs = 10000;
+        const spkRubikFetch = (() => {
+            let pending = 0,
+                timer;
+            const overlay = document.getElementById('spkRubikOverlay');
+            const message = document.getElementById('spkRubikMessage');
+
+            function start() {
+                if (pending++ !== 0) return;
+                message.textContent = 'Please wait a moment';
+                overlay.style.display = 'flex';
+                timer = setTimeout(() => {
+                    message.textContent = 'Please check your connection';
+                }, spkConnectionWarningMs);
+            }
+
+            function end() {
+                if (--pending !== 0) return;
+                clearTimeout(timer);
+                overlay.style.display = 'none';
+            }
+            // Initial page loading shares the same counter as Fetch requests.
+            if (spkLoadingRubik && document.readyState !== 'complete') {
+                start();
+                window.addEventListener('load', function() {
+                    // Allow existing synchronous load handlers to finish first.
+                    setTimeout(end, 0);
+                }, {
+                    once: true
+                });
+            }
+            return async function(...args) {
+                if (!spkLoadingRubik) return window.fetch(...args);
+                start();
+                try {
+                    return await window.fetch(...args);
+                } finally {
+                    end();
+                }
+            };
+        })();
+    </script>
+
     {{-- Bridge nama variabel dari SpkController@index() terbaru. --}}
     @php
         $magicAccess = !empty($isMagicApproval);
@@ -12,8 +331,8 @@
 
     <style>
         /* =========================================================
-                   DOWNLOAD EXCEL - PREMIUM UI
-                   ========================================================= */
+                       DOWNLOAD EXCEL - PREMIUM UI
+                       ========================================================= */
 
         .btn-download-excel {
             position: relative;
@@ -127,10 +446,10 @@
 
         <
         /* =========================================================
-                               SPK EXPORT / SCREENSHOT / COPY - A4 LANDSCAPE
-                               PREMIUM CLEAN DOCUMENT UI
-                               KHUSUS OUTPUT SCREENSHOT / COPY
-                               ========================================================= */
+                                   SPK EXPORT / SCREENSHOT / COPY - A4 LANDSCAPE
+                                   PREMIUM CLEAN DOCUMENT UI
+                                   KHUSUS OUTPUT SCREENSHOT / COPY
+                                   ========================================================= */
 
         .bahan-keterangan-spinner {
             width: 16px;
@@ -149,8 +468,8 @@
         }
 
         /* =========================================================
-                           ROOT CANVAS
-                           ========================================================= */
+                               ROOT CANVAS
+                               ========================================================= */
 
         .spk-excel-image {
             width: 1123px !important;
@@ -182,8 +501,8 @@
         }
 
         /* =========================================================
-                           HEADER
-                           ========================================================= */
+                               HEADER
+                               ========================================================= */
 
         .spk-excel-top {
             width: 100% !important;
@@ -255,8 +574,8 @@
         }
 
         /* =========================================================
-                           INFO SPK
-                           ========================================================= */
+                               INFO SPK
+                               ========================================================= */
 
         .spk-excel-info {
             width: 100% !important;
@@ -325,8 +644,8 @@
         }
 
         /* =========================================================
-                           ITEM AREA
-                           ========================================================= */
+                               ITEM AREA
+                               ========================================================= */
 
         .spk-excel-item-area {
             width: 100% !important;
@@ -339,8 +658,8 @@
         }
 
         /* =========================================================
-                           ITEM TABLE
-                           ========================================================= */
+                               ITEM TABLE
+                               ========================================================= */
 
         .spk-excel-items {
             width: 100% !important;
@@ -471,8 +790,8 @@
         }
 
         /* =========================================================
-                           TEXT
-                           ========================================================= */
+                               TEXT
+                               ========================================================= */
 
         .excel-code-text {
             width: 100% !important;
@@ -536,8 +855,8 @@
         }
 
         /* =========================================================
-                           IMAGE
-                           ========================================================= */
+                               IMAGE
+                               ========================================================= */
 
         .excel-image-cell {
             width: 100% !important;
@@ -580,8 +899,8 @@
         }
 
         /* =========================================================
-                           EXTRA ROW
-                           ========================================================= */
+                               EXTRA ROW
+                               ========================================================= */
 
         .spk-excel-item-row td {
             height: 62px !important;
@@ -592,8 +911,8 @@
         }
 
         /* =========================================================
-                           SPACER
-                           ========================================================= */
+                               SPACER
+                               ========================================================= */
 
         .spk-excel-spacer td {
             padding: 0 !important;
@@ -608,8 +927,8 @@
         }
 
         /* =========================================================
-                           GRAND TOTAL
-                           ========================================================= */
+                               GRAND TOTAL
+                               ========================================================= */
 
         .ex-grand-total td {
             height: 23px !important;
@@ -647,8 +966,8 @@
         }
 
         /* =========================================================
-                           BOTTOM AREA
-                           ========================================================= */
+                               BOTTOM AREA
+                               ========================================================= */
 
         .spk-excel-bottom {
             width: 100% !important;
@@ -668,8 +987,8 @@
         }
 
         /* =========================================================
-                           TERMS
-                           ========================================================= */
+                               TERMS
+                               ========================================================= */
 
         .spk-excel-terms {
             padding: 2px 10px 0 2px !important;
@@ -696,8 +1015,8 @@
         }
 
         /* =========================================================
-                           PAYMENT
-                           ========================================================= */
+                               PAYMENT
+                               ========================================================= */
 
         .spk-excel-payment {
             padding-left: 0 !important;
@@ -775,8 +1094,8 @@
         }
 
         /* =========================================================
-                           SIGNATURE
-                           ========================================================= */
+                               SIGNATURE
+                               ========================================================= */
 
         .spk-excel-signature {
             width: 100% !important;
@@ -855,8 +1174,8 @@
         }
 
         /* =========================================================
-                               PUSHER REALTIME MOUSE CURSOR
-                               ========================================================= */
+                                   PUSHER REALTIME MOUSE CURSOR
+                                   ========================================================= */
         .spk-search-input:empty::before {
             content: attr(data-placeholder);
             color: #94a3b8;
@@ -927,8 +1246,8 @@
         }
 
         /* =========================================================
-                                               SPK PRODUKSI - CLEAN MODERN LAYOUT (Matching preview.html)
-                                               ========================================================= */
+                                                   SPK PRODUKSI - CLEAN MODERN LAYOUT (Matching preview.html)
+                                                   ========================================================= */
         :root {
             --spk-navy: #50b95a;
             --spk-blue: #6f7174;
@@ -956,8 +1275,8 @@
         }
 
         /* =========================================================
-                               FLOATING SPK ACTION
-                               ========================================================= */
+                                   FLOATING SPK ACTION
+                                   ========================================================= */
 
         .spk-floating-actions {
             position: fixed;
@@ -991,8 +1310,8 @@
 
 
         /* =========================================================
-                               HEADER / DRAG HANDLE
-                               ========================================================= */
+                                   HEADER / DRAG HANDLE
+                                   ========================================================= */
 
         .spk-floating-header {
 
@@ -1060,8 +1379,8 @@
 
 
         /* =========================================================
-                               BODY
-                               ========================================================= */
+                                   BODY
+                                   ========================================================= */
 
         .spk-floating-body {
 
@@ -1077,8 +1396,8 @@
 
 
         /* =========================================================
-                               BUTTON
-                               ========================================================= */
+                                   BUTTON
+                                   ========================================================= */
 
         .spk-floating-btn {
 
@@ -1169,8 +1488,8 @@
 
 
         /* =========================================================
-                               SIGNATURE
-                               ========================================================= */
+                                   SIGNATURE
+                                   ========================================================= */
 
         .spk-btn-signature {
 
@@ -1202,8 +1521,8 @@
 
 
         /* =========================================================
-                               SAVE
-                               ========================================================= */
+                                   SAVE
+                                   ========================================================= */
 
         .spk-btn-save {
 
@@ -1235,8 +1554,8 @@
 
 
         /* =========================================================
-                               CLOSE
-                               ========================================================= */
+                                   CLOSE
+                                   ========================================================= */
 
         .spk-btn-close {
 
@@ -1268,8 +1587,8 @@
 
 
         /* =========================================================
-                               DRAGGING
-                               ========================================================= */
+                                   DRAGGING
+                                   ========================================================= */
 
         .spk-floating-actions.is-dragging {
 
@@ -1295,8 +1614,8 @@
 
 
         /* =========================================================
-                               MOBILE
-                               ========================================================= */
+                                   MOBILE
+                                   ========================================================= */
 
         @media (max-width: 767px) {
 
@@ -1528,8 +1847,8 @@
         }
 
         /* =========================================================
-                               SUPPLIER SEARCH LOADING
-                               ========================================================= */
+                                   SUPPLIER SEARCH LOADING
+                                   ========================================================= */
 
         .supplier-loading {
             display: flex;
@@ -2183,8 +2502,8 @@
         }
 
         /* =========================================================
-                                       JUMP TO SIGNATURE HIGHLIGHT
-                                       ========================================================= */
+                                           JUMP TO SIGNATURE HIGHLIGHT
+                                           ========================================================= */
         .spk-signature-card.spk-jump-highlight {
             animation: spkSignatureFlash 1.4s ease;
         }
@@ -2280,9 +2599,9 @@
 
 
         /* =========================================================
-                                   PUSHER LIVE MESSAGE / COLLABORATION
-                                   Ctrl + Shift + Z
-                                   ========================================================= */
+                                       PUSHER LIVE MESSAGE / COLLABORATION
+                                       Ctrl + Shift + Z
+                                       ========================================================= */
         .spk-live-message-modal {
             position: fixed;
             inset: 0;
@@ -2504,9 +2823,9 @@
     <div id="spkRemoteCursors"></div>
 
     <!-- =========================================================
-                                 PUSHER LIVE MESSAGE MODAL
-                                 Hanya aktif pada SPK yang sedang dibuka.
-                                 ========================================================= -->
+                                     PUSHER LIVE MESSAGE MODAL
+                                     Hanya aktif pada SPK yang sedang dibuka.
+                                     ========================================================= -->
     <div id="spkLiveMessageModal" class="spk-live-message-modal" aria-hidden="true">
         <div class="spk-live-message-card" role="dialog" aria-modal="true" aria-labelledby="spkLiveMessageTitle">
             <div class="spk-live-message-head">
@@ -3049,16 +3368,24 @@
                                             $isFinanceAllocated = ($pay['finance_status'] ?? '') === 'allocated';
                                             $allocatedAmount = max(0, (float) ($pay['allocated_amount'] ?? 0));
                                         @endphp
-                                        <tr class="payment-row" data-finance-allocated="{{ $isFinanceAllocated ? 1 : 0 }}" data-allocated-amount="{{ $allocatedAmount }}" data-adjustment="{{ $pay['adjustment'] ?? 0 }}" data-recon-hold="{{ !empty($pay['recon_hold']) ? 1 : 0 }}"
+                                        <tr class="payment-row"
+                                            data-finance-allocated="{{ $isFinanceAllocated ? 1 : 0 }}"
+                                            data-allocated-amount="{{ $allocatedAmount }}"
+                                            data-adjustment="{{ $pay['adjustment'] ?? 0 }}"
+                                            data-recon-hold="{{ !empty($pay['recon_hold']) ? 1 : 0 }}"
                                             data-payment-id="{{ $paymentId }}"
                                             data-pr-id="{{ $pay['pr_id'] ?? '' }}">
                                             <td class="text-center">
                                                 <input type="checkbox" class="payment-request-check"
-                                                    {{ $pay['is_request'] ?? false ? 'checked' : '' }} {{ $isFinanceAllocated ? 'disabled' : '' }}>
+                                                    {{ $pay['is_request'] ?? false ? 'checked' : '' }}
+                                                    {{ $isFinanceAllocated ? 'disabled' : '' }}>
                                             </td>
-                                            <td class="editable total-amount" contenteditable="{{ $isFinanceAllocated ? 'false' : 'true' }}">
+                                            <td class="editable total-amount"
+                                                contenteditable="{{ $isFinanceAllocated ? 'false' : 'true' }}">
                                                 @php
-                                                    $amount = $isFinanceAllocated ? $allocatedAmount : ($pay['amount'] ?? '');
+                                                    $amount = $isFinanceAllocated
+                                                        ? $allocatedAmount
+                                                        : $pay['amount'] ?? '';
                                                     if ($amount !== '' && $amount !== null) {
                                                         $amount = preg_replace('/[^\d-]/', '', (string) $amount);
                                                         $amount = (int) $amount;
@@ -3066,7 +3393,8 @@
                                                 @endphp
                                                 {{ $amount !== '' ? number_format($amount, 0, ',', '.') : '' }}
                                             </td>
-                                            <td class="editable date-isian" contenteditable="{{ $isFinanceAllocated ? 'false' : 'true' }}">
+                                            <td class="editable date-isian"
+                                                contenteditable="{{ $isFinanceAllocated ? 'false' : 'true' }}">
                                                 {{ $pay['date'] ?? '' }}
                                             </td>
                                             <td>
@@ -3097,7 +3425,8 @@
                                                     </option>
                                                 </select>
                                             </td>
-                                            <td class="editable note-tambahan" contenteditable="{{ $isFinanceAllocated ? 'false' : 'true' }}">
+                                            <td class="editable note-tambahan"
+                                                contenteditable="{{ $isFinanceAllocated ? 'false' : 'true' }}">
                                                 {{ $pay['note_tambahan'] ?? '' }}
                                                 @if ($isFinanceAllocated && !empty($pay['finance_pengajuan_id']))
                                                     <div>FIN #{{ $pay['finance_pengajuan_id'] }}</div>
@@ -3106,12 +3435,14 @@
                                             <td>
                                                 @if ($isFinanceAllocated)
                                                     <span style="color:#0891b2;font-weight:700;">ALLOCATED</span>
-                                                    <div>Alokasi: Rp {{ number_format($allocatedAmount, 0, ',', '.') }}</div>
+                                                    <div>Alokasi: Rp {{ number_format($allocatedAmount, 0, ',', '.') }}
+                                                    </div>
                                                     <div>Bayar: Rp 0</div>
                                                 @elseif (!empty($pay['recon_hold']))
                                                     <span style="color:#dc2626;font-weight:700;">HOLD</span>
                                                     <div>Bayar: Rp 0</div>
-                                                    <div>Sisa: Rp {{ number_format($pay['amount'] ?? 0, 0, ',', '.') }}</div>
+                                                    <div>Sisa: Rp {{ number_format($pay['amount'] ?? 0, 0, ',', '.') }}
+                                                    </div>
                                                 @elseif (($pay['adjustment'] ?? 0) > 0)
                                                     <div style="color:#16a34a; font-weight:bold; font-size:9px;">
                                                         Bayar: Rp {{ number_format($pay['adjustment'], 0, ',', '.') }}
@@ -3224,8 +3555,8 @@
                                             <img src="{{ asset('assets/signature/' . $sign->approved_by . '.png') }}"
                                                 style="max-height:70px;">
                                         @else
-                                            <button class="btn btn-success btn-sm btn-sign" data-id="{{ $sign->id }}"
-                                                data-type="approved">TAP TO SIGN</button>
+                                            <button class="btn btn-success btn-sm btn-sign"
+                                                data-id="{{ $sign->id }}" data-type="approved">TAP TO SIGN</button>
                                         @endif
                                     </td>
                                     <td>
@@ -3247,7 +3578,9 @@
                                                 <small
                                                     style="color:#64748b;">{{ $sign->checked_at ? $sign->checked_at->format('d/m/Y H:i') : 'Pending' }}</small>
                                                 @if ($sign->checked_at && trim((string) ($sign->checked_remark ?? '')) !== '')
-                                                    <div style="margin:4px auto 0;width:0;min-width:100%;box-sizing:border-box;font-size:10px;line-height:1.4;color:#475569;white-space:pre-line;overflow-wrap:anywhere;word-break:break-word;text-align:center;"><b>Catatan:</b> {{ $sign->checked_remark }}</div>
+                                                    <div
+                                                        style="margin:4px auto 0;width:0;min-width:100%;box-sizing:border-box;font-size:10px;line-height:1.4;color:#475569;white-space:pre-line;overflow-wrap:anywhere;word-break:break-word;text-align:center;">
+                                                        <b>Catatan:</b> {{ $sign->checked_remark }}</div>
                                                 @endif
                                             </div>
                                             <div>
@@ -3256,7 +3589,9 @@
                                                 <small
                                                     style="color:#64748b;">{{ $sign->checked_at_2 ? $sign->checked_at_2->format('d/m/Y H:i') : 'Pending' }}</small>
                                                 @if ($sign->checked_at_2 && trim((string) ($sign->checked_2_remark ?? '')) !== '')
-                                                    <div style="margin:4px auto 0;width:0;min-width:100%;box-sizing:border-box;font-size:10px;line-height:1.4;color:#475569;white-space:pre-line;overflow-wrap:anywhere;word-break:break-word;text-align:center;"><b>Catatan:</b> {{ $sign->checked_2_remark }}</div>
+                                                    <div
+                                                        style="margin:4px auto 0;width:0;min-width:100%;box-sizing:border-box;font-size:10px;line-height:1.4;color:#475569;white-space:pre-line;overflow-wrap:anywhere;word-break:break-word;text-align:center;">
+                                                        <b>Catatan:</b> {{ $sign->checked_2_remark }}</div>
                                                 @endif
                                             </div>
                                         </div>
@@ -3267,10 +3602,12 @@
                                         <small
                                             style="color:#64748b;">{{ $sign->approved_at
                                                 ? $sign->approved_at->format('d/m/Y
-                                                                                                                                                                                                                                                                                                                                            H:i')
+                                                                                                                                                                                                                                                                                                                                                                                        H:i')
                                                 : 'Pending' }}</small>
                                         @if ($sign->approved_at && trim((string) ($sign->approved_remark ?? '')) !== '')
-                                            <div style="margin:4px auto 0;width:0;min-width:100%;box-sizing:border-box;font-size:10px;line-height:1.4;color:#475569;white-space:pre-line;overflow-wrap:anywhere;word-break:break-word;text-align:center;"><b>Catatan:</b> {{ $sign->approved_remark }}</div>
+                                            <div
+                                                style="margin:4px auto 0;width:0;min-width:100%;box-sizing:border-box;font-size:10px;line-height:1.4;color:#475569;white-space:pre-line;overflow-wrap:anywhere;word-break:break-word;text-align:center;">
+                                                <b>Catatan:</b> {{ $sign->approved_remark }}</div>
                                         @endif
                                     </td>
                                     <td>
@@ -3299,8 +3636,8 @@
         </div>
     </div>
     <!-- =========================================================
-                     FLOATING ACTION PANEL
-                     ========================================================= -->
+                         FLOATING ACTION PANEL
+                         ========================================================= -->
     <div id="spkFloatingActions" class="spk-floating-actions">
 
         <div class="spk-floating-header" id="spkFloatingDrag">
@@ -3464,7 +3801,7 @@
         </div>
     `;
 
-            fetch("{{ route('spk.bahan-baku.keterangan') }}", {
+            spkRubikFetch("{{ route('spk.bahan-baku.keterangan') }}", {
 
                     method: "POST",
 
@@ -5420,13 +5757,14 @@
             supTimer = setTimeout(async function() {
                 supRequest = new AbortController();
                 try {
-                    const response = await fetch(`/supplier/search?q=${encodeURIComponent(keyword)}`, {
-                        signal: supRequest.signal,
-                        headers: {
-                            'X-Requested-With': 'XMLHttpRequest',
-                            'Accept': 'application/json'
-                        }
-                    });
+                    const response = await spkRubikFetch(
+                        `/supplier/search?q=${encodeURIComponent(keyword)}`, {
+                            signal: supRequest.signal,
+                            headers: {
+                                'X-Requested-With': 'XMLHttpRequest',
+                                'Accept': 'application/json'
+                            }
+                        });
 
                     if (!response.ok) throw new Error('HTTP ' + response.status);
 
@@ -5603,7 +5941,7 @@
                             "?q=" +
                             encodeURIComponent(keyword);
 
-                        const response = await fetch(url, {
+                        const response = await spkRubikFetch(url, {
                             method: 'GET',
                             headers: {
                                 'Accept': 'application/json',
@@ -5954,11 +6292,11 @@
         ${(item.images && item.images.length)
                     ? item.images.map(function (img) {
                         return `
-                                        <img
-                                            src="${escapeHtml(img)}"
-                                            class="preview-img"
-                                            onerror="this.style.display='none'">
-                                    `;
+                                            <img
+                                                src="${escapeHtml(img)}"
+                                                class="preview-img"
+                                                onerror="this.style.display='none'">
+                                        `;
                     }).join('')
                     : (
                         item.photo
@@ -6465,7 +6803,7 @@
                    SAVE KE PAYMENT REQUEST
                    ========================= */
 
-                const response = await fetch(
+                const response = await spkRubikFetch(
                     '/payment-request/store', {
                         method: 'POST',
 
@@ -6693,7 +7031,8 @@
             }
 
             if (totalAllocatedFinance > 0) {
-                summary += `<div style="display:flex;justify-content:space-between;color:#0891b2;"><span>Allocated Finance (belum transfer):</span><b>Rp ${formatRupiah(totalAllocatedFinance)}</b></div>`;
+                summary +=
+                    `<div style="display:flex;justify-content:space-between;color:#0891b2;"><span>Allocated Finance (belum transfer):</span><b>Rp ${formatRupiah(totalAllocatedFinance)}</b></div>`;
             }
             summary += `
                 <div style="margin-top:8px; padding:6px 10px; border-radius:4px; background:#fff0f0; border:1px solid #fecaca; display:flex; justify-content:space-between; align-items:center;">
@@ -6738,7 +7077,8 @@
             }
 
             document.querySelectorAll('.payment-row').forEach(row => {
-                let originalAmount = row.dataset.financeAllocated === '1' ? 0 : parseNumber(row.querySelector('.total-amount')?.innerText);
+                let originalAmount = row.dataset.financeAllocated === '1' ? 0 : parseNumber(row
+                    .querySelector('.total-amount')?.innerText);
                 let adjustment = parseFloat(row.dataset.adjustment || 0);
 
                 payments.push({
@@ -6896,7 +7236,7 @@
             let url = mode === 'edit' ? "{{ url('/spk/update') }}/" + spkId : "{{ url('/spk/create') }}/" +
                 spkId;
 
-            fetch(url, {
+            spkRubikFetch(url, {
                     method: "POST",
                     headers: {
                         "Content-Type": "application/json",
@@ -7057,29 +7397,29 @@
             <tr>
                 ${index === 0
                         ? `
-                                    <td rowspan="${item.rows.length}">
-                                        ${item.kode}
-                                    </td>
-                                    `
+                                        <td rowspan="${item.rows.length}">
+                                            ${item.kode}
+                                        </td>
+                                        `
                         : ''
                     }
                 ${index === 0
                         ? `
-                                    <td rowspan="${item.rows.length}">
-                                        ${item.images.length
-                                            ? `<img src="${item.images[0]}" style="max-width:90px">`
-                                            : ''
-                                        }
-                                    </td>
-                                    `
+                                        <td rowspan="${item.rows.length}">
+                                            ${item.images.length
+                                                ? `<img src="${item.images[0]}" style="max-width:90px">`
+                                                : ''
+                                            }
+                                        </td>
+                                        `
                         : ''
                     }
                 ${index === 0
                         ? `
-                                    <td rowspan="${item.rows.length}">
-                                        ${item.nama}
-                                    </td>
-                                    `
+                                        <td rowspan="${item.rows.length}">
+                                            ${item.nama}
+                                        </td>
+                                        `
                         : ''
                     }
                 ${customCols}
@@ -7096,10 +7436,10 @@
                 <td>${detail.total}</td>
                 ${index === 0
                         ? `
-                                    <td rowspan="${item.rows.length}">
-                                        ${item.catatan}
-                                    </td>
-                                    `
+                                        <td rowspan="${item.rows.length}">
+                                            ${item.catatan}
+                                        </td>
+                                        `
                         : ''
                     }
             </tr>
@@ -8872,7 +9212,7 @@
                 });
                 return;
             }
-            fetch(`/spk/timeline/${spkId}`)
+            spkRubikFetch(`/spk/timeline/${spkId}`)
                 .then(res => res.json())
                 .then(data => {
                     let html = '';
@@ -8958,7 +9298,7 @@
 
                 btn.dataset.submitting = '1';
                 btn.disabled = true;
-                fetch(approvalUrl, {
+                spkRubikFetch(approvalUrl, {
                         method: 'POST',
                         credentials: 'same-origin',
                         headers: {
@@ -10663,7 +11003,7 @@
                                 popup: 'spk-magic-modal'
                             }
                         });
-                        const data = await readJson(await fetch(
+                        const data = await readJson(await spkRubikFetch(
                             `/spk/${encodeURIComponent(spkId)}/magic-approvers`, {
                                 headers: {
                                     'Accept': 'application/json'
@@ -10715,7 +11055,7 @@
                                 popup: 'spk-magic-modal'
                             }
                         });
-                        const generated = await readJson(await fetch(
+                        const generated = await readJson(await spkRubikFetch(
                             `/spk/${encodeURIComponent(spkId)}/magic-link`, {
                                 method: 'POST',
                                 credentials: 'same-origin',
@@ -10831,7 +11171,7 @@
                     once: true
                 });
                 try {
-                    const response = await fetch(@json(url('/spk/scan-number')), {
+                    const response = await spkRubikFetch(@json(url('/spk/scan-number')), {
                         headers: {
                             'Accept': 'application/json',
                             'X-Requested-With': 'XMLHttpRequest'
