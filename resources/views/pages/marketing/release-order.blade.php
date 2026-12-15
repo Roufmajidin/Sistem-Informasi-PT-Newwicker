@@ -6,9 +6,9 @@
     @php
         $agreementEmail = strtolower((string) (auth()->user()->email ?? ''));
         $agreementEmailPrefix = explode('@', $agreementEmail)[0];
-        $isSalesRole = strtolower((string) (auth()->user()->role ?? '')) === 'sales';
-        $canSeeAgreementDate = $isSalesRole || in_array($agreementEmailPrefix, ['office', 'info', 'sales'], true);
-        $canSeeActualShipment = !$isSalesRole;
+        $isSalesEmail = str_starts_with($agreementEmail, 'sales@');
+        $canSeeAgreementDate = $isSalesEmail || in_array($agreementEmailPrefix, ['office', 'info', 'sales'], true);
+        $canSeeActualShipment = !$isSalesEmail;
     @endphp
 
     <style>
@@ -1762,7 +1762,7 @@
                                         let deleteButton = '';
                                         if (currentUsername.toLowerCase() === 'rodiyah') {
                                             deleteButton =
-                                                `<button class="btn btn-danger btn-xs btn-delete-po" data-id="${po.id}">Delete</button>`;
+                                                `<button type="button" class="btn btn-danger btn-xs btn-delete-po" data-id="${po.id}" title="Delete" aria-label="Delete"><i class="fa fa-trash" aria-hidden="true"></i></button>`;
                                         }
                                         const matches = matchMap.get(String(po.id))?.matched_items || [];
                                         const tip = matches.map(item =>
