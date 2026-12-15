@@ -176,6 +176,64 @@
                            </select>
                        </div>
                    </div>
+
+<style>
+.nw-spk-zoom-tools{display:flex;align-items:center;justify-content:flex-end;gap:5px;margin:8px 0 0;font-size:12px;color:#475569}
+.nw-spk-zoom-tools button{min-width:32px;height:32px;border:1px solid #cbd5e1;border-radius:4px;background:#fff;color:#24578a;cursor:pointer}
+.nw-spk-zoom-tools button:disabled{opacity:.45;cursor:default}
+#nwSpkZoomValue{min-width:60px}
+#nwSpkZoomGuide{border:0;border-radius:10px;padding:20px;width:min(760px,92vw);max-height:90vh;color:#243447;box-shadow:0 12px 60px #0004}
+#nwSpkZoomGuide::backdrop{background:#17283b88}
+#nwSpkZoomGuide img{display:block;max-width:100%;max-height:55vh;margin:12px auto;object-fit:contain}
+#nwSpkZoomGuide img[hidden]{display:none}
+#nwSpkZoomGuide .nw-guide-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:16px}
+#nwSpkZoomGuide .nw-guide-head{display:flex;justify-content:space-between;align-items:center}
+@media(max-width:767.98px){.nw-spk-zoom-tools{display:none!important}}
+</style>
+<div class="nw-spk-zoom-tools" id="nwSpkZoomTools">
+ <span>Table Zoom</span><button type="button" id="nwSpkZoomMinus" title="Zoom out">−</button><button type="button" id="nwSpkZoomValue" title="Reset zoom">100%</button><button type="button" id="nwSpkZoomPlus" title="Zoom in">+</button><button type="button" id="nwSpkZoomHelp" title="Table Zoom Guide" aria-label="Table Zoom Guide">?</button>
+</div>
+<dialog id="nwSpkZoomGuide" aria-labelledby="nwSpkGuideTitle">
+ <div class="nw-guide-head"><strong id="nwSpkGuideTitle">Table Zoom Guide</strong><button type="button" class="btn btn-sm btn-outline-secondary" id="nwSpkGuideClose" aria-label="Close">×</button></div>
+ <p id="nwSpkGuideText"></p>
+ <img id="nwSpkGuideImage" alt="Panduan zoom tabel" data-pinch="{{ asset('assets/Touchpad Pinch-to-Zoom Guide.png') }}" data-mouse="{{ asset('assets/zoom-mouse.png') }}">
+ <p id="nwSpkGuideFallback" hidden>Gambar panduan tidak tersedia. Ikuti petunjuk di atas.</p>
+ <div class="nw-guide-actions"><button type="button" class="btn btn-sm btn-outline-secondary" id="nwSpkGuideSkip">Skip</button><button type="button" class="btn btn-sm btn-outline-secondary" id="nwSpkGuideBack">Back</button><button type="button" class="btn btn-sm btn-primary" id="nwSpkGuideNext">Next</button></div>
+</dialog>
+<script>
+(function(){
+ const init=()=>{
+ const q=id=>document.getElementById(id), card=document.querySelector('.inventor-card'), wrap=card?.querySelector('.inventor-wrapper'), table=wrap?.querySelector('.inventor-table');
+ if(!table||!q('nwSpkZoomTools'))return;
+ const desktop=()=>matchMedia('(min-width:768px)').matches;
+ const dialog=q('nwSpkZoomGuide'), image=q('nwSpkGuideImage'), key='nw_spk_zoom_guide_v1';
+ let zoom=100, step=0, seen=false, frame=0, pending=100;
+ const read=k=>{try{return localStorage.getItem(k)}catch(e){return null}};
+ const save=(k,v)=>{try{localStorage.setItem(k,v)}catch(e){}};
+ const zoomKey=key+':'+location.pathname;
+ function apply(n){zoom=Math.max(50,Math.min(200,Math.round(n)));pending=zoom;table.style.zoom=String(zoom/100);q('nwSpkZoomValue').textContent=zoom+'%';q('nwSpkZoomMinus').disabled=zoom===50;q('nwSpkZoomPlus').disabled=zoom===200;save(zoomKey,String(zoom));}
+ apply(Number(read(zoomKey))||100);
+ function buttonZoom(n){if(frame){cancelAnimationFrame(frame);frame=0;}apply(n);}
+ q('nwSpkZoomMinus').onclick=()=>buttonZoom(zoom-10);q('nwSpkZoomPlus').onclick=()=>buttonZoom(zoom+10);q('nwSpkZoomValue').onclick=()=>buttonZoom(100);
+ function blocked(){return dialog.open||!!document.querySelector('.modal.show,.modal.in,body.modal-open');}
+ document.addEventListener('wheel',e=>{
+ if(!desktop()||blocked()||!e.ctrlKey||!card.contains(e.target)||!e.cancelable)return;
+ if(e.target.closest('input,select,textarea,[contenteditable=true]'))return;
+ e.preventDefault();const delta=e.deltaY*(e.deltaMode===1?16:e.deltaMode===2?window.innerHeight:1);
+ pending=Math.max(50,Math.min(200,pending-delta*.12));
+ if(!frame)frame=requestAnimationFrame(()=>{frame=0;apply(pending);});
+ },{passive:false,capture:true});
+ function render(){q('nwSpkGuideTitle').textContent=step?'2 / 2 — Ctrl + Scroll Mouse':'1 / 2 — Touchpad Pinch';q('nwSpkGuideText').textContent=step?'Arahkan cursor ke tabel, tahan Ctrl lalu scroll ke atas untuk memperbesar atau ke bawah untuk memperkecil.':'Arahkan cursor ke tabel, renggangkan dua jari pada touchpad untuk memperbesar atau rapatkan untuk memperkecil.';image.hidden=false;q('nwSpkGuideFallback').hidden=true;image.src=step?image.dataset.mouse:image.dataset.pinch;q('nwSpkGuideBack').disabled=!step;q('nwSpkGuideNext').textContent=step?'Finish':'Next';}
+ image.onerror=()=>{image.hidden=true;q('nwSpkGuideFallback').hidden=false;};
+ function open(){if(!desktop()||blocked())return;step=0;render();dialog.showModal();}
+ function close(){seen=true;save(key,'1');dialog.close();}
+ q('nwSpkZoomHelp').onclick=open;q('nwSpkGuideSkip').onclick=close;q('nwSpkGuideClose').onclick=close;q('nwSpkGuideBack').onclick=()=>{step=0;render();};q('nwSpkGuideNext').onclick=()=>{if(step)close();else{step=1;render();}};dialog.addEventListener('cancel',e=>{e.preventDefault();close();});
+ if(!read(key)&&!seen&&desktop())setTimeout(()=>{if(!seen&&!read(key))open();},450);
+ };
+ if(document.readyState==='loading')document.addEventListener('DOMContentLoaded',init,{once:true});else init();
+})();
+</script>
+
                </div>
                <div class="card-body">
                    <div class="table-responsive inventor-wrapper">

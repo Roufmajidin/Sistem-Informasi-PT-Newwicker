@@ -3110,7 +3110,7 @@ class ProduksiMnController extends Controller
         $supplier = mb_strtolower(trim($filters['supplier'] ?? ''));
         $status = $filters['status'] ?? '';
         $type = $filters['type'] ?? '';
-        $limit = 10;
+        $limit = 20;
         $matched = collect();
         $lastId = $cursor;
         $exhausted = false;

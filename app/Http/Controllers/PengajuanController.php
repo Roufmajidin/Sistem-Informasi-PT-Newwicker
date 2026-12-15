@@ -533,10 +533,21 @@ class PengajuanController extends Controller
                         $meta['transfer'] = $meta['grand_total'];
                     }
                 }
-                // Excel payments must retain their imported document identity.
+                // Generate metadata only when the original Excel identity is unavailable.
                 if (!empty($details) && (!is_array($meta) || trim((string) ($meta['nomor'] ?? '')) === '')) {
-                    DB::rollback();
-                    return response()->json(['status' => false, 'message' => 'Metadata Excel tidak lengkap: Nomor tidak tersedia. Buka ulang draft atau import ulang Excel asli.'], 422);
+                    $meta = is_array($meta) ? $meta : [];
+                    $meta['tanggal'] = trim((string) ($meta['tanggal'] ?? '')) ?: now()->format('d/m/Y');
+                    $metaDate = \Carbon\Carbon::createFromFormat('d/m/Y', $meta['tanggal']);
+                    $base = $metaDate->format('jmY');
+                    $meta['nomor'] = $base;
+                    // Stable draft suffix; do not silently bypass duplicate checks for direct submissions.
+                    if ($financeDraft && PengajuanMeta::where('tanggal', $metaDate->format('Y-m-d'))->where('nomor', $base)->exists()) {
+                        $meta['nomor'] = $base . '-D' . $financeDraft->id;
+                    }
+                    $meta['grand_total'] = array_sum(array_map(fn($d) => (float) str_replace('.', '', (string) ($d['total_harga'] ?? 0)), $details));
+                    if (strtoupper(trim((string) ($meta['type_pembayaran'] ?? ''))) === 'TRANSFER') {
+                        $meta['transfer'] = $meta['grand_total'];
+                    }
                 }
                 $spkRows = $this->lockSpkFinanceRows($request);
                 if ($spkRows) {
