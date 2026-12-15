@@ -1,6 +1,6 @@
 @extends('master.master')
 
-@section('title', 'BOM Produksi')
+@section('title', 'COG Produksi')
 
 @section('content')
 
@@ -15,7 +15,7 @@
 
             <div class="box-header">
 
-                <h2>BOM Production</h2>
+                <h2>COG Production</h2>
 
             </div>
 
@@ -63,7 +63,7 @@
                     @unless ($isFactory)
                         <li class="nav-item">
                             <a class="nav-link bom-tab" href="{{ url('/bom-produksi?uri=draft') }}" data-uri="draft">
-                                BOM Draft
+                                COG Draft
                             </a>
                         </li>
                     @endunless
