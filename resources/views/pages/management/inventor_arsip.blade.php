@@ -111,6 +111,76 @@
        </script>
 
        @include('pages.management.style')
+       <style>
+           @media (min-width: 768px) {
+               .inventor-card .inventor-wrapper .inventor-table {
+                   border-collapse: separate !important;
+                   border-spacing: 0 !important;
+                   border-top: 1px solid #b8c2ce !important;
+                   border-left: 1px solid #b8c2ce !important;
+               }
+               .inventor-card .inventor-wrapper .inventor-table > :is(thead, tbody, tfoot) > tr > :is(th, td) {
+                   border: 0 !important;
+                   border-right: 1px solid #b8c2ce !important;
+                   border-bottom: 1px solid #b8c2ce !important;
+               }
+           }
+       </style>
+
+       {{-- Desktop freeze header: retain existing window scroll and lazy loading. --}}
+       <style>
+           @media (min-width: 768px) {
+               .inventor-card .inventor-wrapper .inventor-table > thead {
+                   position: relative;
+                   z-index: 5;
+                   transform: translateY(var(--nw-spk-header-offset, 0px));
+               }
+               .inventor-card .inventor-wrapper .inventor-table > thead > tr > th {
+                   background-color: #1F3B7A;
+                   color: #fff;
+                   box-shadow: inset 0 -1px 0 #aab7cc;
+               }
+           }
+       </style>
+       <script>
+       (function () {
+           function initFreeze() {
+               const table = document.querySelector('.inventor-card .inventor-wrapper .inventor-table');
+               const head = table?.tHead;
+               if (!head || head.dataset.nwFreeze) return;
+               head.dataset.nwFreeze = '1';
+               const desktop = matchMedia('(min-width: 768px)');
+               let frame = 0;
+               function update() {
+                   frame = 0;
+                   if (!desktop.matches || !table.getClientRects().length) {
+                       head.style.removeProperty('--nw-spk-header-offset');
+                       return;
+                   }
+                   const rect = table.getBoundingClientRect();
+                   const height = head.getBoundingClientRect().height;
+                   const scale = parseFloat(getComputedStyle(table).zoom) || 1;
+                   let top = 0;
+                   document.querySelectorAll('.app-header, .fixed-top, .navbar-fixed-top').forEach(el => {
+                       const r = el.getBoundingClientRect();
+                       const pos = getComputedStyle(el).position;
+                       if (r.height && r.top <= 1 && r.bottom > 0 && (pos === 'fixed' || pos === 'sticky')) top = Math.max(top, r.bottom);
+                   });
+                   const offset = Math.max(0, Math.min(top - rect.top, rect.height - height));
+                   head.style.setProperty('--nw-spk-header-offset', (offset / scale) + 'px');
+               }
+               function schedule() { if (!frame) frame = requestAnimationFrame(update); }
+               window.addEventListener('scroll', schedule, {passive:true, capture:true});
+               window.addEventListener('resize', schedule, {passive:true});
+               if (window.ResizeObserver) new ResizeObserver(schedule).observe(table);
+               new MutationObserver(schedule).observe(table, {attributes:true, attributeFilter:['style']});
+               schedule();
+           }
+           if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initFreeze, {once:true});
+           else initFreeze();
+       })();
+       </script>
+
 
        {{-- Scroll fix: one vertical page scroll; retain horizontal table scrolling. --}}
        <style>
@@ -1017,12 +1087,21 @@
     const token=generation;
     busy=true; status.textContent='Memuat SPK...';
     const p=params(); if(cursor) p.set('cursor',cursor);
+    if(reset && p.has('search')) p.set('auto_switch','1');
+    const snapshot=params().toString();
     const controller = new AbortController(); pending = controller;
     try {
       const res=await fetch(base+'?'+p.toString(),{headers:{Accept:'application/json'},credentials:'same-origin',signal:controller.signal});
       if(!res.ok) throw Error('HTTP '+res.status);
       const data=await res.json();
       if(token!==generation) return;
+      if(data.auto_switch_url && reset && snapshot===params().toString()) {
+        const target=new URL(data.auto_switch_url,location.href);
+        target.search=params().toString();
+        target.searchParams.set('switched','1');
+        location.assign(target.href);
+        return;
+      }
       failed=false;
       tbody.insertAdjacentHTML('beforeend',data.desktop);
       const temp=document.createElement('div');temp.innerHTML=data.mobile;
@@ -1052,10 +1131,16 @@
   window.addEventListener('scroll', onUserScroll, {passive:true});
   inputs.forEach(id=>{
     const input=document.getElementById(id);if(!input)return;
-    input.addEventListener('input',()=>{clearTimeout(debounce);debounce=setTimeout(()=>load(true),350);});
+    input.addEventListener('input',()=>{clearTimeout(debounce);debounce=setTimeout(()=>load(true),600);});
     input.addEventListener('change',()=>{clearTimeout(debounce);load(true);});
   });
   status.textContent=hasMore?'Scroll untuk memuat berikutnya':'Semua SPK sudah dimuat';
+  const initial=new URLSearchParams(location.search);
+  if(initial.get('switched')==='1') {
+    const keys={searchSpk:'search',searchSub:'supplier',filterStatus:'status',filterSpkType:'type'};
+    Object.entries(keys).forEach(([id,key])=>{const el=document.getElementById(id);if(el)el.value=initial.get(key)||'';});
+    status.textContent=tbody.querySelector('tr.spk-row')?'SPK ditemukan di halaman ini':'Tidak ada SPK sesuai filter';
+  }
 })();
 </script>
 @endsection

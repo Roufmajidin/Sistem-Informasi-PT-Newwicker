@@ -3114,6 +3114,9 @@ class ProduksiMnController extends Controller
         $matched = collect();
         $lastId = $cursor;
         $exhausted = false;
+        $otherMatch = false;
+        $autoSearch = $dataOnly && $cursor === null && $search !== '' && $request->boolean('auto_switch');
+        $normalizeSpk = static fn ($value) => preg_replace('/\s+/u', '', mb_strtolower((string) $value));
 
         // Pass 1: seleksi hanya berdasarkan data SPK, tanpa mengambil signature,
         // menghitung deadline, atau membuat HTML untuk kandidat yang tidak cocok.
@@ -3139,15 +3142,21 @@ class ProduksiMnController extends Controller
                 $ppnRate = !empty($payload['ppn_enabled']) ? (float) ($payload['ppn_rate'] ?? 0) : 0;
                 $totalSpk += round($totalSpk * $ppnRate / 100, 2);
                 $totalPayment = collect($payload['payments'] ?? [])->sum(fn ($payment) => (float) ($payment['amount'] ?? 0));
-                if (($totalPayment >= $totalSpk) !== $arsip) continue;
+                $isOther = ($totalPayment >= $totalSpk) !== $arsip;
+                if ($isOther && !$autoSearch) continue;
 
                 $noSpk = (string) ($payload['no_spk'] ?? '-');
                 $noPo = (string) ($payload['no_po'] ?? '-');
                 $sup = (string) ($payload['sup'] ?? '-');
                 if ($supplier !== '' && !str_contains(mb_strtolower($sup), $supplier)) continue;
-                if ($search !== '' && !str_contains(mb_strtolower($noSpk.' '.$noPo), $search)) continue;
+                if ($search !== '' && !str_contains(mb_strtolower($noSpk.' '.$noPo), $search)
+                    && $normalizeSpk($noSpk) !== $normalizeSpk($search)) continue;
                 if ($type === 'NWS' && !str_contains(strtoupper($noSpk), 'NWS')) continue;
                 if ($type === 'NW' && str_contains(strtoupper($noSpk), 'NWS')) continue;
+                if ($isOther) {
+                    if ($normalizeSpk($noSpk) === $normalizeSpk($search)) $otherMatch = true;
+                    continue;
+                }
                 $matched->push($spk);
                 if ($matched->count() >= $limit + 1) break;
             }
@@ -3349,6 +3358,8 @@ class ProduksiMnController extends Controller
                 'next_cursor' => $nextCursor,
                 'has_more' => $hasMore,
                 'count' => count($spks),
+                'auto_switch_url' => $autoSearch && $otherMatch && $exhausted && $selected->isEmpty()
+                    ? url($arsip ? '/produksi/inventor' : '/produksi/inventor/arsip') : null,
             ])->header('Cache-Control', 'no-store');
         }
         return view('pages.management.'.$viewName, compact('spks', 'processes', 'hasMore', 'nextCursor'));
