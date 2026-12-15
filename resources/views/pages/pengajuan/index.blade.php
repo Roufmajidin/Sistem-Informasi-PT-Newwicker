@@ -7112,6 +7112,10 @@
                             Swal.fire('Tidak ada pembayaran positif', 'Gunakan Simpan Draft Finance jika semua item di-Hold.', 'warning');
                             return;
                         }
+                        if (!financeDraftId && excelDetails.some(d => Number(d.total_harga || 0) > 0) && !String(excelMeta?.nomor ?? '').trim()) {
+                            Swal.fire('Metadata Excel tidak lengkap', 'Nomor Excel tidak tersedia. Import ulang file Excel asli sebelum submit.', 'warning');
+                            return;
+                        }
                         formData.set('meta_json', JSON.stringify(excelMeta || []));
                         formData.set('details_json', JSON.stringify(excelDetails || []));
                         formData.set('approval_json', JSON.stringify(excelApproval || []));

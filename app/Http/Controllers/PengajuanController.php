@@ -533,6 +533,11 @@ class PengajuanController extends Controller
                         $meta['transfer'] = $meta['grand_total'];
                     }
                 }
+                // Excel payments must retain their imported document identity.
+                if (!empty($details) && (!is_array($meta) || trim((string) ($meta['nomor'] ?? '')) === '')) {
+                    DB::rollback();
+                    return response()->json(['status' => false, 'message' => 'Metadata Excel tidak lengkap: Nomor tidak tersedia. Buka ulang draft atau import ulang Excel asli.'], 422);
+                }
                 $spkRows = $this->lockSpkFinanceRows($request);
                 if ($spkRows) {
                     if (!$meta || empty($meta['nomor']))
@@ -1848,6 +1853,10 @@ class PengajuanController extends Controller
             $d = empty($v['id']) ? null : $this->financeDraftRecord($v['id']);
             abort_if($d && (int) $d->version !== (int) ($v['version'] ?? 0), 409, 'Draft berubah, buka ulang');
             $old = $d ? json_decode($d->data, true) : [];
+            // Preserve the original Excel identity if an existing draft loses its metadata.
+            if (!empty($s['excel']) && empty($s['meta']['nomor']) && !empty($old['meta']['nomor'])) {
+                $s['meta'] = $old['meta'];
+            }
             $history = $d ? json_decode($d->history ?? '[]', true) : [];
             $reviewer = $d ? (int) $d->reviewer_id : 215;
             $isReviewer = (int) auth()->id() === $reviewer;
