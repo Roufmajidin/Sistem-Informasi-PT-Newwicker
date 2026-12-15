@@ -1171,11 +1171,17 @@ public function getMom(Request $request)
             ->orderBy('release_date')->orderBy('id')->get();
         $normalize = static fn($v) => strtoupper(preg_replace('/\s+/', '', trim((string)$v)));
         $key = static fn($po,$code) => $normalize($po).'|'.$normalize($code);
-        $cards = DB::table('pass_cards')->select('id','po_id','detail_po_id','card_date','po_no','article_code','cad','bom')
-            ->where('card_date','<',$e->addDay()->toDateString())
+        // Director signature is the completion criterion for both CAD and BOM.
+        $cards = DB::table('pass_cards')->select('id','po_id','detail_po_id','card_date','po_no','article_code','cad','bom','pass_mr_ley','sign_date','signed_by')
+            ->where(function ($q) use ($e) {
+                $q->where('card_date','<',$e->addDay()->toDateString())
+                    ->orWhere('sign_date','<',$e->addDay()->toDateString());
+            })
             ->orderByDesc('id')->get();
         $byDetail = $cards->filter(fn($c)=>$c->detail_po_id)->groupBy('detail_po_id');
         $byCode = $cards->filter(fn($c)=>!$c->detail_po_id)->groupBy(fn($c)=>$key($c->po_no,$c->article_code));
+        $isSigned = static fn($c) => (int)$c->pass_mr_ley === 1 && $c->sign_date
+            && $c->sign_date >= $s->toDateString() && $c->sign_date <= $e->toDateString();
         $items = \App\Models\DetailPo::query()->select('id','po_id','detail')
             ->whereIn('po_id',$orders->pluck('id'))->orderBy('id')->get()->groupBy('po_id');
         $rows = collect();
@@ -1198,14 +1204,18 @@ public function getMom(Request $request)
                 // Ignore spreadsheet footer/empty rows, retain named items without a code.
                 if (($name === '' || $name === '-') && (!is_numeric($d['qty'] ?? null) || (float)$d['qty'] <= 0)) continue;
                 $poItems[] = ['nw_code'=>$nwCode,'article_code'=>$code,'product_name'=>$name];
-                $card = ($byDetail->get($item->id,collect()))->first(fn($c)=>!$c->po_id || (int)$c->po_id === (int)$po->id);
-                if (!$card && $code !== '' && $code !== '-') {
-                    $card = ($byCode->get($key($po->order_no,$code),collect()))->first(fn($c)=>!$c->po_id || (int)$c->po_id === (int)$po->id);
+                $matches = $byDetail->get($item->id,collect())->filter(fn($c)=>!$c->po_id || (int)$c->po_id === (int)$po->id);
+                if ($matches->isEmpty() && $code !== '' && $code !== '-') {
+                    $matches = $byCode->get($key($po->order_no,$code),collect())->filter(fn($c)=>!$c->po_id || (int)$c->po_id === (int)$po->id);
                 }
+                $signed = $matches->filter($isSigned)->sortByDesc('sign_date')->first();
+                $card = $signed ?? $matches->first();
                 $rows->push(['id'=>$item->id,'date'=>Date::parse($po->release_date)->format('d/m/Y'),
                     'po'=>$po->order_no,'article_code'=>$code,'product_name'=>$name,
                     'has_card'=>(bool)$card,'card_date'=>$card?->card_date ? Date::parse($card->card_date)->format('d/m/Y') : null,
-                    'complete'=>$card ? (bool)$card->{$source} : false,
+                    'sign_date'=>$card?->sign_date ? Date::parse($card->sign_date)->format('d/m/Y') : null,
+                    'signed_by'=>$card?->signed_by,'pass_mr_ley'=>(bool)($card?->pass_mr_ley ?? false),
+                    'complete'=>(bool)$signed,
                     'href'=>url($source === 'bom' ? '/bom' : '/cad').'?'.http_build_query(['find_artl'=>$code])]);
             }
             $poList[] = ['po'=>$po->order_no,'date'=>Date::parse($po->release_date)->format('d/m/Y'),'raw_count'=>$rawItems->count(),'items'=>$poItems];

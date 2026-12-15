@@ -1299,7 +1299,10 @@ Route::middleware('auth')->group(function () {
         Route::post("/kreditor/kontrabon", [KreditorController::class, "kontrabon"])->name("kreditor.kontrabon");
         Route::post('/kreditor/{id}/payment', [KreditorController::class, 'payment'])->name('kreditor.payment');
         Route::post('/kreditor/director/{id}/dates', [KreditorController::class, 'dates']);
-
+        Route::delete(
+            '/kreditor/mutasi/{id}',
+            [KreditorController::class, 'deletePayment']
+        )->name('kreditor.payment.delete');
         Route::get('/pengajuan/finance-attachment-image/{fileId}', [PengajuanController::class, 'financeAttachmentImage']);
         Route::post('/pengajuan/{id}/finance-append', [PengajuanController::class, 'appendFinanceDetails']);
         Route::post('/pengajuan/approver-edit/{id}', [\App\Http\Controllers\PengajuanController::class, 'approverEdit']);
@@ -2184,3 +2187,21 @@ Route::middleware('auth')->group(function () {
         ->name('pre-production-samples.destroy');
 
 });
+Route::middleware('auth')
+    ->prefix('kreditor')
+    ->name('kreditor.')
+    ->group(function () {
+
+        Route::get('/ledger',
+            [KreditorController::class, 'ledger']
+        )->name('ledger');
+
+        Route::post('/register',
+            [KreditorController::class, 'register']
+        )->name('register');
+
+        Route::patch('/ledger/{id}',
+            [KreditorController::class, 'updateLedger']
+        )->name('ledger.update');
+
+    });

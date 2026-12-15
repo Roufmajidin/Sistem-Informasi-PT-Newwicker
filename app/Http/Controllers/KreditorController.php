@@ -13,36 +13,48 @@ class KreditorController extends Controller
         $this->guardFinance();
         $tab = $r->query('tab', 'nota');
         abort_unless(in_array($tab, ['nota', 'kontrabon', 'reimbursement', 'legacy', 'purchase', 'lembur'], true), 404);
-        $q = DB::table('kreditor');
+        $q = DB::table('kreditor')->where('kreditor.is_registered', 0);
         if ($tab === 'legacy') {
             $q->where(function ($q) {
-                $q->whereNull('source_type')->orWhereNotIn('source_type', ['nota', 'kontrabon', 'reimbursement', 'purchase_request', 'lembur']);
+                $q->whereNull('kreditor.source_type')->orWhereNotIn('kreditor.source_type', ['nota', 'kontrabon', 'reimbursement', 'purchase_request', 'lembur']);
             });
         } elseif ($tab === 'purchase') {
-            $q->where('source_type', 'purchase_request');
+            $q->where('kreditor.source_type', 'purchase_request');
         } elseif ($tab === 'lembur') {
-            $q->where('source_type', 'lembur');
+            $q->where('kreditor.source_type', 'lembur');
         } else {
-            $q->where('source_type', $tab);
+            $q->where('kreditor.source_type', $tab);
         }
         if ($r->filled('q'))
             $q->where(function ($q) use ($r) {
-                $q->where('kreditor.supplier', 'like', '%' . $r->q . '%')->orWhere('kreditor.description', 'like', '%' . $r->q . '%')->orWhere('kreditor.pengajuan_id', $r->q);
+                $q->where('kreditor.supplier', 'like', '%' . $r->q . '%')->orWhere('kreditor.description', 'like', '%' . $r->q . '%')->orWhere('kreditor.pengajuan_id', $r->q)->orWhereExists(function ($sub) use ($r) {
+                    $sub->selectRaw('1')->from('pengajuan_divisi as sd')->whereColumn('sd.id', 'kreditor.pengajuan_divisi_id')->whereColumn('sd.pengajuan_id', 'kreditor.pengajuan_id')->where(function ($text) use ($r) {
+                        $text->where('sd.description', 'like', '%' . $r->q . '%')->orWhere('sd.keterangan', 'like', '%' . $r->q . '%');
+                    });
+                });
             });
         if ($tab === 'nota' && $r->filled('focus')) {
             $q->where('kreditor.pengajuan_id', (int) $r->query('focus'));
         }
-        $grouped = in_array($tab, ['nota', 'purchase'], true) && $r->query('mode') === 'group';
+        $grouped = in_array($tab, ['nota', 'purchase', 'reimbursement'], true) && $r->query('mode', 'group') !== 'item';
         $groups = null;
         if ($grouped) {
-            $groups = (clone $q)->select('pengajuan_id')->whereNotNull('pengajuan_id')->groupBy('pengajuan_id')->orderByDesc(DB::raw('MAX(id)'))->paginate(25)->withQueryString();
-            $q = DB::table('kreditor')->where('source_type', $tab === 'purchase' ? 'purchase_request' : 'nota')->whereIn('pengajuan_id', $groups->pluck('pengajuan_id'));
+            $groups = (clone $q)->select('kreditor.pengajuan_id')->whereNotNull('kreditor.pengajuan_id')->groupBy('kreditor.pengajuan_id')->orderByDesc(DB::raw('MAX(kreditor.id)'))->paginate(25)->withQueryString();
+            $q = DB::table('kreditor')->where('kreditor.is_registered', 0)->where('kreditor.source_type', $tab === 'purchase' ? 'purchase_request' : $tab)->whereIn('kreditor.pengajuan_id', $groups->pluck('pengajuan_id'));
         }
-        $rowQuery = $q->leftJoin('pengajuans as p', 'p.id', '=', 'kreditor.pengajuan_id')->select('kreditor.*', 'p.request_date as tgl_pengajuan', 'p.approved_date', 'p.parent_pengajuan_id as source_pr_id')->orderByDesc('kreditor.id');
+        $rowQuery = $q->leftJoin('pengajuans as p', 'p.id', '=', 'kreditor.pengajuan_id')->leftJoin('pengajuan_divisi as kd', function ($join) {
+            $join->on('kd.id', '=', 'kreditor.pengajuan_divisi_id')->on('kd.pengajuan_id', '=', 'kreditor.pengajuan_id');
+        })->select('kreditor.*', 'kd.description as row_description', 'kd.nama_barang as row_name', 'kd.keterangan as row_remark', 'p.keterangan as request_remark', 'p.request_date as tgl_pengajuan', 'p.approved_date', 'p.parent_pengajuan_id as source_pr_id')->orderByDesc('kreditor.id');
         $rows = $grouped ? $rowQuery->get() : $rowQuery->paginate(25)->withQueryString();
         // Resolve phone numbers in one query, preserving database name matching.
         $names = null;
         foreach ($rows as $row) {
+            if (in_array($tab, ['nota', 'reimbursement'], true)) {
+                $row->description = trim((string) $row->row_description) !== '' ? $row->row_description
+                    : (trim((string) $row->description) !== '' ? $row->description : $row->row_name);
+            }
+            $row->classification_description = $tab === 'nota' && trim((string) $row->row_remark) !== ''
+                ? $row->row_remark : $row->description;
             $row->no_telp = null;
             if (!trim((string) $row->supplier))
                 continue;
@@ -80,6 +92,82 @@ class KreditorController extends Controller
         }
         return view('pages.kreditor.index', compact('rows', 'history', 'vendors', 'finance', 'tab', 'grouped', 'groups', 'linkedPayments'));
     }
+    public function register(Request $r)
+    {
+        $this->guardFinance();
+        $v = $r->validate(['ids'=>'required|array|min:1|max:500','ids.*'=>'required|integer|distinct','confirmed'=>'accepted']);
+        DB::transaction(function () use ($v) {
+            $rows = DB::table('kreditor')->whereIn('id',$v['ids'])->orderBy('id')->lockForUpdate()->get();
+            abort_unless($rows->count() === count($v['ids']),422,'Item tidak ditemukan');
+            foreach ($rows as $k) {
+                abort_if($k->is_registered,422,'Item sudah terdaftar');
+                abort_unless(in_array($k->source_type,['nota','reimbursement','purchase_request'],true) && DB::table('pengajuans')->where('id',$k->pengajuan_id)->where('status','approved')->exists(),422,'Pengajuan belum approved atau tipe tidak didukung');
+                if ($k->source_type === 'purchase_request') {
+                    abort_if(DB::table('pengajuan_divisi as d')->join('pengajuans as p','p.id','=','d.pengajuan_id')->where('d.source_detail_id',$k->pengajuan_divisi_id)->where('p.request_type','payment_request')->whereIn('p.status',['pending','approved'])->where('d.approval_status','!=','rejected')->exists(),422,'PR memiliki Payment Request aktif. Daftarkan Payment Request saja.');
+                } elseif ($k->source_type === 'nota') {
+                    $source = DB::table('pengajuan_divisi')->where('id',$k->pengajuan_divisi_id)->value('source_detail_id');
+                    abort_if($source && DB::table('kreditor')->where('pengajuan_divisi_id',$source)->where('source_type','purchase_request')->where('is_registered',1)->exists(),422,'PR sumber sudah masuk ledger. Rekonsiliasi dahulu.');
+                }
+                DB::table('kreditor')->where('id',$k->id)->update(['is_registered'=>1,'registered_at'=>now(),'registered_by'=>auth()->id(),'updated_at'=>now()]);
+            }
+        },3);
+        return back()->with('success','Item masuk Kreditor Ledger.');
+    }
+
+    public function ledger(Request $r)
+    {
+        $this->guardFinance();
+        $q=DB::table('kreditor')->where('is_registered',1);
+        if ($r->filled('q')) $q->where(function($q) use ($r) { foreach(['supplier','no_po','no_invoice_spk','description','pengajuan_id'] as $f) $q->orWhere($f,'like','%'.$r->q.'%'); });
+        $mode = $r->query('mode') === 'item' ? 'item' : 'group';
+        if ($mode === 'group') {
+            // Standalone creditors must never be merged into a single NULL group.
+            $key = "CASE WHEN pengajuan_id IS NULL OR pengajuan_id = 0 THEN CONCAT('k-',id) ELSE CONCAT('p-',pengajuan_id) END";
+            $pages = (clone $q)->selectRaw("$key AS group_key, MAX(id) AS latest_id")
+                ->groupByRaw($key)->orderByDesc('latest_id')->paginate(100)->withQueryString();
+            $rows = DB::table('kreditor')->where('is_registered',1)
+                ->whereIn(DB::raw($key), $pages->pluck('group_key')->all())->orderByDesc('id')->get();
+        } else {
+            $rows = $q->orderByDesc('id')->paginate(100)->withQueryString();
+            $pages = $rows;
+        }
+        $history=DB::table('kreditor_mutasi')->whereIn('kreditor_id',$rows->pluck('id'))->orderBy('tanggal')->orderBy('id')->get()->groupBy('kreditor_id');
+        $vendors=DB::table('pengajuan_vendor')->whereIn('id',$history->flatten()->pluck('pengajuan_vendor_id')->filter())->get()->keyBy('id');
+        $finance=DB::table('pengajuans')->whereIn('id',$history->flatten()->pluck('finance_pengajuan_id')->merge($vendors->pluck('finance_pengajuan_id'))->filter())->get()->keyBy('id');
+        return view('pages.kreditor.ledger',compact('rows','history','vendors','finance','mode','pages'));
+    }
+
+    public function updateLedger(Request $r,$id)
+    {
+        $this->guardFinance();
+        $rules=['supplier'=>'nullable|string|max:255','kategori'=>'nullable|string|max:150','no_invoice_spk'=>'nullable|string|max:150','no_po'=>'nullable|string|max:100','tgl_invoice'=>'nullable|date_format:Y-m-d','tgl_jt'=>'nullable|date_format:Y-m-d','description'=>'nullable|string|max:2000','finance_remark'=>'nullable|string|max:2000','bank_account'=>'nullable|string|max:200','account_name'=>'nullable|string|max:200','pembelian'=>'required|numeric|gt:0|decimal:0,2|max:999999999999'];
+        $field=$r->validate(['field'=>'required|in:'.implode(',',array_keys($rules))])['field'];
+        $value=$r->validate(['value'=>$rules[$field]])['value'] ?? null;
+        DB::transaction(function() use($id,$field,$value){
+            $k=DB::table('kreditor')->where('id',$id)->where('is_registered',1)->lockForUpdate()->first(); abort_unless($k,404);
+            if($field==='pembelian') abort_if(DB::table('kreditor_mutasi')->where('kreditor_id',$id)->exists(),422,'Nominal terkunci setelah ada mutasi.');
+            DB::table('kreditor')->where('id',$id)->update([$field=>$value,'last_edited_by'=>auth()->id(),'last_edited_at'=>now(),'updated_at'=>now()]);
+        },3);
+        return back()->with('success','Ledger updated.');
+    }
+
+    public function deletePayment(Request $r, $id)
+    {
+        $this->guardFinance();
+        $r->validate(['confirmed' => 'accepted']);
+        return DB::transaction(function () use ($id) {
+            $ref = DB::table('kreditor_mutasi')->where('id', $id)->first();
+            abort_unless($ref, 404);
+            DB::table('pengajuans')->where('id', $ref->pengajuan_id)->lockForUpdate()->first();
+            DB::table('kreditor')->where('id', $ref->kreditor_id)->lockForUpdate()->first();
+            $m = DB::table('kreditor_mutasi')->where('id', $id)->lockForUpdate()->first();
+            abort_unless($m, 404);
+            abort_unless(in_array($m->status, ['pending', 'hold'], true) && !$m->pengajuan_vendor_id && !$m->finance_pengajuan_id && !$m->finance_detail_id, 422, 'Record sudah terhubung Finance atau terealisasi. Tidak dapat dihapus.');
+            DB::table('kreditor_mutasi')->where('id', $id)->delete();
+            return back()->with('success', 'Draft payment record deleted. Available balance restored.');
+        }, 3);
+    }
+
     public function kontrabon(Request $r)
     {
         $this->guardFinance();
