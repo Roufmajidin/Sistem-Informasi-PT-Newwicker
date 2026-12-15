@@ -6,7 +6,9 @@
     @php
         $agreementEmail = strtolower((string) (auth()->user()->email ?? ''));
         $agreementEmailPrefix = explode('@', $agreementEmail)[0];
-        $canSeeAgreementDate = in_array($agreementEmailPrefix, ['office', 'info', 'sales'], true);
+        $isSalesRole = strtolower((string) (auth()->user()->role ?? '')) === 'sales';
+        $canSeeAgreementDate = $isSalesRole || in_array($agreementEmailPrefix, ['office', 'info', 'sales'], true);
+        $canSeeActualShipment = !$isSalesRole;
     @endphp
 
     <style>
@@ -1198,7 +1200,9 @@
                                             @if ($canSeeAgreementDate)
                                                 <th>Buyers Deadline</th>
                                             @endif
-                                            <th>Actual Shipment date</th>
+                                            @if ($canSeeActualShipment)
+                                                <th>Actual Shipment date</th>
+                                            @endif
                                             @if (in_array(strtolower(auth()->user()->role), ['marketing', 'sales', 'export', 'finance']))
                                                 <th>Value</th>
                                             @endif
@@ -1210,7 +1214,7 @@
                                     </thead>
                                     <tbody id="po-table-body">
                                         <tr>
-                                            <td colspan="4" class="text-center text-muted">
+                                            <td colspan="{{ 11 + (int) $canSeeAgreementDate + (int) $canSeeActualShipment + (int) in_array(strtolower(auth()->user()->role), ['marketing', 'sales', 'export', 'finance']) }}" class="text-center text-muted">
                                                 Loading...
                                             </td>
                                         </tr>
@@ -1354,6 +1358,8 @@
                         const canEdit = ['marketing', 'sales', 'export', 'finance'].includes(role);
                         const canSeeValue = ['marketing', 'sales', 'export', 'finance'].includes(role);
                         const canSeeAgreement = @json($canSeeAgreementDate);
+                        const canSeeActualShipment = @json($canSeeActualShipment);
+                        const poColumnCount = 11 + Number(canSeeAgreement) + Number(canSeeActualShipment) + Number(canSeeValue);
 
                         function initPage() {
                             console.log('INIT PAGE JALAN');
@@ -1748,7 +1754,7 @@
                                     tbody.innerHTML = '';
                                     if (!rows.length) {
                                         tbody.innerHTML =
-                                            '<tr><td colspan="13" class="text-center text-muted">Belum ada data</td></tr>';
+                                            `<tr><td colspan="${poColumnCount}" class="text-center text-muted">Belum ada data</td></tr>`;
                                         return;
                                     }
                                     const rowHtml = [];
@@ -1778,7 +1784,7 @@
                                                             <td>${deadlineProgress(po.release_date, po.shipment_date, po.act_ship)}</td>
                                                             <td><span class="release-order-status ${releaseHasShipment(po) ? 'release-status-shipped' : 'release-status-outstanding'}">${releaseHasShipment(po) ? 'SHIPPED' : 'OUTSTANDING'}</span></td>
                                                             ${canSeeAgreement ? editableTd('agreement_buyers_date', normalizeDate(po.agreement_buyers_date), po.id, 'date') : ''}
-                                                            ${editableTd('act_ship', normalizeDate(po.act_ship), po.id, 'date')}
+                                                            ${canSeeActualShipment ? editableTd('act_ship', normalizeDate(po.act_ship), po.id, 'date') : ''}
                                                             ${canSeeValue ? editableTd('value', po.value, po.id, 'number') : ''}
                                                             ${editableTd('cont_numb', po.cont_numb, po.id)}
                                                             ${editableTd('do_released', po.do_released, po.id)}
@@ -1802,14 +1808,14 @@
                                 if (err.name === 'AbortError') {
                                     const tbody = document.getElementById('po-table-body');
                                     if (tbody) tbody.innerHTML =
-                                        '<tr><td colspan="14" class="text-center text-danger">Request PO terlalu lama (20 detik). Cek Network / Laravel log.</td></tr>';
+                                        `<tr><td colspan="${poColumnCount}" class="text-center text-danger">Request PO terlalu lama (20 detik). Cek Network / Laravel log.</td></tr>`;
                                     return;
                                 }
                                 console.error('Release Order search:', err);
                                 if (counter && term) counter.textContent = 'Search failed';
                                 const tbody = document.getElementById('po-table-body');
                                 if (tbody) tbody.innerHTML =
-                                    '<tr><td colspan="14" class="text-center text-danger">Gagal memuat PO. Periksa Laravel log / Network response.</td></tr>';
+                                    `<tr><td colspan="${poColumnCount}" class="text-center text-danger">Gagal memuat PO. Periksa Laravel log / Network response.</td></tr>`;
                             }).finally(() => {
                                 // Request lama tidak boleh menutup loading milik request terbaru.
                                 clearTimeout(requestTimeout);

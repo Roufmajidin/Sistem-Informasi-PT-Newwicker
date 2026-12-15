@@ -949,7 +949,7 @@
                     loaded.create_bom = true;
 
                     /* Original Create BOM spinner (retained)
-                    $('#create-bom').html(`
+                        $('#create-bom').html(`
 
                     <div class="text-center p-4">
 
@@ -970,7 +970,7 @@
                     </div>
 
                 `);
-                    */
+                        */
                     $('#create-bom').html(window.bomLoadingMarkup('Memuat Create BOM...'));
                     window.bomLoadingStart(document.getElementById('create-bom'));
 
