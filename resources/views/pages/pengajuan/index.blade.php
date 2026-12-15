@@ -8558,4 +8558,50 @@
 #modal-pengajuan .nw-pr-scroll,#modal-pengajuan .director-table-wrap {max-width:100%;min-width:0;overflow-x:auto !important;}
 </style>
 
+
+<!-- Smart Scroll Handoff: main Pengajuan table only -->
+<script>
+(function () {
+    const key = '__nwPengajuanScrollHandoff';
+    if (window[key]) document.removeEventListener('wheel', window[key], true);
+    const root = () => document.scrollingElement || document.documentElement;
+    const room = (el, dy) => Math.max(0, dy > 0 ? el.scrollHeight - el.clientHeight - el.scrollTop : el.scrollTop);
+    const scrollable = el => /^(auto|scroll|overlay)$/.test(getComputedStyle(el).overflowY) && el.scrollHeight > el.clientHeight + 1;
+    function wheel(e) {
+        if (e.defaultPrevented || !e.cancelable || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || !e.deltaY || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+        const table = document.getElementById('pg-scroll');
+        const target = e.target instanceof Element ? e.target : document.body;
+        if (!table || !table.getClientRects().length || !scrollable(table)) return;
+        if (document.querySelector('.modal-full.active,.modal-qr.active,.modal.show,dialog[open],.swal2-container.swal2-shown') || document.body.classList.contains('modal-open')) return;
+        const spk = document.getElementById('spkf-modal');
+        if (spk && spk.getClientRects().length && getComputedStyle(spk).visibility !== 'hidden') return;
+        if (target.closest('input,textarea,select,[contenteditable],.dropdown-menu,.select2-container,#aside,.app-aside')) return;
+        const page = root();
+        const parents = [];
+        for (let p = table.parentElement; p; p = p.parentElement) if (p !== page && scrollable(p)) parents.push(p);
+        parents.push(page);
+        for (let p = target; p && p !== page; p = p.parentElement) {
+            if (p !== table && scrollable(p) && !parents.includes(p) && !table.contains(p)) return;
+        }
+        const inside = table.contains(target);
+        const dy = e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? table.clientHeight : 1);
+        // Native scroll inside the table, including its existing infinite loader.
+        if (inside && room(table, dy) > 1) return;
+        // Outside: page first downwards; table first upwards.
+        const order = inside ? parents : dy > 0 ? [...parents, table] : [table, ...parents];
+        const available = order.filter(el => room(el, dy) > 1);
+        if (!available.length) return;
+        e.preventDefault();
+        let remaining = Math.abs(dy);
+        for (const el of available) {
+            const amount = Math.min(remaining, room(el, dy));
+            el.scrollTop += Math.sign(dy) * amount;
+            remaining -= amount;
+            if (remaining < 1) break;
+        }
+    }
+    window[key] = wheel;
+    document.addEventListener('wheel', wheel, {capture:true, passive:false});
+})();
+</script>
 @endsection
