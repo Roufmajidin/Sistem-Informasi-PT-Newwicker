@@ -73,9 +73,9 @@
             background: #182734;
             border-radius: 10px;
             overflow: hidden;
-            width: 100%;
+            width: 90%;
             aspect-ratio: 3/4;
-            max-height: 58vh;
+            max-height: 50vh;
             margin: auto
         }
 
@@ -114,7 +114,7 @@
 
         .att-frame {
             position: absolute;
-            inset: 24% 14% 28%;
+            inset: 28% 20% 32%;
             pointer-events: none;
             background: linear-gradient(#5eead4, #5eead4) left top/38px 4px, linear-gradient(#5eead4, #5eead4) left top/4px 38px, linear-gradient(#5eead4, #5eead4) right top/38px 4px, linear-gradient(#5eead4, #5eead4) right top/4px 38px, linear-gradient(#5eead4, #5eead4) left bottom/38px 4px, linear-gradient(#5eead4, #5eead4) left bottom/4px 38px, linear-gradient(#5eead4, #5eead4) right bottom/38px 4px, linear-gradient(#5eead4, #5eead4) right bottom/4px 38px;
             background-repeat: no-repeat
@@ -261,7 +261,7 @@
             }
 
             .att-camera {
-                max-height: 53vh
+                max-height: 45vh
             }
 
             .attendance-page .card {
@@ -274,7 +274,7 @@
         }
     </style>
     <div class="attendance-page">
-        <div class="att-brand">ATTENDANCE</div>
+        <div class="att-brand mt-4">ATTENDANCE</div>
         <div class="att-head">
             <div class="att-name">Hello, {{ auth()->user()->name }}</div>
             <div id="clock" class="att-clock"></div>
