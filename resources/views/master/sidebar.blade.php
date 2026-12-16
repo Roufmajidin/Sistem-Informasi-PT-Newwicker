@@ -68,6 +68,7 @@
                                  ->where('name', 'kreditor_supplier')
                                  ->exists();
                          @endphp
+                                 @if ($hasKreditorSupplierAccess)
 
                          <li>
                              <a>
@@ -92,7 +93,6 @@
                                  </li>
 
                                  {{-- ACCESS MODULE: kreditor_supplier --}}
-                                 @if ($hasKreditorSupplierAccess)
                                      <li>
                                          <a href="/kreditor">
                                              <span class="nav-text">
@@ -108,10 +108,11 @@
                                              </span>
                                          </a>
                                      </li>
-                                 @endif
 
                              </ul>
                          </li>
+                                 @endif
+
                      @endauth
                      @php
                          use App\Models\Karyawan;
