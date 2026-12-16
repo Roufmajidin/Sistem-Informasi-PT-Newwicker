@@ -27,7 +27,9 @@ class ScanController extends Controller
     /** Verify and persist only first successful scans; never persist duplicate/invalid attempts. */
     public function store(Request $request): JsonResponse
     {
-        return $this->handleScan($request, true);
+        return (new Spk)->getConnection()->transaction(
+            fn () => $this->handleScan($request, true)
+        );
     }
 
     private function handleScan(Request $request, bool $save): JsonResponse
@@ -53,7 +55,9 @@ class ScanController extends Controller
             return $this->failed($request, $save, $raw, $method, 'invalid', $parsed['error'], 422, $parsed);
         }
 
-        $spk = Spk::find($parsed['spk_id']);
+        $spk = $save
+            ? Spk::query()->lockForUpdate()->find($parsed['spk_id'])
+            : Spk::find($parsed['spk_id']);
         if (!$spk) {
             return $this->failed($request, $save, $raw, $method, 'invalid', 'SPK tidak ditemukan.', 404, $parsed);
         }
@@ -68,11 +72,20 @@ class ScanController extends Controller
             if (!is_array($item))
                 continue;
             $itemId = (int) ($item['detail_po_id'] ?? $spk->detail_po_id ?? 0);
-            if ($itemId !== $parsed['detail_po_id'] || (int) ($item['qty'] ?? 0) !== $parsed['qty'])
+            if ($itemId !== $parsed['detail_po_id'])
                 continue;
             if ($parsed['legacy'] && trim((string) ($item['nama'] ?? '')) !== $parsed['legacy_name'])
                 continue;
             $candidates[] = $item;
+        }
+
+        // Preserve existing disambiguation for items sharing a detail PO.
+        if (count($candidates) > 1) {
+            $exact = array_values(array_filter($candidates, fn ($item) =>
+                (int) ($item['qty'] ?? 0) === $parsed['qty']));
+            if (count($exact) === 1) {
+                $candidates = $exact;
+            }
         }
 
         if (count($candidates) !== 1) {
@@ -97,27 +110,26 @@ class ScanController extends Controller
             'sequence' => $parsed['sequence'],
         ];
 
-        // Lookup is read-only; still reports globally scanned labels.
-        if (!$save) {
-            $exists = SpkScanLog::query()->where($identity)->where('status', 'success')->exists();
-            return $this->respond(
-                !$exists,
-                $exists ? 'duplicate' : 'success',
-                $exists ? 'Label sudah pernah discan.' : 'QR SPK berhasil diverifikasi.',
-                $result,
-                $exists ? 409 : 200
-            );
-        }
-
-        // Detect duplicates before INSERT, so repeated scans return 409 instead of success.
-        // The database unique index remains necessary for concurrent scans.
+        // Identity remains independent of the printed denominator.
         $alreadyScanned = SpkScanLog::query()
-            ->where($identity)
-            ->where('status', 'success')
-            ->exists();
+            ->where($identity)->where('status', 'success')->exists();
 
         if ($alreadyScanned) {
             return $this->respond(false, 'duplicate', 'Label sudah pernah discan.', $result, 409);
+        }
+
+        $actualQty = (int) ($item['qty'] ?? 0);
+        $scannedQty = SpkScanLog::query()
+            ->where('spk_id', $parsed['spk_id'])
+            ->where('detail_po_id', $parsed['detail_po_id'])
+            ->where('status', 'success')->distinct()->count('sequence');
+
+        if ($actualQty < 1 || $parsed['sequence'] > $actualQty || $scannedQty >= $actualQty) {
+            return $this->respond(false, 'invalid', 'Label melebihi batas QTY SPK terbaru (' . $actualQty . ').', $result, 422);
+        }
+
+        if (!$save) {
+            return $this->respond(true, 'success', 'QR SPK berhasil diverifikasi.', $result, 200);
         }
 
         try {
@@ -232,6 +244,8 @@ class ScanController extends Controller
             'sequence' => $parsed['sequence'],
             'qty' => $parsed['qty'],
             'format' => $parsed['legacy'] ? 'legacy' : 'short',
+            'qty_actual' => (int) ($item['qty'] ?? 0),
+            'qty_revised' => (int) ($item['qty'] ?? 0) !== $parsed['qty'],
         ];
     }
 

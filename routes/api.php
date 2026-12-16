@@ -13,11 +13,13 @@ use App\Http\Controllers\ScanController;
 
 
 Route::post('/scan-spk/lookup', [
-    ScanController::class, 'lookup'
+    ScanController::class,
+    'lookup'
 ])->middleware(['auth:sanctum', 'throttle:120,1']);
 
 Route::post('/scan-spk/store', [
-    ScanController::class, 'store'
+    ScanController::class,
+    'store'
 ])->middleware(['auth:sanctum', 'throttle:120,1']);
 Route::get('/ping', function () {
     return response()->json([
@@ -31,27 +33,27 @@ Route::middleware('auth:sanctum')->get('/cek-auth', function () {
 });
 // qc
 Route::prefix('qc')->middleware('auth:sanctum')->group(function () {
-Route::get('/pos', [QcController::class, 'getPoDashboard']);
-        Route::get('/incoming', [QcController::class, 'getIncoming']);
+    Route::get('/pos', [QcController::class, 'getPoDashboard']);
+    Route::get('/incoming', [QcController::class, 'getIncoming']);
 
     Route::get('/batches/{jenis}/{detailPoId}/{poId}', [QcController::class, 'getData']);
     Route::get('/po', [QcController::class, 'getPo']);
     Route::get('/incoming/{poId}', [QcController::class, 'getIncomingTimeline']);
     Route::get('/incoming/{poId}/{detailPoId}', [
-    QcController::class,
-    'getIncomingDetail'
-]);
+        QcController::class,
+        'getIncomingDetail'
+    ]);
     Route::post('/incoming', [QcController::class, 'storeIncoming']);
     Route::get('/checkpoint/{kategoriName}', [QcController::class, 'getCheckpointData']);
     Route::get('/detailpo/{divisi}/{poId}', [
-            QcController::class,
-            'detailPo'
-        ]);
+        QcController::class,
+        'detailPo'
+    ]);
     Route::post('/store/{kategoriName}', [QcController::class, 'insertInspection']);
 
     Route::get('/detail/{id}', [QcController::class, 'show']);
     Route::get('/timeline', [QcController::class, 'timeline']);
-        Route::get('/date', [QcController::class, 'getDate']);
+    Route::get('/date', [QcController::class, 'getDate']);
 
 });
 
@@ -88,7 +90,7 @@ Route::prefix('cart')->group(function () {
     Route::post('/', [CartController::class, 'store']);
     Route::get('{id}', [CartController::class, 'show']);
     // Route::put('{id}', [CartController::class, 'update']);
-        Route::put('{id}/{article_code}', [CartController::class, 'update']);
+    Route::put('{id}/{article_code}', [CartController::class, 'update']);
 
     Route::delete('{id}', [CartController::class, 'destroy']);
     Route::post('/checkout', [CartController::class, 'checkout']);
