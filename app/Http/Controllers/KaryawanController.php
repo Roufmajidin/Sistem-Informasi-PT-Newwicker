@@ -416,6 +416,8 @@ class KaryawanController extends Controller
         ]);
     }
 
+    private const LOCATION_ENABLED = false; // true untuk mengaktifkan GPS kembali
+
     public function scan()
     {
         $officeLat = config('office.lat');
@@ -430,7 +432,8 @@ class KaryawanController extends Controller
             ->whereDate('tanggal', now())
             ->get();
         // dd($divId);
-        return view('pages.karyawan.cam', compact('riwayat', 'officeLat', 'officeLng', 'radius', 'divId', 'riwayatLembur'));
+        $locationEnabled = self::LOCATION_ENABLED;
+        return view('pages.karyawan.cam', compact('riwayat', 'officeLat', 'officeLng', 'radius', 'divId', 'riwayatLembur', 'locationEnabled'));
     }
     // store lembur
     public function storeLembur(Request $request)
@@ -438,8 +441,8 @@ class KaryawanController extends Controller
         $request->validate([
             'status' => 'required|in:masuk,keluar',
             'foto' => 'required|image',
-            'latitude' => 'required',
-            'longitude' => 'required',
+            'latitude' => self::LOCATION_ENABLED ? 'required|numeric' : 'nullable|numeric',
+            'longitude' => self::LOCATION_ENABLED ? 'required|numeric' : 'nullable|numeric',
         ]);
 
         $today = now()->toDateString();
@@ -479,8 +482,8 @@ class KaryawanController extends Controller
                 'user_id' => auth()->id(),
                 'tanggal' => $today,
                 'jam_masuk' => now()->format('H:i:s'),
-                'latitude' => $request->latitude,
-                'longitude' => $request->longitude,
+                'latitude' => (self::LOCATION_ENABLED ? $request->latitude : null),
+                'longitude' => (self::LOCATION_ENABLED ? $request->longitude : null),
                 'foto' => $path,
                 'validate' => 0,
             ]);
@@ -513,8 +516,8 @@ class KaryawanController extends Controller
 
         $lembur->update([
             'jam_keluar' => now()->format('H:i:s'),
-            'latitude_k' => $request->latitude,
-            'longitude_k' => $request->longitude,
+            'latitude_k' => (self::LOCATION_ENABLED ? $request->latitude : null),
+            'longitude_k' => (self::LOCATION_ENABLED ? $request->longitude : null),
             'foto_keluar' => $path,
         ]);
 
@@ -648,19 +651,25 @@ class KaryawanController extends Controller
         $officeLng = config('office.lon');
         $radius = config('office.radius');
 
-        $userLat = $request->latitude;
-        $userLng = $request->longitude;
+        $userLat = null;
+        $userLng = null;
+        if (self::LOCATION_ENABLED) {
+            $request->validate(['latitude' => 'required|numeric', 'longitude' => 'required|numeric']);
+            $userLat = $request->latitude;
+            $userLng = $request->longitude;
 
-        if (!isset($userLat) || !isset($userLng)) {
-            return response()->json(['message' => 'Lokasi tidak terdeteksi'], 400);
-        }
+            if (!isset($userLat) || !isset($userLng)) {
+                return response()->json(['message' => 'Lokasi tidak terdeteksi'], 400);
+            }
 
-        $jarak = $this->distance($userLat, $userLng, $officeLat, $officeLng);
+            $jarak = $this->distance($userLat, $userLng, $officeLat, $officeLng);
 
-        if (!$isException && $jarak > $radius) {
-            return response()->json([
-                'message' => 'Anda berada di luar area kantor (' . round($jarak) . ' meter)',
-            ], 403);
+            if (!$isException && $jarak > $radius) {
+                return response()->json([
+                    'message' => 'Anda berada di luar area kantor (' . round($jarak) . ' meter)',
+                ], 403);
+            }
+
         }
 
         /*
@@ -668,69 +677,55 @@ class KaryawanController extends Controller
     | UPLOAD FOTO
     |--------------------------------------------------------------------------
     */
-        $fotoPath = null;
-        if ($request->hasFile('foto')) {
+        $request->validate([
+            'status' => 'required|in:masuk,keluar',
+            'foto' => 'required|image|max:10240',
+        ]);
+
+        return DB::transaction(function () use ($request, $user, $today, $now, $userLat, $userLng) {
+            // Serialize attendance requests for the same employee.
+            User::whereKey($user->id)->lockForUpdate()->firstOrFail();
+            $absen = Absen::where('user_id', $user->id)
+                ->whereDate('tanggal', $today)->lockForUpdate()->latest('id')->first();
+            $masuk = $request->status === 'masuk';
+            if ($masuk && $absen && $absen->jam_masuk) {
+                return response()->json(['success' => false, 'message' => 'Anda sudah absen masuk hari ini.'], 422);
+            }
+            if (!$masuk && (!$absen || !$absen->jam_masuk || $absen->jam_keluar)) {
+                return response()->json(['success' => false, 'message' => 'Belum absen masuk atau sudah absen keluar hari ini.'], 422);
+            }
             $fotoPath = $request->file('foto')->store('absen_foto', 'public');
-        }
-
-        /*
-    |--------------------------------------------------------------------------
-    | TRANSACTION
-    |--------------------------------------------------------------------------
-    */
-        return DB::transaction(function () use ($user, $today, $now, $userLat, $userLng, $fotoPath) {
-
-            /*
-        ==========================================================
-        CARI ABSEN AKTIF (BELUM KELUAR)
-        ==========================================================
-        */
-            $absenAktif = Absen::lockForUpdate()
-                ->where('user_id', $user->id)
-                ->whereNull('jam_keluar')
-                ->latest()
-                ->first();
-
-            /*
-        ==========================================================
-        JIKA TIDAK ADA → ABSEN MASUK BARU
-        ==========================================================
-        */
-            if (!$absenAktif) {
-
-                Absen::create([
-                    'user_id' => $user->id,
-                    'tanggal' => $today,
+            if (!$fotoPath) {
+                return response()->json(['success' => false, 'message' => 'Foto gagal disimpan.'], 500);
+            }
+            if ($masuk) {
+                $absen = $absen ?: new Absen(['user_id' => $user->id, 'tanggal' => $today]);
+                $absen->fill([
                     'jam_masuk' => $now->format('H:i:s'),
                     'latitude' => $userLat,
                     'longitude' => $userLng,
                     'foto' => $fotoPath,
                     'keterangan' => 'Masuk',
                 ]);
-
-                return response()->json([
-                    'message' => 'Absen masuk tercatat jam ' . $now->format('H:i'),
-                    'status' => 'masuk',
-                ], 201);
+            } else {
+                $absen->fill([
+                    'jam_keluar' => $now->format('H:i:s'),
+                    'latitude_k' => $userLat,
+                    'longitude_k' => $userLng,
+                    'foto_keluar' => $fotoPath,
+                    'keterangan' => 'Keluar',
+                ]);
             }
-
-            /*
-        ==========================================================
-        SUDAH MASUK → ABSEN KELUAR
-        ==========================================================
-        */
-            $absenAktif->update([
-                'jam_keluar' => $now->format('H:i:s'),
-                'latitude_k' => $userLat,
-                'longitude_k' => $userLng,
-                'foto_keluar' => $fotoPath,
-                'keterangan' => 'Keluar',
-            ]);
-
+            if (!$absen->save()) {
+                throw new \RuntimeException('Absensi gagal disimpan.');
+            }
             return response()->json([
-                'message' => 'Absen keluar tercatat jam ' . $now->format('H:i'),
-                'status' => 'keluar',
-            ], 200);
+                'success' => true,
+                'message' => 'Absen ' . $request->status . ' tercatat jam ' . $now->format('H:i'),
+                'status' => $request->status,
+                'absen_id' => $absen->id,
+                'tanggal' => $today,
+            ], $masuk ? 201 : 200);
         });
     }
 
@@ -807,25 +802,25 @@ class KaryawanController extends Controller
 
         return view('pages.karyawan.absen', compact('karyawans', 'month', 'year', 'daysInMonth'));
     }
-  public function izinKaryawan(Request $request)
-{
-    $date = $request->get('date');
+    public function izinKaryawan(Request $request)
+    {
+        $date = $request->get('date');
 
-    $izins = Izin::with(['user', 'type'])
-        ->when($date, function ($query) use ($date) {
-            $query->whereDate('mulai_tanggal', '<=', $date)
-                  ->whereDate('sampai_tanggal', '>=', $date);
-        })
-        ->orderBy('mulai_tanggal', 'desc')
-        ->orderBy('created_at', 'desc')
-        ->paginate(10)
-        ->withQueryString();
+        $izins = Izin::with(['user', 'type'])
+            ->when($date, function ($query) use ($date) {
+                $query->whereDate('mulai_tanggal', '<=', $date)
+                    ->whereDate('sampai_tanggal', '>=', $date);
+            })
+            ->orderBy('mulai_tanggal', 'desc')
+            ->orderBy('created_at', 'desc')
+            ->paginate(10)
+            ->withQueryString();
 
-    return view('pages.karyawan.izin', [
-        'absens' => $izins,
-        'date' => $date,
-    ]);
-}
+        return view('pages.karyawan.izin', [
+            'absens' => $izins,
+            'date' => $date,
+        ]);
+    }
     // public function izinKaryawan(Request $request)
     // {
     //     $date = $request->get('date'); // contoh: 2025-09-18
@@ -849,8 +844,8 @@ class KaryawanController extends Controller
     public function filter(Request $request)
     {
         try {
-            $month = $request->month;
-            $year = $request->year;
+            $month = $request->month ?: now()->month;
+            $year = $request->year ?: now()->year;
             $date = $request->date ?? now()->toDateString();
 
             // Ambil data absensi + relasi karyawan
@@ -865,7 +860,7 @@ class KaryawanController extends Controller
             // dd($absens);
             // $karyawans = Karyawan::get();
 
-            $html = view('pages.widgets.absen-table  ', compact('absens'))->render();
+            $html = view('pages.widgets.absen-table', compact('absens'))->render();
 
             return response()->json(['html' => $html]);
         } catch (\Throwable $e) {
@@ -897,38 +892,38 @@ class KaryawanController extends Controller
 
         return response()->json(['html' => $html]);
     }
-  
-public function updatePhoto(Request $request)
-{
-    $request->validate([
-        'id' => 'required|exists:karyawans,id',
-        'photo' => 'required|image|max:2048',
-    ]);
 
-    $karyawan = \App\Models\Karyawan::findOrFail($request->id);
-    $file = $request->file('photo');
+    public function updatePhoto(Request $request)
+    {
+        $request->validate([
+            'id' => 'required|exists:karyawans,id',
+            'photo' => 'required|image|max:2048',
+        ]);
 
-    $filename = 'user_' . time() . '.' . $file->getClientOriginalExtension();
+        $karyawan = \App\Models\Karyawan::findOrFail($request->id);
+        $file = $request->file('photo');
 
-    // Simpan ke storage/app/public/upload/user/
-    $path = $file->storeAs('upload/user', $filename, 'public');
+        $filename = 'user_' . time() . '.' . $file->getClientOriginalExtension();
 
-    // Hapus foto lama jika bukan default
-    if ($karyawan->photo && $karyawan->photo !== 'default.png') {
-        \Illuminate\Support\Facades\Storage::disk('public')
-            ->delete('upload/user/' . $karyawan->photo);
+        // Simpan ke storage/app/public/upload/user/
+        $path = $file->storeAs('upload/user', $filename, 'public');
+
+        // Hapus foto lama jika bukan default
+        if ($karyawan->photo && $karyawan->photo !== 'default.png') {
+            \Illuminate\Support\Facades\Storage::disk('public')
+                ->delete('upload/user/' . $karyawan->photo);
+        }
+
+        $karyawan->photo = $filename;
+        $karyawan->save();
+
+        return response()->json([
+            'success' => true,
+            'id' => $karyawan->id,
+            'message' => 'Foto berhasil diupdate',
+            'url' => asset('storage/' . $path),
+        ]);
     }
-
-    $karyawan->photo = $filename;
-    $karyawan->save();
-
-    return response()->json([
-        'success' => true,
-        'id' => $karyawan->id,
-        'message' => 'Foto berhasil diupdate',
-        'url' => asset('storage/' . $path),
-    ]);
-}
 
     // change password
     public function changePassword(Request $request)

@@ -1,498 +1,799 @@
 @extends('master.master')
-@section('title', "Absen Sekarang")
+@section('title', 'Absen Sekarang')
 
 @section('content')
-<div class="container py-4">
-
-    {{-- HEADER --}}
-    <div class="text-center mb-4">
-        <h3 class="fw-bold">Absen Sekarang</h3>
-        <p class="text-muted">Pastikan wajah dan posisi kamera jelas.</p>
-    </div>
-
-    {{-- INFO USER --}}
-    <div class="card mb-4 shadow-sm p-3">
-        <div class="row align-items-center">
-            <div class="col-md-6">
-                <h5>Nama: <b>{{ auth()->user()->name }}</b></h5>
-<h6>Divisi: <b>{{ $divId->nama ?? '-' }}</b></h6>
-
-            </div>
-            <div class="col-md-6 text-end">
-                <h5>Jam Sekarang:</h5>
-                <h2 id="clock" class="fw-bold text-primary"></h2>
-                 <button id="btnAktifkan">
-    Aktifkan Kamera & Lokasi
-</button>
-            </div>
-
-        </div>
-    </div>
-<div id="permissionAlert"
-     class="alert alert-danger"
-     style="display:none">
-    Kamera atau Lokasi belum diaktifkan.
-</div>
-    {{-- KAMERA & LOKASI --}}
-    <div class="card mb-4 shadow-sm p-3 text-center">
-        <h5 class="mb-3">Kamera</h5>
-        <video id="camera" autoplay playsinline style="width: 100%; max-width: 400px; border-radius: 10px;"></video>
-        <canvas id="snapshot" width="400" height="300" class="d-none"></canvas>
-
-        <div class="mt-3">
-            <p id="lokasi-info" class="mb-2 text-muted">Mendeteksi lokasi...</p>
-            <p id="jarak-info" class="fw-bold"></p>
-        </div>
-
-        <div class="mt-3">
-            <button class="btn btn-success" id="btnAbsenMasuk" disabled>Absen Masuk</button>
-            <button class="btn btn-danger" id="btnAbsenKeluar" disabled>Absen Keluar</button>
-        </div>
-        <div class="mt-2">
-    <button class="btn btn-primary"
-        id="btnLemburMasuk"
-        disabled>
-        Lembur Masuk
-    </button>
-
-    <button class="btn btn-warning"
-        id="btnLemburKeluar"
-        disabled>
-        Lembur Keluar
-    </button>
-</div>
-    </div>
-
-    {{-- RIWAYAT ABSEN --}}
-    <div class="row">
-
-    <div class="col-md-6">
-
-    <div class="card shadow-sm p-3">
-        <h5 class="mb-3">Riwayat Absen Hari Ini</h5>
-        <table class="table table-striped">
-            <thead>
-                <tr>
-                    <th>Tanggal</th>
-                    <th>Jam Masuk</th>
-                    <th>Jam Keluar</th>
-                    <th>Status</th>
-                </tr>
-            </thead>
-            <tbody>
-                @forelse ($riwayat as $absen)
-                    <tr>
-                        <td>{{ $absen->tanggal }}</td>
-                        <td>{{ $absen->jam_masuk ?? '-' }}</td>
-                        <td>{{ $absen->jam_keluar ?? '-' }}</td>
-                        <td>{{ $absen->status }}</td>
-                    </tr>
-                @empty
-                    <tr>
-                        <td colspan="4" class="text-center text-muted">Belum ada data absen hari ini</td>
-                    </tr>
-                @endforelse
-            </tbody>
-        </table>
-    </div>
-    </div>
-
-    <!-- RIWAYAT LEMBUR -->
-         <div class="col-md-6">
-
-        <div class="card shadow-sm p-3">
-
-            <h5>Riwayat Lembur Hari Ini</h5>
-
-            <table class="table table-striped">
-
-                <thead>
-                    <tr>
-                        <th>Tanggal</th>
-                        <th>Masuk</th>
-                        <th>Keluar</th>
-                        <th>Status</th>
-                    </tr>
-                </thead>
-
-                <tbody>
-
-                    @forelse($riwayatLembur as $item)
-
-                    <tr>
-
-                        <td>{{ $item->tanggal }}</td>
-
-                        <td>{{ $item->jam_masuk }}</td>
-
-                        <td>{{ $item->jam_keluar ?? '-' }}</td>
-
-                        <td>
-                            @if($item->validate)
-                                <span class="label success">
-                                    Valid
-                                </span>
-                            @else
-                                <span class="label warning">
-                                    Pending
-                                </span>
-                            @endif
-                        </td>
-
-                    </tr>
-
-                    @empty
-
-                    <tr>
-                        <td colspan="4" class="text-center">
-                            Belum ada lembur hari ini
-                        </td>
-                    </tr>
-
-                    @endforelse
-
-                </tbody>
-
-            </table>
-
-        </div>
-
-    </div>
-
-</div>
-    </div>
-    </div>
-</div>
-<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
-
-<script>
-    const sudahKeluar ={{ $riwayat->whereNotNull('jam_keluar')->count() ? 'true' : 'false' }};
-    // ================= QC JOGJA =================
-    // 180 utnuk pa rohmad jogja
-    const isQcJogja = {{ auth()->user()->id == 182 ? 'true' : 'false' }};    console.log(isQcJogja)
-    // ================= JAM REALTIME =================
-    function updateClock() {
-        const now = new Date();
-        const time = now.toLocaleTimeString('id-ID', { hour12: false });
-        document.getElementById('clock').textContent = time;
-    }
-    setInterval(updateClock, 1000);
-    updateClock();
-
-    // ================= AKTIFKAN KAMERA =================
-    const video = document.getElementById('camera');
-    const canvas = document.getElementById('snapshot');
-    const context = canvas.getContext('2d');
-
-
-    // ================= DATA KANTOR =================
-    const kantorLat = {{ $officeLat }};
-    const kantorLng = {{ $officeLng }};
-    const maxRadius = {{ $radius }}; // meter
-
-    // ================= DETEKSI LOKASI =================
-    let latitude = null, longitude = null;
-
-    function hitungJarak(lat1, lon1, lat2, lon2) {
-        const R = 6371;
-        const dLat = (lat2 - lat1) * Math.PI / 180;
-        const dLon = (lon2 - lon1) * Math.PI / 180;
-        const a = Math.sin(dLat / 2) ** 2 +
-                  Math.cos(lat1 * Math.PI / 180) *
-                  Math.cos(lat2 * Math.PI / 180) *
-                  Math.sin(dLon / 2) ** 2;
-        const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-        return R * c;
-    }
-
-    function perbaruiLokasi(pos) {
-        latitude = pos.coords.latitude;
-        longitude = pos.coords.longitude;
-
-        const jarakKm = hitungJarak(latitude, longitude, kantorLat, kantorLng);
-        const jarakMeter = jarakKm * 1000;
-        const jarakBulatan = Math.round(jarakMeter);
-
-        document.getElementById('lokasi-info').textContent =
-            `Koordinat: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
-
-        /*
-        ================= QC JOGJA =================
-        */
-        if (isQcJogja) {
-
-            document.getElementById('jarak-info').classList.remove('text-danger');
-            document.getElementById('jarak-info').classList.add('text-primary');
-
-            document.getElementById('jarak-info').textContent =
-                `Hy QC jogja anda berada di jarak ${jarakBulatan} meter`;
-
-            document.getElementById('btnAbsenMasuk').disabled = false;
-            document.getElementById('btnAbsenKeluar').disabled = false;
-
-            return;
+    <style>
+        .attendance-page {
+            color-scheme: dark;
+            max-width: 480px;
+            margin: 12px auto;
+            padding: 16px;
+            background: #111b24;
+            color: #eef5fa;
+            border: 1px solid #263744;
+            border-radius: 20px;
+            font-family: inherit
         }
 
-        /*
-        ================= USER NORMAL =================
-        */
-        document.getElementById('jarak-info').textContent =
-            `Jarak dari kantor: ${jarakKm.toFixed(2)} km`;
-
-        if (jarakMeter <= maxRadius) {
-
-            document.getElementById('jarak-info').classList.remove('text-danger');
-            document.getElementById('jarak-info').classList.add('text-success');
-
-            document.getElementById('btnAbsenMasuk').disabled = false;
-            document.getElementById('btnAbsenKeluar').disabled = false;
-
-        } else {
-
-            document.getElementById('jarak-info').classList.remove('text-success');
-            document.getElementById('jarak-info').classList.add('text-danger');
-
-            document.getElementById('jarak-info').textContent +=
-                ' (Terlalu jauh dari kantor)';
-
-            document.getElementById('btnAbsenMasuk').disabled = true;
-            document.getElementById('btnAbsenKeluar').disabled = true;
+        .attendance-page * {
+            box-sizing: border-box
         }
-    }
 
-    function gagalLokasi(err) {
-        document.getElementById('lokasi-info').textContent =
-            'Lokasi tidak dapat dideteksi: ' + err.message;
-        document.getElementById('jarak-info').textContent = '';
-    }
+        .attendance-page .card {
+            background: #1d2b38;
+            color: #eef5fa;
+            border: 0;
+            border-radius: 12px !important;
+            box-shadow: none !important;
+            margin-bottom: 10px !important;
+            overflow: hidden
+        }
 
-    navigator.geolocation.getCurrentPosition(perbaruiLokasi, gagalLokasi, {
-        enableHighAccuracy: true,
-        timeout: 10000,
-        maximumAge: 0
-    });
+        .att-brand {
+            font-size: 12px;
+            font-weight: 800;
+            letter-spacing: .08em;
+            margin-bottom: 22px;
+            color: #dce8ef
+        }
 
-    // ================= KIRIM ABSEN =================
-    function ambilFoto(status) {
+        .att-head {
+            display: flex;
+            flex-direction: column;
+            gap: 4px;
+            margin-bottom: 12px
+        }
 
-        context.drawImage(video, 0, 0, canvas.width, canvas.height);
+        .att-name {
+            font-size: 16px;
+            font-weight: 500
+        }
 
-        canvas.toBlob(blob => {
+        .att-clock {
+            font-size: 32px;
+            line-height: 1.15;
+            font-weight: 750;
+            color: #fff;
+            font-variant-numeric: tabular-nums
+        }
 
-            const formData = new FormData();
-            formData.append('status', status);
-            formData.append('foto', blob, 'absen.png');
-            formData.append('latitude', latitude);
-            formData.append('longitude', longitude);
+        .att-date,
+        .att-division {
+            font-size: 12px;
+            color: #b5c5d3
+        }
 
-            fetch('{{ route("absen.storeAbsen") }}', {
-                method: 'POST',
-                headers: {
-                    'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                },
-                body: formData
-            })
-        .then(async res => {
+        .attendance-page .att-camera-card {
+            background: transparent;
+            padding: 0 !important
+        }
 
-    const data = await res.json();
+        .att-camera {
+            position: relative;
+            background: #182734;
+            border-radius: 10px;
+            overflow: hidden;
+            width: 100%;
+            aspect-ratio: 3/4;
+            max-height: 58vh;
+            margin: auto
+        }
 
-    // ================= 403 =================
-    if (res.status === 403) {
-        Swal.fire({
-            icon: 'warning',
-            title: 'Tidak Diizinkan',
-            text: data.message
-        });
-        return;
-    }
+        .att-camera video {
+            width: 100%;
+            height: 100%;
+            object-fit: contain;
+            display: block;
+            transform: scaleX(-1)
+        }
 
-    // ================= ERROR LAIN =================
-    if (!res.ok) {
-        throw new Error(data.message || 'Terjadi kesalahan');
-    }
+        .att-placeholder {
+            position: absolute;
+            inset: 0;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 10px;
+            color: #dce8ef;
+            padding: 20px;
+            background: #182734;
+            text-align: center
+        }
 
-    return data;
-})
-.then(data => {
+        .att-placeholder[hidden],
+        .attendance-page [hidden] {
+            display: none !important
+        }
 
-    if (!data) return;
+        .att-person {
+            width: 42%;
+            max-width: 160px;
+            color: #63788d
+        }
 
-    Swal.fire({
-        icon: 'success',
-        title: 'Berhasil',
-        text: data.message,
-        timer: 2000,
-        showConfirmButton: false
-    }).then(() => location.reload());
+        .att-frame {
+            position: absolute;
+            inset: 24% 14% 28%;
+            pointer-events: none;
+            background: linear-gradient(#5eead4, #5eead4) left top/38px 4px, linear-gradient(#5eead4, #5eead4) left top/4px 38px, linear-gradient(#5eead4, #5eead4) right top/38px 4px, linear-gradient(#5eead4, #5eead4) right top/4px 38px, linear-gradient(#5eead4, #5eead4) left bottom/38px 4px, linear-gradient(#5eead4, #5eead4) left bottom/4px 38px, linear-gradient(#5eead4, #5eead4) right bottom/38px 4px, linear-gradient(#5eead4, #5eead4) right bottom/4px 38px;
+            background-repeat: no-repeat
+        }
 
-})
-.catch(err => {
+        .att-status {
+            position: absolute;
+            bottom: 12px;
+            left: 8px;
+            right: 8px;
+            text-align: center;
+            color: #5eead4 !important;
+            font-size: 11px;
+            background: #111b24dd;
+            border-radius: 20px;
+            padding: 6px;
+            margin: 0;
+            pointer-events: none
+        }
 
-    Swal.fire({
-        icon: 'error',
-        title: 'Error',
-        text: err.message
-    });
+        .att-actions {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 6px;
+            margin: 8px 0 0
+        }
 
-});
+        .att-actions .btn {
+            min-height: 54px;
+            border: 0;
+            border-radius: 8px;
+            font-size: 12px;
+            font-weight: 600;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 4px;
+            background: #223342;
+            color: #fff
+        }
 
-        }, 'image/png');
-    }
+        .att-actions .btn:first-child {
+            background: #0d9488
+        }
 
-    document.getElementById('btnAbsenMasuk')
-        .addEventListener('click', () => ambilFoto('masuk'));
+        .att-actions .btn:disabled {
+            opacity: .48
+        }
 
-    document.getElementById('btnAbsenKeluar')
-        .addEventListener('click', () => ambilFoto('keluar'));
-</script>
+        .att-maintenance {
+            font-size: 11px;
+            color: #9fb0bf;
+            margin: 9px 0 0;
+            text-align: center
+        }
 
-<script>
-    document.addEventListener('DOMContentLoaded', function () {
+        .attendance-page .text-muted {
+            color: #a9bbc9 !important
+        }
 
-    document.getElementById('btnAktifkan')
-        .addEventListener('click', initPermission);
+        .attendance-page h5 {
+            font-size: 14px;
+            font-weight: 700;
+            color: #eef5fa
+        }
 
-});
-async function initPermission() {
+        .attendance-page .row>div {
+            min-width: 0
+        }
 
-    try {
+        .attendance-page .row {
+            margin: 0
+        }
 
-        const stream = await navigator.mediaDevices.getUserMedia({
-            video: true
-        });
+        .attendance-page .row>div {
+            width: 100%;
+            max-width: 100%;
+            flex: 0 0 100%;
+            padding: 0
+        }
 
-        video.srcObject = stream;
+        .attendance-page table {
+            font-size: 12px;
+            white-space: nowrap;
+            margin-bottom: 0;
+            color: #e5edf4;
+            --bs-table-bg: transparent;
+            --bs-table-color: #e5edf4;
+            --bs-table-striped-bg: #263746;
+            --bs-table-striped-color: #e5edf4
+        }
 
-        navigator.geolocation.getCurrentPosition(
-            perbaruiLokasi,
-            (err) => {
+        .attendance-page table th,
+        .attendance-page table td {
+            background: transparent !important;
+            color: #e5edf4 !important;
+            border-color: #344656 !important
+        }
 
-                Swal.fire({
-    icon: 'warning',
-    title: 'Lokasi Tidak Aktif',
-    html: `
-        <div style="text-align:left; line-height:1.8">
-            <p>
-                📍 <strong>Lokasi perangkat belum aktif.</strong>
-            </p>
+        .attendance-page .table-responsive {
+            overflow-x: auto
+        }
 
-            <p>
-                Silakan aktifkan <strong>GPS / Lokasi</strong> terlebih dahulu.
-            </p>
+        .att-history {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            border-top: 1px solid #344656;
+            padding-top: 12px;
+            margin-bottom: 12px
+        }
 
-            <hr>
+        .att-history>div:last-child {
+            text-align: right
+        }
 
-            <p><strong>Jika menggunakan Chrome Android:</strong></p>
+        .att-history small {
+            display: block;
+            color: #b5c5d3
+        }
 
-            <ol style="padding-left:20px;">
-                <li>Klik ikon 🔒 di sebelah alamat website</li>
-                <li>Pilih <strong>Izin (Permissions)</strong></li>
-                <li>Ubah <strong>Location → Allow</strong></li>
-                <li>Ubah <strong>Camera → Allow</strong></li>
-                <li>Refresh halaman</li>
-            </ol>
-        </div>
-    `
-});
+        .att-history strong {
+            font-size: 20px;
+            color: #fff
+        }
 
-            },
-            {
-                enableHighAccuracy: true,
-                timeout: 15000,
-                maximumAge: 0
+        .attendance-page .card details summary {
+            cursor: pointer;
+            font-size: 12px;
+            color: #a9bbc9;
+            padding: 5px 0
+        }
+
+        .attendance-page .card details[open] summary {
+            margin-bottom: 8px
+        }
+
+        @media(max-width:576px) {
+            .attendance-page {
+                margin: 0 auto;
+                padding: 12px;
+                border-radius: 12px
             }
-        );
 
-    } catch (err) {
+            .att-camera {
+                max-height: 53vh
+            }
 
-        Swal.fire({
-            icon: 'warning',
-            title: 'Kamera Diblokir',
-            html: `
-                Klik ikon 🔒 pada browser
+            .attendance-page .card {
+                padding: 12px !important
+            }
 
-                <br><br>
+            .attendance-page .att-camera-card {
+                padding: 0 !important
+            }
+        }
+    </style>
+    <div class="attendance-page">
+        <div class="att-brand">ATTENDANCE</div>
+        <div class="att-head">
+            <div class="att-name">Hello, {{ auth()->user()->name }}</div>
+            <div id="clock" class="att-clock"></div>
+            <div class="att-date">{{ now()->translatedFormat('l, d M') }} <span class="att-division">·
+                    {{ $divId->nama ?? '-' }}</span></div>
+        </div>
+        <div id="permissionAlert" class="alert alert-danger" style="display:none">Kamera belum siap atau izin belum diberikan.
+        </div>
+        <div class="card att-camera-card text-center">
+            <div class="att-camera">
+                <video id="camera" autoplay muted playsinline webkit-playsinline></video>
+                <div id="cameraPlaceholder" class="att-placeholder"><svg class="att-person" viewBox="0 0 100 100"
+                        aria-hidden="true">
+                        <circle cx="50" cy="29" r="22" fill="currentColor" />
+                        <path d="M10 95 Q10 58 50 58 Q90 58 90 95Z" fill="currentColor" />
+                    </svg><span id="cameraMessage">Menyiapkan kamera...</span><button type="button" id="btnAktifkan"
+                        class="btn btn-light btn-sm" hidden>Aktifkan Kamera</button></div>
+                <div class="att-frame" aria-hidden="true"></div>
+                <div id="cameraStatus" class="att-status" role="status">Menghubungkan kamera...</div>
+            </div>
+            <canvas id="snapshot" width="400" height="300" class="d-none"></canvas>
+            <div class="att-actions">
+                <button class="btn btn-success" id="btnAbsenMasuk" disabled><i class="fa fa-sign-in"
+                        aria-hidden="true"></i>Masuk</button>
+                <button class="btn btn-danger" id="btnAbsenKeluar" disabled><i class="fa fa-sign-out"
+                        aria-hidden="true"></i>Keluar</button>
+                <button class="btn btn-primary" id="btnLemburMasuk" disabled><i class="fa fa-clock-o"
+                        aria-hidden="true"></i>Lembur In</button>
+                <button class="btn btn-warning" id="btnLemburKeluar" disabled><i class="fa fa-clock-o"
+                        aria-hidden="true"></i>Lembur Out</button>
+            </div>
+            <p id="lokasi-info" class="att-maintenance">
+                {{ $locationEnabled ? 'Mendeteksi lokasi...' : 'Location feature is under maintenance.' }}</p>
+            <p id="jarak-info" class="small mb-0"></p>
 
-                Camera → Allow
-                <br>
-                Location → Allow
+        </div>
 
-                <br><br>
+        {{-- RIWAYAT ABSEN --}}
+        <div class="row">
 
-                Refresh halaman setelah mengaktifkan.
-            `
+            <div class="col-md-6">
+
+                <div class="card shadow-sm p-3">
+                    <h5 class="mb-3">Riwayat Hari Ini</h5>
+                    @php($todayAttendance = $riwayat->first())
+                    <div class="att-history">
+                        <div><small>Masuk</small><strong>{{ $todayAttendance->jam_masuk ?? '--:--' }}</strong></div>
+                        <div><small>Keluar</small><strong>{{ $todayAttendance->jam_keluar ?? '--:--' }}</strong></div>
+                    </div>
+                    <details>
+                        <summary>Detail absensi &amp; foto</summary>
+                        <div class="table-responsive">
+                            <table class="table table-striped">
+                                <thead>
+                                    <tr>
+                                        <th>Tanggal</th>
+                                        <th>Jam Masuk</th>
+                                        <th>Jam Keluar</th>
+                                        <th>Status</th>
+                                        <th>Foto Masuk</th>
+                                        <th>Foto Keluar</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    @forelse ($riwayat as $absen)
+                                        <tr>
+                                            <td>{{ $absen->tanggal }}</td>
+                                            <td>{{ $absen->jam_masuk ?? '-' }}</td>
+                                            <td>{{ $absen->jam_keluar ?? '-' }}</td>
+                                            <td>{{ $absen->keterangan ?? '-' }}</td>
+                                            @foreach ([$absen->foto, $absen->foto_keluar] as $photo)
+                                                <td>
+                                                    @if ($photo)
+                                                        <a href="{{ asset('storage/' . $photo) }}" target="_blank"
+                                                            rel="noopener"><img src="{{ asset('storage/' . $photo) }}"
+                                                                width="64" alt="Foto absen"
+                                                                style="border-radius:5px"></a>
+                                                    @else
+                                                        -
+                                                    @endif
+                                                </td>
+                                            @endforeach
+                                        </tr>
+                                    @empty
+                                        <tr>
+                                            <td colspan="6" class="text-center text-muted">Belum ada data absen hari ini
+                                            </td>
+                                        </tr>
+                                    @endforelse
+                                </tbody>
+                            </table>
+                        </div>
+                    </details>
+                </div>
+            </div>
+
+            <!-- RIWAYAT LEMBUR -->
+            <div class="col-md-6">
+
+                <div class="card shadow-sm p-3">
+
+                    <h5>Riwayat Lembur Hari Ini</h5>
+
+                    <div class="table-responsive">
+                        <table class="table table-striped">
+
+                            <thead>
+                                <tr>
+                                    <th>Tanggal</th>
+                                    <th>Masuk</th>
+                                    <th>Keluar</th>
+                                    <th>Status</th>
+                                </tr>
+                            </thead>
+
+                            <tbody>
+
+                                @forelse($riwayatLembur as $item)
+                                    <tr>
+
+                                        <td>{{ $item->tanggal }}</td>
+
+                                        <td>{{ $item->jam_masuk }}</td>
+
+                                        <td>{{ $item->jam_keluar ?? '-' }}</td>
+
+                                        <td>
+                                            @if ($item->validate)
+                                                <span class="label success">
+                                                    Valid
+                                                </span>
+                                            @else
+                                                <span class="label warning">
+                                                    Pending
+                                                </span>
+                                            @endif
+                                        </td>
+
+                                    </tr>
+
+                                @empty
+
+                                    <tr>
+                                        <td colspan="4" class="text-center">
+                                            Belum ada lembur hari ini
+                                        </td>
+                                    </tr>
+                                @endforelse
+
+                            </tbody>
+
+                        </table>
+                    </div>
+
+                </div>
+
+            </div>
+
+        </div>
+    </div>
+    <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+    <script>
+        const sudahKeluar = {{ $riwayat->whereNotNull('jam_keluar')->count() ? 'true' : 'false' }};
+        // ================= QC JOGJA =================
+        // 180 utnuk pa rohmad jogja
+        const isQcJogja = {{ auth()->user()->id == 182 ? 'true' : 'false' }};
+        console.log(isQcJogja)
+        // ================= JAM REALTIME =================
+        function updateClock() {
+            const now = new Date();
+            const time = now.toLocaleTimeString('id-ID', {
+                hour12: false
+            });
+            document.getElementById('clock').textContent = time;
+        }
+        setInterval(updateClock, 1000);
+        updateClock();
+
+        // ================= AKTIFKAN KAMERA =================
+        const video = document.getElementById('camera');
+        const canvas = document.getElementById('snapshot');
+        const context = canvas.getContext('2d');
+
+
+        // ================= DATA KANTOR =================
+        const locationEnabled = @json($locationEnabled);
+        const kantorLat = @json($officeLat);
+        const kantorLng = @json($officeLng);
+        const maxRadius = @json($radius); // meter
+
+        // ================= DETEKSI LOKASI =================
+        let latitude = null,
+            longitude = null;
+
+        function hitungJarak(lat1, lon1, lat2, lon2) {
+            const R = 6371;
+            const dLat = (lat2 - lat1) * Math.PI / 180;
+            const dLon = (lon2 - lon1) * Math.PI / 180;
+            const a = Math.sin(dLat / 2) ** 2 +
+                Math.cos(lat1 * Math.PI / 180) *
+                Math.cos(lat2 * Math.PI / 180) *
+                Math.sin(dLon / 2) ** 2;
+            const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+            return R * c;
+        }
+
+        function perbaruiLokasi(pos) {
+            latitude = pos.coords.latitude;
+            longitude = pos.coords.longitude;
+
+            const jarakKm = hitungJarak(latitude, longitude, kantorLat, kantorLng);
+            const jarakMeter = jarakKm * 1000;
+            const jarakBulatan = Math.round(jarakMeter);
+
+            document.getElementById('lokasi-info').textContent =
+                `Koordinat: ${latitude.toFixed(5)}, ${longitude.toFixed(5)}`;
+
+            /*
+            ================= QC JOGJA =================
+            */
+            if (isQcJogja) {
+
+                document.getElementById('jarak-info').classList.remove('text-danger');
+                document.getElementById('jarak-info').classList.add('text-primary');
+
+                document.getElementById('jarak-info').textContent =
+                    `Hy QC jogja anda berada di jarak ${jarakBulatan} meter`;
+
+                enableCameraButtons();
+
+                return;
+            }
+
+            /*
+            ================= USER NORMAL =================
+            */
+            document.getElementById('jarak-info').textContent =
+                `Jarak dari kantor: ${jarakKm.toFixed(2)} km`;
+
+            if (jarakMeter <= maxRadius) {
+
+                document.getElementById('jarak-info').classList.remove('text-danger');
+                document.getElementById('jarak-info').classList.add('text-success');
+
+                enableCameraButtons();
+
+            } else {
+
+                document.getElementById('jarak-info').classList.remove('text-success');
+                document.getElementById('jarak-info').classList.add('text-danger');
+
+                document.getElementById('jarak-info').textContent +=
+                    ' (Terlalu jauh dari kantor)';
+
+                document.getElementById('btnAbsenMasuk').disabled = true;
+                document.getElementById('btnAbsenKeluar').disabled = true;
+            }
+        }
+
+        function gagalLokasi(err) {
+            document.getElementById('lokasi-info').textContent =
+                'Lokasi tidak dapat dideteksi: ' + err.message;
+            document.getElementById('jarak-info').textContent = '';
+        }
+
+        // ================= KIRIM ABSEN =================
+        // Non-blocking attendance notifications (SweetAlert2 toast mode).
+        function attendanceToast(options, message, icon) {
+            const opts = typeof options === 'string' ?
+                {
+                    title: options,
+                    text: message,
+                    icon: icon
+                } :
+                options;
+            return Swal.fire({
+                ...opts,
+                toast: true,
+                position: 'top-end',
+                width: 'min(360px, 92vw)',
+                showConfirmButton: false,
+                showCloseButton: true,
+                timer: opts.icon === 'success' ? 2000 : opts.icon === 'warning' ? 4000 : 5000,
+                timerProgressBar: true
+            });
+        }
+
+        function cameraReady() {
+            return video.srcObject && video.readyState >= 2 && video.videoWidth > 0;
+        }
+
+        function enableCameraButtons() {
+            if (!cameraReady()) return;
+            ['btnAbsenMasuk', 'btnAbsenKeluar', 'btnLemburMasuk', 'btnLemburKeluar'].forEach(id => document.getElementById(
+                id).disabled = false);
+        }
+
+        function preparePhoto() {
+            if (!cameraReady()) {
+                attendanceToast('Kamera belum siap', 'Aktifkan kamera terlebih dahulu.', 'warning');
+                return false;
+            }
+            canvas.width = Math.min(video.videoWidth, 800);
+            canvas.height = Math.round(canvas.width * video.videoHeight / video.videoWidth);
+            return true;
+        }
+
+        function ambilFoto(status) {
+            if (!preparePhoto()) return;
+
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+
+            canvas.toBlob(blob => {
+                if (!blob || !blob.size) {
+                    attendanceToast("Foto gagal", "Silakan ulangi pengambilan foto.", "error");
+                    return;
+                }
+
+                const formData = new FormData();
+                formData.append('status', status);
+                formData.append('foto', blob, 'absen.png');
+                if (locationEnabled) {
+                    formData.append('latitude', latitude);
+                    formData.append('longitude', longitude);
+                }
+
+                fetch('{{ route('absen.storeAbsen') }}', {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                        },
+                        body: formData
+                    })
+                    .then(async res => {
+
+                        const data = await res.json();
+
+                        // ================= 403 =================
+                        if (res.status === 403) {
+                            attendanceToast({
+                                icon: 'warning',
+                                title: 'Tidak Diizinkan',
+                                text: data.message
+                            });
+                            return;
+                        }
+
+                        // ================= ERROR LAIN =================
+                        if (!res.ok || data.success !== true) {
+                            throw new Error(data.message || 'Terjadi kesalahan');
+                        }
+
+                        return data;
+                    })
+                    .then(data => {
+
+                        if (!data) return;
+
+                        attendanceToast({
+                            icon: 'success',
+                            title: 'Berhasil',
+                            text: data.message,
+                            timer: 2000,
+                            showConfirmButton: false
+                        }).then(() => location.reload());
+
+                    })
+                    .catch(err => {
+
+                        attendanceToast({
+                            icon: 'error',
+                            title: 'Error',
+                            text: err.message
+                        });
+
+                    });
+
+            }, 'image/png');
+        }
+
+        document.getElementById('btnAbsenMasuk')
+            .addEventListener('click', () => ambilFoto('masuk'));
+
+        document.getElementById('btnAbsenKeluar')
+            .addEventListener('click', () => ambilFoto('keluar'));
+    </script>
+
+    <script>
+        let cameraStarting = false;
+        const retryCamera = document.getElementById('btnAktifkan');
+        retryCamera.addEventListener('click', initPermission);
+        async function initPermission() {
+            if (cameraStarting || cameraReady()) return;
+            cameraStarting = true;
+            const placeholder = document.getElementById('cameraPlaceholder');
+            const message = document.getElementById('cameraMessage');
+            const status = document.getElementById('cameraStatus');
+            placeholder.hidden = false;
+            retryCamera.hidden = true;
+            message.textContent = 'Menyiapkan kamera...';
+            try {
+                if (!navigator.mediaDevices?.getUserMedia) throw new Error(
+                    'Kamera membutuhkan HTTPS dan browser yang mendukung.');
+                if (video.srcObject) video.srcObject.getTracks().forEach(track => track.stop());
+                video.muted = true;
+                video.srcObject = await navigator.mediaDevices.getUserMedia({
+                    video: {
+                        facingMode: 'user'
+                    },
+                    audio: false
+                });
+                await video.play();
+                if (!cameraReady()) await new Promise((resolve, reject) => {
+                    const timer = setTimeout(() => {
+                        video.removeEventListener('loadeddata', ready);
+                        reject(new Error('Kamera belum siap'));
+                    }, 10000);
+
+                    function ready() {
+                        clearTimeout(timer);
+                        resolve();
+                    }
+                    video.addEventListener('loadeddata', ready, {
+                        once: true
+                    });
+                    if (cameraReady()) {
+                        video.removeEventListener('loadeddata', ready);
+                        ready();
+                    }
+                });
+                if (!cameraReady()) throw new Error('Kamera belum siap');
+                placeholder.hidden = true;
+                status.textContent = '● Kamera aktif — siap mengambil foto';
+                status.style.color = '#15803d';
+                if (!locationEnabled) enableCameraButtons();
+                else navigator.geolocation.getCurrentPosition(perbaruiLokasi, gagalLokasi, {
+                    enableHighAccuracy: true,
+                    timeout: 15000,
+                    maximumAge: 0
+                });
+            } catch (err) {
+                if (video.srcObject) video.srcObject.getTracks().forEach(track => track.stop());
+                video.srcObject = null;
+                message.textContent = 'Izinkan kamera untuk melanjutkan absensi.';
+                status.textContent = 'Kamera belum aktif. Periksa izin kamera browser dan HTTPS.';
+                retryCamera.hidden = false;
+            } finally {
+                cameraStarting = false;
+            }
+        }
+        if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', initPermission, {
+            once: true
         });
+        else initPermission();
+        document
+            .getElementById('btnLemburMasuk')
+            .addEventListener('click', () => {
 
-    }
-}
-    document
-.getElementById('btnLemburMasuk')
-.addEventListener('click', () => {
+                if (!sudahKeluar) {
 
-    if (!sudahKeluar) {
+                    attendanceToast({
+                        icon: 'warning',
+                        title: 'Belum Checkout',
+                        text: 'Silahkan checkout absen terlebih dahulu sebelum masuk lembur'
+                    });
 
-        Swal.fire({
-            icon:'warning',
-            title:'Belum Checkout',
-            text:'Silahkan checkout absen terlebih dahulu sebelum masuk lembur'
-        });
+                    return;
+                }
 
-        return;
-    }
+                ambilFotoLembur('masuk');
+            });
 
-    ambilFotoLembur('masuk');
-});
-    function ambilFotoLembur(status) {
+        function ambilFotoLembur(status) {
+            if (!preparePhoto()) return;
 
-    context.drawImage(video, 0, 0, canvas.width, canvas.height);
+            context.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-    canvas.toBlob(blob => {
+            canvas.toBlob(blob => {
+                if (!blob || !blob.size) {
+                    attendanceToast("Foto gagal", "Silakan ulangi pengambilan foto.", "error");
+                    return;
+                }
 
-        const formData = new FormData();
+                const formData = new FormData();
 
-        formData.append('status', status);
-        formData.append('foto', blob, 'lembur.png');
-        formData.append('latitude', latitude);
-        formData.append('longitude', longitude);
+                formData.append('status', status);
+                formData.append('foto', blob, 'lembur.png');
+                if (locationEnabled) {
+                    formData.append('latitude', latitude);
+                    formData.append('longitude', longitude);
+                }
 
-        fetch('{{ route("lembur.store") }}', {
-            method: 'POST',
-            headers: {
-                'X-CSRF-TOKEN': '{{ csrf_token() }}'
-            },
-            body: formData
-        })
-        .then(res => res.json())
-        .then(data => {
+                fetch('{{ route('lembur.store') }}', {
+                        method: 'POST',
+                        headers: {
+                            'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                        },
+                        body: formData
+                    })
+                    .then(async res => {
+                        const data = await res.json();
+                        if (!res.ok || !data.success) throw new Error(data.message ||
+                            "Gagal menyimpan lembur");
+                        return data;
+                    })
+                    .then(data => {
 
-            Swal.fire({
-                icon:'success',
-                title:'Berhasil',
-                text:data.message
-            }).then(() => location.reload());
+                        attendanceToast({
+                            icon: 'success',
+                            title: 'Berhasil',
+                            text: data.message
+                        }).then(() => location.reload());
 
-        });
+                    }).catch(err => attendanceToast('Error', err.message, 'error'));
 
-    }, 'image/png');
-}
+            }, 'image/png');
+        }
 
-function gagalLokasi(err) {
-
-    document.getElementById('permissionAlert')
-        .style.display = 'block';
-
-    Swal.fire({
-        icon: 'warning',
-        title: 'GPS Tidak Aktif',
-        text: 'Silahkan aktifkan lokasi pada perangkat Anda'
-    });
-
-    document.getElementById('lokasi-info').textContent =
-        err.message;
-}
-document.addEventListener('DOMContentLoaded', () => {
-    checkPermissions();
-});
-
+        document.getElementById('btnLemburKeluar').addEventListener('click', () => ambilFotoLembur('keluar'));
     </script>
 @endsection
