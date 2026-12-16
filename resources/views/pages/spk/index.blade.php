@@ -6992,7 +6992,7 @@
                 .reduce((sum, row) => sum + (Number(row.dataset.allocatedAmount) || 0), 0);
             let bahanBersih = Math.max(0, totalBahan - totalReturnBahan);
             let grandTotalSetelahPpn = grandTotal + totalPpn;
-            let sisaPelunasan = grandTotalSetelahPpn - totalDp - bahanBersih - totalKasbon - totalPelunasan - totalAngsuran;
+            let sisaPelunasan = grandTotalSetelahPpn - totalDp - bahanBersih - totalKasbon - totalPelunasan - totalAngsuran - totalAllocatedFinance;
 
             let summary = `
                 <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
@@ -7034,12 +7034,18 @@
                 summary +=
                     `<div style="display:flex;justify-content:space-between;color:#0891b2;"><span>Allocated Finance (belum transfer):</span><b>Rp ${formatRupiah(totalAllocatedFinance)}</b></div>`;
             }
+            const isLunas = grandTotalSetelahPpn > 0 && Math.abs(sisaPelunasan) < 0.01;
+            if (isLunas) {
+                summary += `<div style="margin-top:8px; padding:6px 10px; border-radius:4px; background:#f0fdf4; border:1px solid #bbf7d0; display:flex; justify-content:space-between; align-items:center; color:#15803d; font-weight:700;"><span>\u2713 LUNAS</span><span>Rp 0</span></div>`;
+            } else {
             summary += `
                 <div style="margin-top:8px; padding:6px 10px; border-radius:4px; background:#fff0f0; border:1px solid #fecaca; display:flex; justify-content:space-between; align-items:center;">
                     <span style="font-weight:700; color:#dc2626; font-size:11px;">⚠ Sisa Pelunasan :</span>
                     <span style="font-weight:700; color:#dc2626; font-size:12px;">Rp ${formatRupiah(sisaPelunasan)}</span>
                 </div>
             `;
+
+            }
 
             const container = document.getElementById('paymentSummary');
             if (container) container.innerHTML = summary;

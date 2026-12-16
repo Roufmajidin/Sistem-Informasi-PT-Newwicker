@@ -8263,7 +8263,18 @@ class SpkController extends Controller
                             'finance_followup' => collect($spkData['payments'] ?? [])->where('finance_parent', $request->payment_id)->sum('amount'),
                             'finance_allocated' => collect($spkData['finance_pending_allocations'] ?? [])->where('parent', $request->payment_id)->sum('amount') + collect($spkData['payments'] ?? [])->where('finance_parent', $request->payment_id)->where('finance_status','allocated')->sum('allocated_amount'),
                             'finance_ids' => collect($spkData['finance_pending_allocations'] ?? [])->where('parent', $request->payment_id)->pluck('finance_pengajuan_id')->merge(collect($spkData['payments'] ?? [])->where('finance_parent', $request->payment_id)->pluck('finance_pengajuan_id')->filter())->merge(DB::table('finance_spk_sources')->where('spk_id', $request->spk_id)->where('payment_id', $request->payment_id)->pluck('finance_pengajuan_id'))->unique()->values()->all(),
+                            'finance_breakdown' => collect($spkData['finance_pending_allocations'] ?? [])
+                                ->where('parent', $request->payment_id)
+                                ->map(fn($p) => ['id' => $p['finance_pengajuan_id'] ?? null, 'allocated' => (float) ($p['amount'] ?? 0), 'transferred' => 0])
+                                ->concat(collect($spkData['payments'] ?? [])->where('finance_parent', $request->payment_id)
+                                    ->map(fn($p) => ['id' => $p['finance_pengajuan_id'] ?? null,
+                                        'allocated' => ($p['finance_status'] ?? null) === 'allocated' ? (float) ($p['allocated_amount'] ?? 0) : 0,
+                                        'transferred' => ($p['finance_status'] ?? null) !== 'allocated' ? (float) ($p['amount'] ?? 0) : 0]))
+                                ->filter(fn($p) => !empty($p['id']))->groupBy('id')
+                                ->map(fn($rows) => ['allocated' => $rows->sum('allocated'), 'transferred' => $rows->sum('transferred')])->all(),
                             'finance_history' => collect($spkData['payments'] ?? [])->where('finance_parent', $request->payment_id)->filter(fn($p) => ($p['finance_status'] ?? null) !== 'allocated')->values()->all(),
+                            'history_recon_approved' => !empty($payment['finance_approved']),
+                            'history_recon_date' => $payment['finance_approved_at'] ?? null,
                             'recon_hold' => (bool) ($payment['recon_hold'] ?? false),
                             'recon_amount' => !empty($payment['recon_hold']) ? 0 : ((float) ($payment['adjustment'] ?? 0) > 0 ? (float) $payment['adjustment'] : (float) ($payment['amount'] ?? 0)),
                             'payment_amount' =>

@@ -32,7 +32,7 @@
     });
     function refreshPendingRecon(){
         const totals={}; let count=0;
-        $('#pending-recon-body tr').each(function(){const d=this.dataset, remaining=Math.max(0,Number(d.original)-Number(d.recon)); const t=totals[d.reconDraft] ||= [0,0]; t[d.hold==='1'?0:1]+=remaining; if(remaining>0) { count++; $(this).find(".pending-recon-no").text(count); }});
+        $('#pending-recon-body tr').each(function(){const d=this.dataset, remaining=Math.max(0,Number(d.original)-Number(d.recon)); const t=totals[d.reconDraft] ||= [0,0]; t[d.hold==='1'?0:1]+=remaining; $(this).toggle(remaining>0); if(remaining>0) { count++; $(this).find(".pending-recon-no").text(count); }});
         $('.draft-row').each(function(){const t=totals[this.dataset.id]||[0,0]; $(this).find('.pending-pay').text(t[0].toLocaleString('id-ID')); $(this).find('.partial-pay').text(t[1].toLocaleString('id-ID'));});
         $('#pending-recon-empty').toggle(count===0);
     }
