@@ -893,11 +893,17 @@ class KpiController extends Controller
         $this->range($r);
         $submission = DB::table('kpi_submissions')->where($this->submissionKey($userId, $start, $end))->first();
         $canEdit = (!$submission || $this->canEditSubmission($r, $submission)) && !$r->boolean("readonly");
+        $canEditMonthly = !$submission || $this->canEditSubmission($r, $submission);
         $roles = $this->submissionRoles($userId);
         $reviewNames = User::whereIn('id', array_values($roles))->pluck('name', 'id');
         $reviews = $submission ? DB::table('kpi_submission_reviews')->where('submission_id', $submission->id)->get()->keyBy('role') : collect();
         $kpis = Kpi::active()->where('user_id', $userId)->with('activeItems')->orderBy('sort_order')->get();
         $results = KpiResult::where('user_id', $userId)->whereDate('period_start', $start)->whereDate('period_end', $end)->get()->keyBy('kpi_item_id');
+        // Legacy assessments without a submission must retain their original evaluator.
+        if (!$submission) {
+            $owners = $results->pluck('evaluated_by')->filter()->unique()->values();
+            $canEditMonthly = $owners->isEmpty() || ($owners->count() === 1 && (int) $owners[0] === (int) $r->user()->id);
+        }
         $monthlyKey = ['user_id' => $userId, 'period_start' => $start, 'period_end' => $end];
         $monthly = \Illuminate\Support\Facades\Schema::hasTable('kpi_monthly_reviews') ? DB::table('kpi_monthly_reviews')->where($monthlyKey)->first() : null;
         $monthlyData = json_decode($monthly->data ?? '{}', true) ?: [];
@@ -923,7 +929,7 @@ class KpiController extends Controller
             return \Illuminate\Support\Facades\Storage::disk('local')->download($file['path'], $file['name'], ['X-Content-Type-Options' => 'nosniff']);
         }
         $sources = $kpis->flatMap(fn($kpi) => $kpi->activeItems)->mapWithKeys(fn($item) => [$item->id => $this->source($item)])->all();
-        return view('pages.kpi.detail', compact('employee', 'kpis', 'results', 'start', 'end', 'sources', 'groupEvidence', 'monthlyData', 'canVerify', 'submission', 'canEdit', 'roles', 'reviewNames', 'reviews'));
+        return view('pages.kpi.detail', compact('employee', 'kpis', 'results', 'start', 'end', 'sources', 'groupEvidence', 'monthlyData', 'canVerify', 'submission', 'canEdit', 'canEditMonthly', 'roles', 'reviewNames', 'reviews'));
     }
     public function getMom(Request $request)
     {
@@ -1413,7 +1419,19 @@ class KpiController extends Controller
                 DB::table('kpi_submissions')->where('id', $sub->id)->update(['status' => 'submitted', 'updated_at' => now()]);
                 return response()->json(['success' => true]);
             }
-            $response = $this->persistDraft($r, $userId);
+            $monthlyWritten = [];
+            try {
+                if ($r->boolean('save_monthly_with_draft')) {
+                    $monthlyRequest = clone $r;
+                    $monthlyRequest->merge(['monthly_action' => 'save']);
+                    $this->saveMonthly($monthlyRequest, $userId, $s, $e, $monthlyWritten);
+                }
+                $response = $this->persistDraft($r, $userId);
+            } catch (\Throwable $ex) {
+                foreach ($monthlyWritten as $path)
+                    \Illuminate\Support\Facades\Storage::disk('local')->delete($path);
+                throw $ex;
+            }
             $score = KpiResult::where('user_id', $userId)->whereDate('period_start', $s)->whereDate('period_end', $e)->avg('percentage');
             DB::table('kpi_submissions')->where('id', $sub->id)->update(['score' => $score, 'updated_at' => now()]);
             return $response;
@@ -1421,8 +1439,7 @@ class KpiController extends Controller
     }
     private function persistDraft(Request $r, $userId)
     {
-        [$s, $e] = $this->range($r);
-        User::findOrFail($userId);
+        [$s, $e] = $this->range($r); // Employee already locked and validated by saveDraft().
         if ($r->filled("monthly_action"))
             return $this->saveMonthly($r, $userId, $s, $e);
         if ($r->has('payload')) {
@@ -1435,10 +1452,16 @@ class KpiController extends Controller
         $written = [];
         try {
             DB::transaction(function () use ($v, $userId, $s, $e, $r, &$written, $groups) {
+                // Batch-load authorized checkpoints and existing results once per save.
+                $ids = array_column($v['items'], 'id');
+                $items = KpiItem::with('kpi')->whereIn('id', $ids)->where('is_active', true)->whereHas('kpi', fn($q) => $q->where('user_id', $userId)->where('is_active', true))->get()->keyBy('id');
+                abort_unless($items->count() === count($ids), 404);
+                $existingResults = KpiResult::where('user_id', $userId)->where('period_start', $s->toDateString())->where('period_end', $e->toDateString())->whereIn('kpi_item_id', $ids)->get()->keyBy('kpi_item_id');
+                $snapshots = [];
                 foreach ($v['items'] as $row) {
-                    $item = KpiItem::with('kpi')->whereKey($row['id'])->where('is_active', true)->whereHas('kpi', fn($q) => $q->where('user_id', $userId)->where('is_active', true))->firstOrFail();
+                    $item = $items->get($row['id']);
                     $key = ['kpi_item_id' => $item->id, 'user_id' => $userId, 'period_start' => $s->toDateString(), 'period_end' => $e->toDateString()];
-                    $result = KpiResult::firstOrNew($key);
+                    $result = $existingResults->get($item->id) ?? new KpiResult($key);
                     abort_if($result->exists && $result->status !== 'draft', 409, 'Result is locked');
                     $source = $this->source($item);
                     $snapshot = null;
@@ -1446,7 +1469,8 @@ class KpiController extends Controller
                     $override = $item->measurement_type === 'automatic' && !$this->isManualWeekly($item) && !empty($row['manual_override']);
                     if (in_array($source, ['mom', 'harga', 'cad', 'bom', 'pps', 'spk', 'sm'], true)) {
                         $req = Request::create('/', 'GET', ['start_date' => $s->toDateString(), 'end_date' => $e->toDateString(), 'target' => $item->target > 0 ? $item->target : 4]);
-                        $snapshot = (match ($source) { 'mom' => $this->getMom($req), 'harga' => $this->getPengajuanHarga($req), default => $this->getWorkReady($req, $source)})->getData(true);
+                        $snapshotKey = $source . '|' . (string) ($item->target > 0 ? $item->target : 4);
+                        $snapshot = $snapshots[$snapshotKey] ??= (match ($source) { 'mom' => $this->getMom($req), 'harga' => $this->getPengajuanHarga($req), default => $this->getWorkReady($req, $source)})->getData(true);
                         if (!$override)
                             $score = $snapshot['percentage'];
                     } elseif ($item->measurement_type === 'automatic' && !$this->isManualWeekly($item) && !$override) {
@@ -1493,7 +1517,7 @@ class KpiController extends Controller
     {
         return in_array(strtolower(trim((string) $r->user()?->email)), ['info@newwicker.com', 'info@newwicker.id'], true);
     }
-    private function saveMonthly(Request $r, $userId, Date $s, Date $e)
+    private function saveMonthly(Request $r, $userId, Date $s, Date $e, array &$written = [])
     {
         abort_unless($r->user(), 403);
         $v = $r->validate(['monthly_action' => 'required|in:save,verify', 'item' => 'nullable|in:containers,weekly,major', 'review_date' => 'nullable|date_format:Y-m-d', 'prepared_by' => 'nullable|string|max:255', 'reviewed_with' => 'nullable|string|max:255', 'monthly_rows' => 'nullable|array:containers,weekly,major', 'monthly_rows.containers.result' => 'nullable|integer|min:0|max:100000', 'monthly_rows.weekly.result' => 'nullable|integer|min:0|max:4', 'monthly_rows.major.result' => 'nullable|in:yes,no', 'monthly_rows.*.remark' => 'nullable|string|max:20000', 'monthly_rows.*.files' => 'nullable|array|max:3', 'monthly_rows.*.files.*' => 'file|max:5120|mimes:jpg,jpeg,png,webp,pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv']);

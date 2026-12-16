@@ -524,6 +524,45 @@
         #kpiPage #kpiZoomTable tr[data-id] {
             scroll-margin-top: 110px
         }
+
+        #kpiWait {
+            position: fixed;
+            inset: 0;
+            z-index: 2147483000;
+            background: rgba(248, 250, 252, .76);
+            display: grid;
+            place-items: center
+        }
+
+        #kpiWait[hidden] {
+            display: none !important
+        }
+
+        #kpiWait .wait-card {
+            background: white;
+            border: 1px solid #e2e8f0;
+            border-radius: 14px;
+            padding: 24px 38px;
+            text-align: center;
+            box-shadow: 0 12px 40px #20365b18;
+            color: #334155
+        }
+
+        #kpiWait .wait-ring {
+            width: 34px;
+            height: 34px;
+            border: 3px solid #e2e8f0;
+            border-top-color: #2563eb;
+            border-radius: 50%;
+            margin: 0 auto 12px;
+            animation: kpiWaitSpin .8s linear infinite
+        }
+
+        @keyframes kpiWaitSpin {
+            to {
+                transform: rotate(360deg)
+            }
+        }
     </style>
     <div id="kpiPage" class="container-fluid py-3">
         <div class="kpi-top">
@@ -563,6 +602,11 @@
                     aria-label="Zoom in" title="Zoom in">+</button><button type="button" id="kpiZoomReset"
                     class="zoom-reset" title="Reset zoom">Reset</button></div>
         </form>
+        <div id="kpiWait" hidden role="status" aria-live="polite">
+            <div class="wait-card">
+                <div class="wait-ring"></div>Please wait
+            </div>
+        </div>
         <div id="notice" role="status"></div>
         <nav class="kpi-tabs" aria-label="KPI sections"><button type="button" id="reviewTab" aria-selected="true"
                 aria-controls="reviewPanel">Dashboard</button><button type="button" id="assessmentTab"
@@ -622,7 +666,7 @@
                                     <td>{{ $auto ? 'Otomatis by ERP' : 'Percentage' }}</td>
                                     <td class="qty">{{ $auto ? '—' : 'Manual' }}</td>
                                     <td><button type="button"
-                                            class="ev">{{ $auto ? 'ERP Evidence' : ($result->evidence['description'] ?? '' ?: 'Isi evidence') }}</button>
+                                            class="ev">{{ $auto ? 'ERP Evidence' : (trim((string) ($result->evidence['description'] ?? '')) !== '' ? 'View Evidence' : 'Empty Evidence') }}</button>
                                     </td>
                                     <td>
                                         <div class="score-wrap"><input class="score" type="number" min="0"
@@ -977,15 +1021,48 @@
                 document.getElementById('reviewPanel').hidden = !review;
                 document.getElementById('kpiAssessmentHeader').hidden = review;
             }
-            assessmentTab.onclick = () => switchKpiTab(false);
-            reviewTab.onclick = () => switchKpiTab(true);
+            const waitBox = document.getElementById('kpiWait');
+
+            function showWait() {
+                waitBox.hidden = false;
+            }
+
+            function hideWait() {
+                waitBox.hidden = true;
+            }
+
+            function paintWait() {
+                showWait();
+                return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+            }
+
+            function tabWait(review) {
+                paintWait().then(() => {
+                    try {
+                        switchKpiTab(review);
+                    } finally {
+                        hideWait();
+                    }
+                });
+            }
+            assessmentTab.onclick = () => tabWait(false);
+            reviewTab.onclick = () => tabWait(true);
             switchKpiTab(true);
+            window.addEventListener('pageshow', hideWait);
+            window.addEventListener('pagehide', hideWait);
+            document.getElementById('kpiAssessmentHeader').addEventListener('submit', showWait);
+            page.addEventListener('click', e => {
+                const a = e.target.closest('a');
+                if (a && a.classList.contains('kpi-list-link') && !e.ctrlKey && !e.metaKey && !e.shiftKey && e
+                    .button === 0) showWait();
+            });
             // Navigate to the selected KPI group without reloading or changing scores.
             document.getElementById('groupScores').addEventListener('click', e => {
                 const button = e.target.closest('.kpi-go-detail');
                 if (!button) return;
                 const row = rows.find(r => r.dataset.groupId === button.dataset.group);
                 if (!row) return;
+                showWait();
                 switchKpiTab(false);
                 requestAnimationFrame(() => requestAnimationFrame(() => {
                     selectKpiRow(row);
@@ -994,6 +1071,7 @@
                         block: 'start',
                         inline: 'nearest'
                     });
+                    hideWait();
                 }));
             });
 
@@ -1074,6 +1152,7 @@
                 renderGroupScores();
             }
             const inflight = new Map();
+            const evidenceRequests = new Map();
 
             function load(row) {
                 const id = row.dataset.id;
@@ -1081,8 +1160,6 @@
                 const btn = row.querySelector('.ev');
                 btn.innerHTML = '<span class="spin" aria-hidden="true"></span>Memuat data…';
                 btn.setAttribute('aria-busy', 'true');
-                if (<?= \Illuminate\Support\Js::from($canEdit)->toHtml() ?> && row.dataset.override !== '1') row
-                    .querySelector('.score').value = '';
                 average();
                 const task = fetchEvidence(row).catch(e => {
                     btn.textContent = 'ERP error • Retry';
@@ -1103,19 +1180,26 @@
                     ...range,
                     target: row.dataset.target
                 }).forEach(([k, v]) => url.searchParams.set(k, v));
-                const response = await fetch(url, {
-                    headers: {
-                        Accept: 'application/json'
-                    }
-                });
-                if (!response.ok) throw Error('HTTP ' + response.status);
-                const data = await response.json();
+                const requestKey = url.toString();
+                if (!evidenceRequests.has(requestKey)) {
+                    const task = fetch(url, {
+                        headers: {
+                            Accept: 'application/json'
+                        }
+                    }).then(response => {
+                        if (!response.ok) throw Error('HTTP ' + response.status);
+                        return response.json();
+                    }).finally(() => evidenceRequests.delete(requestKey));
+                    evidenceRequests.set(requestKey, task);
+                }
+                const data = await evidenceRequests.get(requestKey);
                 if (seq !== generation) return null;
                 cache.set(row.dataset.id, data);
                 row.querySelector('.qty').textContent = ['cad', 'bom', 'spk', 'sm'].includes(source) ? data.actual +
                     ' / ' + data.total : data.total;
-                if (<?= \Illuminate\Support\Js::from($canEdit)->toHtml() ?> && row.dataset.override !== '1') row
-                    .querySelector('.score').value = data.percentage ?? '';
+                if (<?= \Illuminate\Support\Js::from(
+        $canEdit,
+    )->toHtml() ?> && row.dataset.override !== '1') row.querySelector('.score').value = data.percentage ?? '';
                 refreshOverride(row);
                 row.querySelector('.ev').textContent = data.total + ' records • View evidence';
                 average();
@@ -1299,9 +1383,6 @@
                 });
                 if (urls[row.dataset.source]) load(row).catch(() => {
                     row.querySelector('.ev').textContent = 'ERP error • Retry';
-                    if (<?= \Illuminate\Support\Js::from(
-        $canEdit,
-    )->toHtml() ?> && row.dataset.override !== '1') row.querySelector('.score').value = '';
                     average();
                 });
                 row.querySelector('.ev').addEventListener('click', async () => {
@@ -1497,7 +1578,8 @@
             document.getElementById('applyEvidence').onclick = () => {
                 if (active) {
                     active.dataset.evidence = desc.value;
-                    active.querySelector('.ev').textContent = desc.value || 'Isi evidence';
+                    active.querySelector('.ev').textContent = desc.value.trim() ? 'View Evidence' :
+                    'Empty Evidence';
                 }
                 dialog.close();
             };
@@ -1557,12 +1639,14 @@
                     return;
                 const b = mf.querySelector('[type=submit]');
                 b.disabled = true;
+                await paintWait();
                 try {
                     await monthlySend('save');
                 } catch (e) {
                     mn.textContent = e.message;
                 } finally {
                     b.disabled = false;
+                    hideWait();
                 }
             };
             mf.querySelectorAll('.monthly-verify').forEach(b => b.onclick = async () => {
@@ -1574,12 +1658,14 @@
                         'Are you sure? Verify this monthly result and reload? Unsaved KPI checkpoint changes will be lost.'
                         )) return;
                 b.disabled = true;
+                await paintWait();
                 try {
                     await monthlySend('verify', b.closest('[data-monthly]').dataset.monthly);
                 } catch (e) {
                     mn.textContent = e.message;
                 } finally {
                     b.disabled = false;
+                    hideWait();
                 }
             });
             document.getElementById('saveKpi').onclick = async function() {
@@ -1591,9 +1677,15 @@
                     notice.textContent = 'Percentage harus 0–100.';
                     return;
                 }
+                if (canEditMonthly && !mf.reportValidity()) return;
                 this.disabled = true;
+                await paintWait();
                 try {
                     const form = new FormData();
+                    if (canEditMonthly) {
+                        for (const [k, v] of new FormData(mf)) form.append(k, v);
+                        form.append('save_monthly_with_draft', '1');
+                    }
                     Object.entries(range).forEach(([k, v]) => form.append(k, v));
                     rows.forEach((r, i) => {
                         const values = {
@@ -1632,7 +1724,7 @@
                     location.reload();
                 } catch (e) {
                     notice.textContent = e.message;
-                } finally {
+                    hideWait();
                     this.disabled = false;
                 }
             };
@@ -1645,6 +1737,7 @@
                 }
                 if (!confirm(action === 'sign' ? 'Are you sure you want to approve this KPI assessment?' :
                         'Are you sure? Save all changes before continuing.')) return;
+                await paintWait();
                 try {
                     const f = new FormData();
                     Object.entries(range).forEach(([k, v]) => f.append(k, v));
@@ -1664,13 +1757,24 @@
                     if (!res.ok) throw Error(data.message || 'Failed');
                     location.reload();
                 } catch (e) {
+                    hideWait();
                     alert(e.message);
                 }
             };
+            // Monthly Result follows assessment ownership, independently of checkpoint readonly mode.
+            const canEditMonthly = <?= \Illuminate\Support\Js::from($canEditMonthly)->toHtml() ?>;
             if (!<?= \Illuminate\Support\Js::from($canEdit)->toHtml() ?>) {
-                document.querySelectorAll(
-                    '#kpiPage .score,#kpiPage .erp-reset,#monthlyForm input,#monthlyForm textarea,#monthlyForm select,#monthlyForm [type=submit],[form="monthlyForm"],#kpiPage input[type=file]'
-                    ).forEach(el => el.disabled = true);
+                document.querySelectorAll('#kpiPage .score,#kpiPage .erp-reset,#kpiPage input[type=file]').forEach(
+                el => {
+                    if (!el.closest('#monthlyForm')) el.disabled = true;
+                });
+            }
+            document.querySelectorAll(
+                '#monthlyForm input,#monthlyForm textarea,#monthlyForm select,#monthlyForm [type=submit],[form="monthlyForm"]'
+                ).forEach(el => el.disabled = !canEditMonthly);
+            if (!canEditMonthly) {
+                mf.querySelector('[type=submit]').hidden = true;
+                mf.onsubmit = e => e.preventDefault();
             }
         })();
     </script>
