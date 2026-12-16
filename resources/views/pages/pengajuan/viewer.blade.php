@@ -85,6 +85,15 @@
                 padding:10px;
             }
         }
+        .image-wrapper.is-loading, .image-wrapper.is-error { min-height: 220px; background: #303236; }
+        .attachment-state { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; color:#eee; font-size:14px; pointer-events:none; }
+        .attachment-state[hidden], .attachment-retry[hidden], .attachment-spinner[hidden] { display:none; }
+        .attachment-spinner { width:28px; height:28px; border:3px solid #666; border-top-color:#fff; border-radius:50%; animation:attachment-spin .8s linear infinite; }
+        @keyframes attachment-spin { to { transform:rotate(360deg); } }
+        .attachment-retry { pointer-events:auto; padding:8px 16px; border:0; border-radius:6px; cursor:pointer; }
+        .is-loading .zoomable, .is-error .zoomable { visibility:hidden; }
+        .is-loading .btn-rotate, .is-error .btn-rotate { display:none; }
+        @media(prefers-reduced-motion:reduce) { .attachment-spinner { animation:none; } }
     </style>
 </head>
 
@@ -101,8 +110,13 @@
             Halaman {{ $i+1 }}
         </div>
 
-        <div class="image-wrapper">
-            <img class="zoomable" src="{{ $f->preview_url ?? asset('storage/' . $f->file_path) }}">
+        <div class="image-wrapper is-loading">
+            <img class="zoomable" alt="Attachment halaman {{ $i+1 }}" loading="{{ $loop->first ? 'eager' : 'lazy' }}" fetchpriority="{{ $loop->first ? 'high' : 'low' }}" decoding="async" src="{{ $f->preview_url ?? asset('storage/' . $f->file_path) }}">
+            <div class="attachment-state" role="status">
+                <span class="attachment-spinner" aria-hidden="true"></span>
+                <span class="attachment-message">Loading attachment...</span>
+                <button type="button" class="attachment-retry" hidden>Retry</button>
+            </div>
             <button style="width: 100px;height:100px" class="btn-rotate">⟳</button>
         </div>
     </div>
@@ -117,6 +131,40 @@ document.querySelectorAll('.image-wrapper').forEach(wrapper => {
     const rotateBtn = wrapper.querySelector('.btn-rotate');
 
     if (!img) return;
+
+    // Independent image loading state; existing zoom/rotate/drag stays unchanged.
+    const state = wrapper.querySelector('.attachment-state');
+    const message = wrapper.querySelector('.attachment-message');
+    const spinner = wrapper.querySelector('.attachment-spinner');
+    const retry = wrapper.querySelector('.attachment-retry');
+    const originalSrc = img.getAttribute('src');
+    function loaded() {
+        wrapper.classList.remove('is-loading', 'is-error');
+        state.hidden = true;
+    }
+    function failed() {
+        wrapper.classList.remove('is-loading');
+        wrapper.classList.add('is-error');
+        state.hidden = false;
+        spinner.hidden = true;
+        message.textContent = 'Attachment gagal dimuat.';
+        retry.hidden = false;
+    }
+    img.addEventListener('load', loaded);
+    img.addEventListener('error', failed);
+    retry.addEventListener('click', () => {
+        wrapper.classList.remove('is-error');
+        wrapper.classList.add('is-loading');
+        spinner.hidden = false;
+        retry.hidden = true;
+        message.textContent = 'Loading attachment...';
+        img.loading = 'eager';
+        const url = new URL(originalSrc, document.baseURI);
+        url.searchParams.set('_retry', Date.now());
+        img.src = url.href;
+    });
+    if (img.complete && img.naturalWidth > 0) loaded();
+    else if (img.complete && img.naturalWidth === 0) failed();
 
     let scale = 1;
     let rotation = 0;

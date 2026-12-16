@@ -2730,7 +2730,7 @@ class PengajuanController extends Controller
         }
         if ($files->isEmpty())
             abort(404, 'Tidak ada gambar');
-        if (Pengajuan::whereKey($detail->pengajuan_id)->where('type_pengajuan', 'Finance')->exists()) {
+        if ($financeParent) {
             foreach ($files as $file) {
                 $file->setAttribute('preview_url', url('/pengajuan/finance-attachment-image/' . $file->id));
             }
