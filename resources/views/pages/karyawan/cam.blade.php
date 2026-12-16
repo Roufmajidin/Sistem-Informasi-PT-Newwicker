@@ -272,6 +272,36 @@
                 padding: 0 !important
             }
         }
+        .att-presensi-loading {
+            position: absolute;
+            inset: 0;
+            z-index: 5;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            gap: 8px;
+            background: rgba(11, 20, 29, .85);
+            color: #fff;
+            text-align: center;
+            padding: 12px;
+        }
+        .att-presensi-spinner {
+            width: 36px;
+            height: 36px;
+            border: 3px solid #344656;
+            border-top-color: #5eead4;
+            border-radius: 50%;
+            animation: attPresensiSpin .8s linear infinite;
+        }
+        @keyframes attPresensiSpin { to { transform: rotate(360deg); } }
+        .att-presensi-loading strong { font-size: 15px; }
+        .att-presensi-loading small { font-size: 11px; color: #b5c5d3; }
+        .attendance-page.att-processing .att-actions { pointer-events: none; opacity: .55; }
+        @media (prefers-reduced-motion: reduce) {
+            .att-presensi-spinner { animation-duration: 2s; }
+        }
+
     </style>
     <div class="attendance-page">
         <div class="att-brand mt-4">ATTENDANCE</div>
@@ -293,6 +323,12 @@
                     </svg><span id="cameraMessage">Menyiapkan kamera...</span><button type="button" id="btnAktifkan"
                         class="btn btn-light btn-sm" hidden>Aktifkan Kamera</button></div>
                 <div class="att-frame" aria-hidden="true"></div>
+                <div id="attendanceLoading" class="att-presensi-loading" role="status" aria-live="polite" hidden>
+                    <div class="att-presensi-spinner" aria-hidden="true"></div>
+                    <strong>Proses Presensi</strong>
+                    <small>Please wait a moment...</small>
+                    <small>Do not close this page.</small>
+                </div>
                 <div id="cameraStatus" class="att-status" role="status">Menghubungkan kamera...</div>
             </div>
             <canvas id="snapshot" width="400" height="300" class="d-none"></canvas>
@@ -543,6 +579,17 @@
 
         // ================= KIRIM ABSEN =================
         // Non-blocking attendance notifications (SweetAlert2 toast mode).
+        let attendanceProcessing = false;
+        let attendanceReloading = false;
+
+        function startAttendanceLoading() {
+            if (attendanceProcessing || attendanceReloading) return false;
+            attendanceProcessing = true;
+            document.getElementById('attendanceLoading').hidden = false;
+            document.querySelector('.attendance-page').classList.add('att-processing');
+            return true;
+        }
+
         function attendanceToast(options, message, icon) {
             const opts = typeof options === 'string' ?
                 {
@@ -551,6 +598,12 @@
                     icon: icon
                 } :
                 options;
+            if (attendanceProcessing) {
+                attendanceProcessing = false;
+                attendanceReloading = opts.icon === 'success';
+                document.getElementById('attendanceLoading').hidden = true;
+                if (!attendanceReloading) document.querySelector('.attendance-page').classList.remove('att-processing');
+            }
             return Swal.fire({
                 ...opts,
                 toast: true,
@@ -584,6 +637,8 @@
         }
 
         function ambilFoto(status) {
+            if (!startAttendanceLoading()) return;
+            try {
             if (!preparePhoto()) return;
 
             context.drawImage(video, 0, 0, canvas.width, canvas.height);
@@ -654,6 +709,9 @@
                     });
 
             }, 'image/png');
+            } catch (err) {
+                attendanceToast('Error', err.message, 'error');
+            }
         }
 
         document.getElementById('btnAbsenMasuk')
@@ -733,6 +791,7 @@
         document
             .getElementById('btnLemburMasuk')
             .addEventListener('click', () => {
+                if (attendanceProcessing || attendanceReloading) return;
 
                 if (!sudahKeluar) {
 
@@ -749,6 +808,8 @@
             });
 
         function ambilFotoLembur(status) {
+            if (!startAttendanceLoading()) return;
+            try {
             if (!preparePhoto()) return;
 
             context.drawImage(video, 0, 0, canvas.width, canvas.height);
@@ -792,6 +853,9 @@
                     }).catch(err => attendanceToast('Error', err.message, 'error'));
 
             }, 'image/png');
+            } catch (err) {
+                attendanceToast('Error', err.message, 'error');
+            }
         }
 
         document.getElementById('btnLemburKeluar').addEventListener('click', () => ambilFotoLembur('keluar'));
