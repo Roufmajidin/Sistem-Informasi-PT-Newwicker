@@ -331,8 +331,8 @@
 
     <style>
         /* =========================================================
-                       DOWNLOAD EXCEL - PREMIUM UI
-                       ========================================================= */
+                           DOWNLOAD EXCEL - PREMIUM UI
+                           ========================================================= */
 
         .btn-download-excel {
             position: relative;
@@ -446,10 +446,10 @@
 
         <
         /* =========================================================
-                                   SPK EXPORT / SCREENSHOT / COPY - A4 LANDSCAPE
-                                   PREMIUM CLEAN DOCUMENT UI
-                                   KHUSUS OUTPUT SCREENSHOT / COPY
-                                   ========================================================= */
+                                       SPK EXPORT / SCREENSHOT / COPY - A4 LANDSCAPE
+                                       PREMIUM CLEAN DOCUMENT UI
+                                       KHUSUS OUTPUT SCREENSHOT / COPY
+                                       ========================================================= */
 
         .bahan-keterangan-spinner {
             width: 16px;
@@ -468,8 +468,8 @@
         }
 
         /* =========================================================
-                               ROOT CANVAS
-                               ========================================================= */
+                                   ROOT CANVAS
+                                   ========================================================= */
 
         .spk-excel-image {
             width: 1123px !important;
@@ -501,8 +501,8 @@
         }
 
         /* =========================================================
-                               HEADER
-                               ========================================================= */
+                                   HEADER
+                                   ========================================================= */
 
         .spk-excel-top {
             width: 100% !important;
@@ -574,8 +574,8 @@
         }
 
         /* =========================================================
-                               INFO SPK
-                               ========================================================= */
+                                   INFO SPK
+                                   ========================================================= */
 
         .spk-excel-info {
             width: 100% !important;
@@ -644,8 +644,8 @@
         }
 
         /* =========================================================
-                               ITEM AREA
-                               ========================================================= */
+                                   ITEM AREA
+                                   ========================================================= */
 
         .spk-excel-item-area {
             width: 100% !important;
@@ -658,8 +658,8 @@
         }
 
         /* =========================================================
-                               ITEM TABLE
-                               ========================================================= */
+                                   ITEM TABLE
+                                   ========================================================= */
 
         .spk-excel-items {
             width: 100% !important;
@@ -790,8 +790,8 @@
         }
 
         /* =========================================================
-                               TEXT
-                               ========================================================= */
+                                   TEXT
+                                   ========================================================= */
 
         .excel-code-text {
             width: 100% !important;
@@ -855,8 +855,8 @@
         }
 
         /* =========================================================
-                               IMAGE
-                               ========================================================= */
+                                   IMAGE
+                                   ========================================================= */
 
         .excel-image-cell {
             width: 100% !important;
@@ -899,8 +899,8 @@
         }
 
         /* =========================================================
-                               EXTRA ROW
-                               ========================================================= */
+                                   EXTRA ROW
+                                   ========================================================= */
 
         .spk-excel-item-row td {
             height: 62px !important;
@@ -911,8 +911,8 @@
         }
 
         /* =========================================================
-                               SPACER
-                               ========================================================= */
+                                   SPACER
+                                   ========================================================= */
 
         .spk-excel-spacer td {
             padding: 0 !important;
@@ -927,8 +927,8 @@
         }
 
         /* =========================================================
-                               GRAND TOTAL
-                               ========================================================= */
+                                   GRAND TOTAL
+                                   ========================================================= */
 
         .ex-grand-total td {
             height: 23px !important;
@@ -966,8 +966,8 @@
         }
 
         /* =========================================================
-                               BOTTOM AREA
-                               ========================================================= */
+                                   BOTTOM AREA
+                                   ========================================================= */
 
         .spk-excel-bottom {
             width: 100% !important;
@@ -987,8 +987,8 @@
         }
 
         /* =========================================================
-                               TERMS
-                               ========================================================= */
+                                   TERMS
+                                   ========================================================= */
 
         .spk-excel-terms {
             padding: 2px 10px 0 2px !important;
@@ -1015,8 +1015,8 @@
         }
 
         /* =========================================================
-                               PAYMENT
-                               ========================================================= */
+                                   PAYMENT
+                                   ========================================================= */
 
         .spk-excel-payment {
             padding-left: 0 !important;
@@ -1094,8 +1094,8 @@
         }
 
         /* =========================================================
-                               SIGNATURE
-                               ========================================================= */
+                                   SIGNATURE
+                                   ========================================================= */
 
         .spk-excel-signature {
             width: 100% !important;
@@ -1174,8 +1174,8 @@
         }
 
         /* =========================================================
-                                   PUSHER REALTIME MOUSE CURSOR
-                                   ========================================================= */
+                                       PUSHER REALTIME MOUSE CURSOR
+                                       ========================================================= */
         .spk-search-input:empty::before {
             content: attr(data-placeholder);
             color: #94a3b8;
@@ -1246,8 +1246,8 @@
         }
 
         /* =========================================================
-                                                   SPK PRODUKSI - CLEAN MODERN LAYOUT (Matching preview.html)
-                                                   ========================================================= */
+                                                       SPK PRODUKSI - CLEAN MODERN LAYOUT (Matching preview.html)
+                                                       ========================================================= */
         :root {
             --spk-navy: #50b95a;
             --spk-blue: #6f7174;
@@ -1275,8 +1275,8 @@
         }
 
         /* =========================================================
-                                   FLOATING SPK ACTION
-                                   ========================================================= */
+                                       FLOATING SPK ACTION
+                                       ========================================================= */
 
         .spk-floating-actions {
             position: fixed;
@@ -1310,8 +1310,8 @@
 
 
         /* =========================================================
-                                   HEADER / DRAG HANDLE
-                                   ========================================================= */
+                                       HEADER / DRAG HANDLE
+                                       ========================================================= */
 
         .spk-floating-header {
 
@@ -1379,8 +1379,8 @@
 
 
         /* =========================================================
-                                   BODY
-                                   ========================================================= */
+                                       BODY
+                                       ========================================================= */
 
         .spk-floating-body {
 
@@ -1396,8 +1396,8 @@
 
 
         /* =========================================================
-                                   BUTTON
-                                   ========================================================= */
+                                       BUTTON
+                                       ========================================================= */
 
         .spk-floating-btn {
 
@@ -1488,8 +1488,8 @@
 
 
         /* =========================================================
-                                   SIGNATURE
-                                   ========================================================= */
+                                       SIGNATURE
+                                       ========================================================= */
 
         .spk-btn-signature {
 
@@ -1521,8 +1521,8 @@
 
 
         /* =========================================================
-                                   SAVE
-                                   ========================================================= */
+                                       SAVE
+                                       ========================================================= */
 
         .spk-btn-save {
 
@@ -1554,8 +1554,8 @@
 
 
         /* =========================================================
-                                   CLOSE
-                                   ========================================================= */
+                                       CLOSE
+                                       ========================================================= */
 
         .spk-btn-close {
 
@@ -1587,8 +1587,8 @@
 
 
         /* =========================================================
-                                   DRAGGING
-                                   ========================================================= */
+                                       DRAGGING
+                                       ========================================================= */
 
         .spk-floating-actions.is-dragging {
 
@@ -1614,8 +1614,8 @@
 
 
         /* =========================================================
-                                   MOBILE
-                                   ========================================================= */
+                                       MOBILE
+                                       ========================================================= */
 
         @media (max-width: 767px) {
 
@@ -1847,8 +1847,8 @@
         }
 
         /* =========================================================
-                                   SUPPLIER SEARCH LOADING
-                                   ========================================================= */
+                                       SUPPLIER SEARCH LOADING
+                                       ========================================================= */
 
         .supplier-loading {
             display: flex;
@@ -2502,8 +2502,8 @@
         }
 
         /* =========================================================
-                                           JUMP TO SIGNATURE HIGHLIGHT
-                                           ========================================================= */
+                                               JUMP TO SIGNATURE HIGHLIGHT
+                                               ========================================================= */
         .spk-signature-card.spk-jump-highlight {
             animation: spkSignatureFlash 1.4s ease;
         }
@@ -2599,9 +2599,9 @@
 
 
         /* =========================================================
-                                       PUSHER LIVE MESSAGE / COLLABORATION
-                                       Ctrl + Shift + Z
-                                       ========================================================= */
+                                           PUSHER LIVE MESSAGE / COLLABORATION
+                                           Ctrl + Shift + Z
+                                           ========================================================= */
         .spk-live-message-modal {
             position: fixed;
             inset: 0;
@@ -2823,9 +2823,9 @@
     <div id="spkRemoteCursors"></div>
 
     <!-- =========================================================
-                                     PUSHER LIVE MESSAGE MODAL
-                                     Hanya aktif pada SPK yang sedang dibuka.
-                                     ========================================================= -->
+                                         PUSHER LIVE MESSAGE MODAL
+                                         Hanya aktif pada SPK yang sedang dibuka.
+                                         ========================================================= -->
     <div id="spkLiveMessageModal" class="spk-live-message-modal" aria-hidden="true">
         <div class="spk-live-message-card" role="dialog" aria-modal="true" aria-labelledby="spkLiveMessageTitle">
             <div class="spk-live-message-head">
@@ -3136,15 +3136,11 @@
                                     <td class="editable text-center pcs" contenteditable="true">
                                         @if ($itemUnit !== 'set')
                                             {{ is_numeric($itemQty) ? rtrim(rtrim(number_format((float) $itemQty, 2, ',', '.'), '0'), ',') : $itemQty }}
-                                        @else
-                                            0
                                         @endif
                                     </td>
                                     <td class="editable text-center set" contenteditable="true">
                                         @if ($itemUnit === 'set')
                                             {{ is_numeric($itemQty) ? rtrim(rtrim(number_format((float) $itemQty, 2, ',', '.'), '0'), ',') : $itemQty }}
-                                        @else
-                                            0
                                         @endif
                                     </td>
                                     <!-- HARGA & TOTAL -->
@@ -3187,9 +3183,9 @@
                                         <td class="editable material" contenteditable="true">
                                             {{ $extra['material'] ?? '-' }}</td>
                                         <td class="editable text-center pcs" contenteditable="true">
-                                            {{ $extra['pcs'] ?? 0 }}</td>
+                                            {{ ($extra['pcs'] ?? 0) == 0 ? '' : $extra['pcs'] }}</td>
                                         <td class="editable text-center set" contenteditable="true">
-                                            {{ $extra['set'] ?? 0 }}</td>
+                                            {{ ($extra['set'] ?? 0) == 0 ? '' : $extra['set'] }}</td>
                                         <td class="editable text-right harga" contenteditable="true">
                                             {{ $extra['harga'] ?? 0 }}</td>
                                         <td class="ppn-cell ppn-hidden" data-ppn-rate="{{ $spk['ppn_rate'] ?? 11 }}"
@@ -3580,7 +3576,8 @@
                                                 @if ($sign->checked_at && trim((string) ($sign->checked_remark ?? '')) !== '')
                                                     <div
                                                         style="margin:4px auto 0;width:0;min-width:100%;box-sizing:border-box;font-size:10px;line-height:1.4;color:#475569;white-space:pre-line;overflow-wrap:anywhere;word-break:break-word;text-align:center;">
-                                                        <b>Catatan:</b> {{ $sign->checked_remark }}</div>
+                                                        <b>Catatan:</b> {{ $sign->checked_remark }}
+                                                    </div>
                                                 @endif
                                             </div>
                                             <div>
@@ -3591,7 +3588,8 @@
                                                 @if ($sign->checked_at_2 && trim((string) ($sign->checked_2_remark ?? '')) !== '')
                                                     <div
                                                         style="margin:4px auto 0;width:0;min-width:100%;box-sizing:border-box;font-size:10px;line-height:1.4;color:#475569;white-space:pre-line;overflow-wrap:anywhere;word-break:break-word;text-align:center;">
-                                                        <b>Catatan:</b> {{ $sign->checked_2_remark }}</div>
+                                                        <b>Catatan:</b> {{ $sign->checked_2_remark }}
+                                                    </div>
                                                 @endif
                                             </div>
                                         </div>
@@ -3602,12 +3600,13 @@
                                         <small
                                             style="color:#64748b;">{{ $sign->approved_at
                                                 ? $sign->approved_at->format('d/m/Y
-                                                                                                                                                                                                                                                                                                                                                                                        H:i')
+                                                                                                                                                                                                                                                                                                                                                                                                                                    H:i')
                                                 : 'Pending' }}</small>
                                         @if ($sign->approved_at && trim((string) ($sign->approved_remark ?? '')) !== '')
                                             <div
                                                 style="margin:4px auto 0;width:0;min-width:100%;box-sizing:border-box;font-size:10px;line-height:1.4;color:#475569;white-space:pre-line;overflow-wrap:anywhere;word-break:break-word;text-align:center;">
-                                                <b>Catatan:</b> {{ $sign->approved_remark }}</div>
+                                                <b>Catatan:</b> {{ $sign->approved_remark }}
+                                            </div>
                                         @endif
                                     </td>
                                     <td>
@@ -3636,8 +3635,8 @@
         </div>
     </div>
     <!-- =========================================================
-                         FLOATING ACTION PANEL
-                         ========================================================= -->
+                             FLOATING ACTION PANEL
+                             ========================================================= -->
     <div id="spkFloatingActions" class="spk-floating-actions">
 
         <div class="spk-floating-header" id="spkFloatingDrag">
@@ -3982,8 +3981,8 @@
                 <td class="editable text-center l" contenteditable="true"></td>
                 <td class="editable text-center t" contenteditable="true"></td>
                 <td class="editable material" contenteditable="true"></td>
-                <td class="editable text-center pcs" contenteditable="true">0</td>
-                <td class="editable text-center set" contenteditable="true">0</td>
+                <td class="editable text-center pcs" contenteditable="true"></td>
+                <td class="editable text-center set" contenteditable="true"></td>
                 <td class="editable text-right harga" contenteditable="true">0</td>
                 <td class="ppn-cell ppn-hidden"
                     data-ppn-rate="11"
@@ -5144,10 +5143,10 @@
                     // Pindahkan, bukan copy.
                     if (unit === 'SET') {
                         setCell.textContent = currentQty;
-                        pcsCell.textContent = '0';
+                        pcsCell.textContent = '';
                     } else {
                         pcsCell.textContent = currentQty;
-                        setCell.textContent = '0';
+                        setCell.textContent = '';
                     }
 
                     row.dataset.qty = String(currentQty);
@@ -6263,8 +6262,8 @@
                     item.pcs ??
                     0;
 
-                const pcsQty = itemSatuan === 'set' ? 0 : qty;
-                const setQty = itemSatuan === 'set' ? qty : 0;
+                const pcsQty = itemSatuan === 'set' ? '' : qty;
+                const setQty = itemSatuan === 'set' ? qty : '';
                 // Keep the new item's unit independent of the global selector.
                 tr.dataset.satuan = itemSatuan;
                 tr.dataset.qty = String(qty);
@@ -6304,11 +6303,11 @@
         ${(item.images && item.images.length)
                     ? item.images.map(function (img) {
                         return `
-                                            <img
-                                                src="${escapeHtml(img)}"
-                                                class="preview-img"
-                                                onerror="this.style.display='none'">
-                                        `;
+                                                <img
+                                                    src="${escapeHtml(img)}"
+                                                    class="preview-img"
+                                                    onerror="this.style.display='none'">
+                                            `;
                     }).join('')
                     : (
                         item.photo
@@ -7004,7 +7003,8 @@
                 .reduce((sum, row) => sum + (Number(row.dataset.allocatedAmount) || 0), 0);
             let bahanBersih = Math.max(0, totalBahan - totalReturnBahan);
             let grandTotalSetelahPpn = grandTotal + totalPpn;
-            let sisaPelunasan = grandTotalSetelahPpn - totalDp - bahanBersih - totalKasbon - totalPelunasan - totalAngsuran - totalAllocatedFinance;
+            let sisaPelunasan = grandTotalSetelahPpn - totalDp - bahanBersih - totalKasbon - totalPelunasan -
+                totalAngsuran - totalAllocatedFinance;
 
             let summary = `
                 <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
@@ -7048,9 +7048,10 @@
             }
             const isLunas = grandTotalSetelahPpn > 0 && Math.abs(sisaPelunasan) < 0.01;
             if (isLunas) {
-                summary += `<div style="margin-top:8px; padding:6px 10px; border-radius:4px; background:#f0fdf4; border:1px solid #bbf7d0; display:flex; justify-content:space-between; align-items:center; color:#15803d; font-weight:700;"><span>\u2713 LUNAS</span><span>Rp 0</span></div>`;
+                summary +=
+                    `<div style="margin-top:8px; padding:6px 10px; border-radius:4px; background:#f0fdf4; border:1px solid #bbf7d0; display:flex; justify-content:space-between; align-items:center; color:#15803d; font-weight:700;"><span>\u2713 LUNAS</span><span>Rp 0</span></div>`;
             } else {
-            summary += `
+                summary += `
                 <div style="margin-top:8px; padding:6px 10px; border-radius:4px; background:#fff0f0; border:1px solid #fecaca; display:flex; justify-content:space-between; align-items:center;">
                     <span style="font-weight:700; color:#dc2626; font-size:11px;">⚠ Sisa Pelunasan :</span>
                     <span style="font-weight:700; color:#dc2626; font-size:12px;">Rp ${formatRupiah(sisaPelunasan)}</span>
@@ -7415,29 +7416,29 @@
             <tr>
                 ${index === 0
                         ? `
-                                        <td rowspan="${item.rows.length}">
-                                            ${item.kode}
-                                        </td>
-                                        `
+                                            <td rowspan="${item.rows.length}">
+                                                ${item.kode}
+                                            </td>
+                                            `
                         : ''
                     }
                 ${index === 0
                         ? `
-                                        <td rowspan="${item.rows.length}">
-                                            ${item.images.length
-                                                ? `<img src="${item.images[0]}" style="max-width:90px">`
-                                                : ''
-                                            }
-                                        </td>
-                                        `
+                                            <td rowspan="${item.rows.length}">
+                                                ${item.images.length
+                                                    ? `<img src="${item.images[0]}" style="max-width:90px">`
+                                                    : ''
+                                                }
+                                            </td>
+                                            `
                         : ''
                     }
                 ${index === 0
                         ? `
-                                        <td rowspan="${item.rows.length}">
-                                            ${item.nama}
-                                        </td>
-                                        `
+                                            <td rowspan="${item.rows.length}">
+                                                ${item.nama}
+                                            </td>
+                                            `
                         : ''
                     }
                 ${customCols}
@@ -7454,10 +7455,10 @@
                 <td>${detail.total}</td>
                 ${index === 0
                         ? `
-                                        <td rowspan="${item.rows.length}">
-                                            ${item.catatan}
-                                        </td>
-                                        `
+                                            <td rowspan="${item.rows.length}">
+                                                ${item.catatan}
+                                            </td>
+                                            `
                         : ''
                     }
             </tr>
