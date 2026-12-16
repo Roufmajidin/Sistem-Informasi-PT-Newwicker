@@ -4193,7 +4193,13 @@
         }
 
         function getSatuan(row) {
-            const unit = getQtyUnit();
+            // Preserve the actual unit of each item, including mixed PCS/SET.
+            const pcsQty = getQuantityNumber(row?.querySelector('.pcs'));
+            const setQty = getQuantityNumber(row?.querySelector('.set'));
+            const rowUnit = String(row?.dataset.satuan || '').trim().toUpperCase();
+            if (setQty > 0 && pcsQty === 0) return 'set';
+            if (pcsQty > 0 && setQty === 0 && rowUnit === 'SET') return 'pcs';
+            const unit = rowUnit || getQtyUnit();
 
             if (unit === 'SET') return 'set';
             if (unit === 'KG') return 'kg';
@@ -4239,8 +4245,10 @@
              * Gunakan satuan row terlebih dahulu. Jika belum ada, fallback
              * ke qtyUnit global agar behavior lama tetap berjalan.
              */
-            const rowUnit = String(row.dataset.satuan || '').trim().toUpperCase();
-            const unit = rowUnit || getQtyUnit();
+            // Use the same effective per-row unit as the Save SPK payload.
+            // A manually moved quantity must not be calculated using a stale SET unit.
+            const unit = getSatuan(row).toUpperCase();
+            row.dataset.satuan = unit.toLowerCase();
 
             const pcs = getQuantityNumber(row.querySelector('.pcs'));
             const set = getQuantityNumber(row.querySelector('.set'));
@@ -5126,7 +5134,7 @@
                     // Ambil qty dari satuan yang sedang aktif.
                     let currentQty = 0;
 
-                    if (oldUnit === 'SET') {
+                    if (getSatuan(row) === 'set') {
                         currentQty = getQuantityNumber(setCell);
                     } else {
                         // PCS dan KG menggunakan kolom utama.
@@ -5295,14 +5303,15 @@
                 }
             });
 
-            applyUnit(initialUnit);
+            // On page load, preserve each saved row unit. Only update the header.
+            label.textContent = initialUnit;
         })();
 
         function initializePpnBaseTotals() {
             document.querySelectorAll(
                 '#spkItemsBody tr.spk-rowa, #spkItemsBody tr.extra-row'
             ).forEach(row => {
-                const unit = getQtyUnit();
+                const unit = getSatuan(row).toUpperCase();
                 const pcs = getQuantityNumber(row.querySelector('.pcs'));
                 const set = getQuantityNumber(row.querySelector('.set'));
                 const harga = getNumber(row.querySelector('.harga'));
@@ -6256,6 +6265,9 @@
 
                 const pcsQty = itemSatuan === 'set' ? 0 : qty;
                 const setQty = itemSatuan === 'set' ? qty : 0;
+                // Keep the new item's unit independent of the global selector.
+                tr.dataset.satuan = itemSatuan;
+                tr.dataset.qty = String(qty);
 
 
                 /*
