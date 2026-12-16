@@ -137,6 +137,11 @@ class CadController extends Controller
             }
 
         })
+            // Prioritaskan NW Code; Article NR tetap menjadi fallback link lama.
+            ->orderByRaw(
+                'CASE WHEN ' . $normalizeSql("JSON_UNQUOTE(JSON_EXTRACT(detail, '$.nw_code'))") . ' = ? THEN 0 ELSE 1 END',
+                [$normalizedId]
+            )
             ->latest()
             ->first();
 
