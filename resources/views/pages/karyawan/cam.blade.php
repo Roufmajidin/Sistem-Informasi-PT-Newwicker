@@ -272,6 +272,7 @@
                 padding: 0 !important
             }
         }
+
         .att-presensi-loading {
             position: absolute;
             inset: 0;
@@ -286,6 +287,7 @@
             text-align: center;
             padding: 12px;
         }
+
         .att-presensi-spinner {
             width: 36px;
             height: 36px;
@@ -294,14 +296,32 @@
             border-radius: 50%;
             animation: attPresensiSpin .8s linear infinite;
         }
-        @keyframes attPresensiSpin { to { transform: rotate(360deg); } }
-        .att-presensi-loading strong { font-size: 15px; }
-        .att-presensi-loading small { font-size: 11px; color: #b5c5d3; }
-        .attendance-page.att-processing .att-actions { pointer-events: none; opacity: .55; }
-        @media (prefers-reduced-motion: reduce) {
-            .att-presensi-spinner { animation-duration: 2s; }
+
+        @keyframes attPresensiSpin {
+            to {
+                transform: rotate(360deg);
+            }
         }
 
+        .att-presensi-loading strong {
+            font-size: 15px;
+        }
+
+        .att-presensi-loading small {
+            font-size: 11px;
+            color: #b5c5d3;
+        }
+
+        .attendance-page.att-processing .att-actions {
+            pointer-events: none;
+            opacity: .55;
+        }
+
+        @media (prefers-reduced-motion: reduce) {
+            .att-presensi-spinner {
+                animation-duration: 2s;
+            }
+        }
     </style>
     <div class="attendance-page">
         <div class="att-brand mt-4">ATTENDANCE</div>
@@ -579,20 +599,23 @@
 
         // ================= KIRIM ABSEN =================
         // Non-blocking attendance notifications (SweetAlert2 toast mode).
+        // Set false to hide diagnostic timings in DevTools Console.
+        const ATTENDANCE_TIMING = true;
+        let attendanceStartedAt = 0;
         let attendanceProcessing = false;
         let attendanceReloading = false;
 
         function startAttendanceLoading() {
             if (attendanceProcessing || attendanceReloading) return false;
             attendanceProcessing = true;
+            attendanceStartedAt = performance.now();
             document.getElementById('attendanceLoading').hidden = false;
             document.querySelector('.attendance-page').classList.add('att-processing');
             return true;
         }
 
         function attendanceToast(options, message, icon) {
-            const opts = typeof options === 'string' ?
-                {
+            const opts = typeof options === 'string' ? {
                     title: options,
                     text: message,
                     icon: icon
@@ -631,7 +654,8 @@
                 attendanceToast('Kamera belum siap', 'Aktifkan kamera terlebih dahulu.', 'warning');
                 return false;
             }
-            canvas.width = Math.min(video.videoWidth, 800);
+            // Optimize upload size; original aspect ratio is preserved.
+            canvas.width = Math.min(video.videoWidth, 640);
             canvas.height = Math.round(canvas.width * video.videoHeight / video.videoWidth);
             return true;
         }
@@ -639,76 +663,82 @@
         function ambilFoto(status) {
             if (!startAttendanceLoading()) return;
             try {
-            if (!preparePhoto()) return;
+                if (!preparePhoto()) return;
 
-            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+                context.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-            canvas.toBlob(blob => {
-                if (!blob || !blob.size) {
-                    attendanceToast("Foto gagal", "Silakan ulangi pengambilan foto.", "error");
-                    return;
-                }
+                canvas.toBlob(blob => {
+                    if (!blob || !blob.size) {
+                        attendanceToast("Foto gagal", "Silakan ulangi pengambilan foto.", "error");
+                        return;
+                    }
 
-                const formData = new FormData();
-                formData.append('status', status);
-                formData.append('foto', blob, 'absen.png');
-                if (locationEnabled) {
-                    formData.append('latitude', latitude);
-                    formData.append('longitude', longitude);
-                }
+                    const uploadStartedAt = performance.now();
+                    if (ATTENDANCE_TIMING) console.debug('[Presensi] Capture + JPEG:', Math.round(uploadStartedAt -
+                        attendanceStartedAt), 'ms; photo:', Math.round(blob.size / 1024), 'KB');
+                    const formData = new FormData();
+                    formData.append('status', status);
+                    formData.append('foto', blob, 'absen.jpg');
+                    if (locationEnabled) {
+                        formData.append('latitude', latitude);
+                        formData.append('longitude', longitude);
+                    }
 
-                fetch('{{ route('absen.storeAbsen') }}', {
-                        method: 'POST',
-                        headers: {
-                            'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                        },
-                        body: formData
-                    })
-                    .then(async res => {
+                    fetch('{{ route('absen.storeAbsen') }}', {
+                            method: 'POST',
+                            headers: {
+                                'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                            },
+                            body: formData
+                        })
+                        .then(async res => {
 
-                        const data = await res.json();
+                            const data = await res.json();
+                            if (ATTENDANCE_TIMING) console.debug('[Presensi] Request:', Math.round(
+                                    performance.now() - uploadStartedAt), 'ms; server:', res.headers
+                                .get('Server-Timing') || 'unavailable');
 
-                        // ================= 403 =================
-                        if (res.status === 403) {
+                            // ================= 403 =================
+                            if (res.status === 403) {
+                                attendanceToast({
+                                    icon: 'warning',
+                                    title: 'Tidak Diizinkan',
+                                    text: data.message
+                                });
+                                return;
+                            }
+
+                            // ================= ERROR LAIN =================
+                            if (!res.ok || data.success !== true) {
+                                throw new Error(data.message || 'Terjadi kesalahan');
+                            }
+
+                            return data;
+                        })
+                        .then(data => {
+
+                            if (!data) return;
+
                             attendanceToast({
-                                icon: 'warning',
-                                title: 'Tidak Diizinkan',
-                                text: data.message
+                                icon: 'success',
+                                title: 'Berhasil',
+                                text: data.message,
+                                timer: 2000,
+                                showConfirmButton: false
+                            }).then(() => location.reload());
+
+                        })
+                        .catch(err => {
+
+                            attendanceToast({
+                                icon: 'error',
+                                title: 'Error',
+                                text: err.message
                             });
-                            return;
-                        }
 
-                        // ================= ERROR LAIN =================
-                        if (!res.ok || data.success !== true) {
-                            throw new Error(data.message || 'Terjadi kesalahan');
-                        }
-
-                        return data;
-                    })
-                    .then(data => {
-
-                        if (!data) return;
-
-                        attendanceToast({
-                            icon: 'success',
-                            title: 'Berhasil',
-                            text: data.message,
-                            timer: 2000,
-                            showConfirmButton: false
-                        }).then(() => location.reload());
-
-                    })
-                    .catch(err => {
-
-                        attendanceToast({
-                            icon: 'error',
-                            title: 'Error',
-                            text: err.message
                         });
 
-                    });
-
-            }, 'image/png');
+                }, 'image/jpeg', 0.8);
             } catch (err) {
                 attendanceToast('Error', err.message, 'error');
             }
@@ -810,49 +840,55 @@
         function ambilFotoLembur(status) {
             if (!startAttendanceLoading()) return;
             try {
-            if (!preparePhoto()) return;
+                if (!preparePhoto()) return;
 
-            context.drawImage(video, 0, 0, canvas.width, canvas.height);
+                context.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-            canvas.toBlob(blob => {
-                if (!blob || !blob.size) {
-                    attendanceToast("Foto gagal", "Silakan ulangi pengambilan foto.", "error");
-                    return;
-                }
+                canvas.toBlob(blob => {
+                    if (!blob || !blob.size) {
+                        attendanceToast("Foto gagal", "Silakan ulangi pengambilan foto.", "error");
+                        return;
+                    }
 
-                const formData = new FormData();
+                    const uploadStartedAt = performance.now();
+                    if (ATTENDANCE_TIMING) console.debug('[Presensi] Capture + JPEG:', Math.round(uploadStartedAt -
+                        attendanceStartedAt), 'ms; photo:', Math.round(blob.size / 1024), 'KB');
+                    const formData = new FormData();
 
-                formData.append('status', status);
-                formData.append('foto', blob, 'lembur.png');
-                if (locationEnabled) {
-                    formData.append('latitude', latitude);
-                    formData.append('longitude', longitude);
-                }
+                    formData.append('status', status);
+                    formData.append('foto', blob, 'lembur.jpg');
+                    if (locationEnabled) {
+                        formData.append('latitude', latitude);
+                        formData.append('longitude', longitude);
+                    }
 
-                fetch('{{ route('lembur.store') }}', {
-                        method: 'POST',
-                        headers: {
-                            'X-CSRF-TOKEN': '{{ csrf_token() }}'
-                        },
-                        body: formData
-                    })
-                    .then(async res => {
-                        const data = await res.json();
-                        if (!res.ok || !data.success) throw new Error(data.message ||
-                            "Gagal menyimpan lembur");
-                        return data;
-                    })
-                    .then(data => {
+                    fetch('{{ route('lembur.store') }}', {
+                            method: 'POST',
+                            headers: {
+                                'X-CSRF-TOKEN': '{{ csrf_token() }}'
+                            },
+                            body: formData
+                        })
+                        .then(async res => {
+                            const data = await res.json();
+                            if (ATTENDANCE_TIMING) console.debug('[Presensi] Request:', Math.round(
+                                    performance.now() - uploadStartedAt), 'ms; server:', res.headers
+                                .get('Server-Timing') || 'unavailable');
+                            if (!res.ok || !data.success) throw new Error(data.message ||
+                                "Gagal menyimpan lembur");
+                            return data;
+                        })
+                        .then(data => {
 
-                        attendanceToast({
-                            icon: 'success',
-                            title: 'Berhasil',
-                            text: data.message
-                        }).then(() => location.reload());
+                            attendanceToast({
+                                icon: 'success',
+                                title: 'Berhasil',
+                                text: data.message
+                            }).then(() => location.reload());
 
-                    }).catch(err => attendanceToast('Error', err.message, 'error'));
+                        }).catch(err => attendanceToast('Error', err.message, 'error'));
 
-            }, 'image/png');
+                }, 'image/jpeg', 0.8);
             } catch (err) {
                 attendanceToast('Error', err.message, 'error');
             }

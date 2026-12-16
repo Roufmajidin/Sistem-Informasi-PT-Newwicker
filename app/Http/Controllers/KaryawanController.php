@@ -438,6 +438,14 @@ class KaryawanController extends Controller
     // store lembur
     public function storeLembur(Request $request)
     {
+        return $this->measureAttendance('storeLembur', function (array &$timings) use ($request) {
+            return $this->storeLemburInternal($request, $timings);
+        });
+    }
+
+    private function storeLemburInternal(Request $request, array &$timings)
+    {
+        $validationStart = hrtime(true);
         $request->validate([
             'status' => 'required|in:masuk,keluar',
             'foto' => 'required|image',
@@ -445,11 +453,14 @@ class KaryawanController extends Controller
             'longitude' => self::LOCATION_ENABLED ? 'required|numeric' : 'nullable|numeric',
         ]);
 
+        $timings['validation'] = (hrtime(true) - $validationStart) / 1e6;
+        $queryStart = hrtime(true);
         $today = now()->toDateString();
 
         // wajib checkout dulu
         $absen = Absen::where('user_id', auth()->id())
-            ->whereDate('tanggal', $today)
+            ->where('tanggal', '>=', $today)
+            ->where('tanggal', '<', Carbon::parse($today)->addDay()->toDateString())
             ->first();
 
         if (!$absen || !$absen->jam_keluar) {
@@ -460,9 +471,11 @@ class KaryawanController extends Controller
         }
 
         $lembur = Lembur::where('user_id', auth()->id())
-            ->whereDate('tanggal', $today)
+            ->where('tanggal', '>=', $today)
+            ->where('tanggal', '<', Carbon::parse($today)->addDay()->toDateString())
             ->first();
 
+        $timings['lookup'] = (hrtime(true) - $queryStart) / 1e6;
         // ===============================
         // LEMBUR MASUK
         // ===============================
@@ -475,8 +488,10 @@ class KaryawanController extends Controller
                 ], 422);
             }
 
+            $storageStart = hrtime(true);
             $path = $request->file('foto')
                 ->store('lembur', 'public');
+            $timings['storage'] = (hrtime(true) - $storageStart) / 1e6;
 
             $lembur = Lembur::create([
                 'user_id' => auth()->id(),
@@ -511,8 +526,10 @@ class KaryawanController extends Controller
             ], 422);
         }
 
+        $storageStart = hrtime(true);
         $path = $request->file('foto')
             ->store('lembur', 'public');
+        $timings['storage'] = (hrtime(true) - $storageStart) / 1e6;
 
         $lembur->update([
             'jam_keluar' => now()->format('H:i:s'),
@@ -624,7 +641,33 @@ class KaryawanController extends Controller
 
     // ... method lain ...
 
+    // Set false to disable performance diagnostics (no business logic changes).
+    private const ATTENDANCE_TIMING = true;
+
+    private function measureAttendance(string $action, callable $callback)
+    {
+        $start = hrtime(true);
+        $timings = [];
+        $response = $callback($timings);
+        if (self::ATTENDANCE_TIMING) {
+            $timings['controller'] = (hrtime(true) - $start) / 1e6;
+            $metrics = [];
+            foreach ($timings as $key => $duration) {
+                $metrics[] = $key . ';dur=' . number_format($duration, 2, '.', '');
+            }
+            $response->headers->set('Server-Timing', implode(', ', $metrics));
+        }
+        return $response;
+    }
+
     public function storeAbsen(Request $request)
+    {
+        return $this->measureAttendance('storeAbsen', function (array &$timings) use ($request) {
+            return $this->storeAbsenInternal($request, $timings);
+        });
+    }
+
+    private function storeAbsenInternal(Request $request, array &$timings)
     {
         if (!$request->user()) {
             return response()->json(['message' => 'Token tidak valid'], 401);
@@ -677,16 +720,21 @@ class KaryawanController extends Controller
     | UPLOAD FOTO
     |--------------------------------------------------------------------------
     */
+        $validationStart = hrtime(true);
         $request->validate([
             'status' => 'required|in:masuk,keluar',
             'foto' => 'required|image|max:10240',
         ]);
 
-        return DB::transaction(function () use ($request, $user, $today, $now, $userLat, $userLng) {
+        $timings['validation'] = (hrtime(true) - $validationStart) / 1e6;
+        return DB::transaction(function () use ($request, $user, $today, $now, $userLat, $userLng, &$timings) {
+            $queryStart = hrtime(true);
             // Serialize attendance requests for the same employee.
             User::whereKey($user->id)->lockForUpdate()->firstOrFail();
             $absen = Absen::where('user_id', $user->id)
-                ->whereDate('tanggal', $today)->lockForUpdate()->latest('id')->first();
+                ->where('tanggal', '>=', $today)
+                ->where('tanggal', '<', Carbon::parse($today)->addDay()->toDateString())->lockForUpdate()->latest('id')->first();
+            $timings['lookup_lock'] = (hrtime(true) - $queryStart) / 1e6;
             $masuk = $request->status === 'masuk';
             if ($masuk && $absen && $absen->jam_masuk) {
                 return response()->json(['success' => false, 'message' => 'Anda sudah absen masuk hari ini.'], 422);
@@ -694,7 +742,9 @@ class KaryawanController extends Controller
             if (!$masuk && (!$absen || !$absen->jam_masuk || $absen->jam_keluar)) {
                 return response()->json(['success' => false, 'message' => 'Belum absen masuk atau sudah absen keluar hari ini.'], 422);
             }
+            $storageStart = hrtime(true);
             $fotoPath = $request->file('foto')->store('absen_foto', 'public');
+            $timings['storage'] = (hrtime(true) - $storageStart) / 1e6;
             if (!$fotoPath) {
                 return response()->json(['success' => false, 'message' => 'Foto gagal disimpan.'], 500);
             }
@@ -716,9 +766,11 @@ class KaryawanController extends Controller
                     'keterangan' => 'Keluar',
                 ]);
             }
+            $saveStart = hrtime(true);
             if (!$absen->save()) {
                 throw new \RuntimeException('Absensi gagal disimpan.');
             }
+            $timings['save'] = (hrtime(true) - $saveStart) / 1e6;
             return response()->json([
                 'success' => true,
                 'message' => 'Absen ' . $request->status . ' tercatat jam ' . $now->format('H:i'),
