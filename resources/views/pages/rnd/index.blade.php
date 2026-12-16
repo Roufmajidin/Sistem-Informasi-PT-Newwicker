@@ -54,7 +54,7 @@
                 </div>
                 <table class="table table-bordered">
                     <tr>
-                        <td width="200" rowspan="2">
+                        <td width="200" rowspan="3">
                             @if(!empty($detail['photo']))
                                 <img src="{{ $detail['photo'] }}" width="180">
                             @else
@@ -62,13 +62,12 @@
                             @endif
                         </td>
 
-                        <td width="150"><b>Article Code</b></td>
-                        <td>
-                            {{ $detail['article_nr_']
-        ?? $detail['article_nr_nw']
-        ?? $detail['nw_code']
-        ?? '-' }}
-                        </td>
+                        <td width="150"><b>NW Code</b></td>
+                        <td>{{ $detail['nw_code'] ?? '-' }}</td>
+                    </tr>
+                    <tr>
+                        <td><b>Article Code</b></td>
+                        <td>{{ $detail['article_nr_'] ?? $detail['article_nr_nw'] ?? '-' }}</td>
                     </tr>
 
                     <tr>
@@ -81,7 +80,7 @@
                 <div class="row">
 
                     {{-- ================= LEFT : CAD ================= --}}
-                    <div class="col-md-6">
+                    <div class="col-md-12">
 
                         <div class="box">
                             <div class="box-header">
@@ -136,7 +135,7 @@
                                                 </tr>
                                             @empty
                                                 <tr>
-                                                    <td colspan="6" class="text-center text-muted">
+                                                    <td colspan="7" class="text-center text-muted">
                                                         Belum ada CAD
                                                     </td>
                                                 </tr>
@@ -152,120 +151,7 @@
                     </div>
 
 
-                    {{-- ================= RIGHT : MASTER DATA ================= --}}
-                    <div class="col-md-6 mt-4">
-                        <div class="box">
 
-                            {{-- HEADER --}}
-                            <div class="box-header">
-                                <div class="row align-items-center">
-
-                                    <div class="col-md-6">
-                                        <h4>Master Data</h4>
-                                    </div>
-
-                                    <div class="col-md-6 text-end">
-                                        <form action="/bom/import" method="POST" enctype="multipart/form-data">
-                                            @csrf
-
-                                            <input type="file" name="file" id="fileInput" accept=".xls,.xlsx" hidden
-                                                onchange="this.form.submit()">
-
-                                            <button type="button" class="btn btn-success btn-sm"
-                                                onclick="document.getElementById('fileInput').click()">
-                                                Import Excel
-                                            </button>
-                                        </form>
-                                    </div>
-
-                                </div>
-                            </div>
-
-                            {{-- BODY --}}
-                            <div class="box-body">
-
-                                {{-- ===== TITLE ===== --}}
-                                <div class="bom-header">
-                                    BILL OF MATERIAL
-                                </div>
-
-                                {{-- ===== INFO ===== --}}
-                                <table class="table bom-info">
-                                    <tr>
-                                        <td width="40%"><b>PRODUCT NAME</b></td>
-                                        <td>{{ optional($bom)->name ?? '-' }}</td>
-
-                                    </tr>
-                                    <tr>
-                                        <td><b>ARTICLE NR</b></td>
-                                        <td>{{ optional($bom)->article_number ?? '-' }}</td>
-
-                                    </tr>
-                                    <tr>
-                                        <td><b>ORDER NO.</b></td>
-                                        <td>{{ optional($bom)->order_number ?? '-' }}</td>
-
-                                    </tr>
-                                    <tr>
-                                        <td><b>BUYER</b></td>
-                                        <td>{{ optional($bom)->buyer ?? '-' }}</td>
-
-                                    </tr>
-                                </table>
-
-                                {{-- ===== TABLE ===== --}}
-                                <div style="max-height:300px; overflow-y:auto;">
-                                    <table class="table bom-table">
-
-                                        <thead>
-                                            <tr>
-                                                <th>KOMPONEN</th>
-                                                <th width="15%">QTY</th>
-                                                <th width="15%">UNIT</th>
-                                                <th width="30%">NOTES / FOTO TIMBANGAN</th>
-                                            </tr>
-                                        </thead>
-
-                                        <tbody>
-
-                                            @forelse(optional($bom)->groups ?? [] as $group)
-
-                                                {{-- GROUP --}}
-                                                <tr style="background:#ddd;font-weight:bold">
-                                                    <td colspan="4">
-                                                        {{ strtoupper($group->name) }}
-                                                    </td>
-                                                </tr>
-
-                                                {{-- ITEMS --}}
-                                                @foreach($group->items as $item)
-                                                    <tr>
-                                                        <td style="padding-left:20px;">
-                                                            {{ $item->name }}
-                                                        </td>
-                                                        <td>{{ $item->qty ?? '-' }}</td>
-                                                        <td>{{ $item->unit ?? '-' }}</td>
-                                                        <td>-</td>
-                                                    </tr>
-                                                @endforeach
-
-                                            @empty
-                                                <tr>
-                                                    <td colspan="4" class="text-center text-muted">
-                                                        ⚠️ Belum ada data BOM
-                                                    </td>
-                                                </tr>
-                                            @endforelse
-
-                                        </tbody>
-
-                                    </table>
-                                </div>
-
-                            </div>
-                        </div>
-
-                    </div>
                 </div>
             </div>
         </div>
