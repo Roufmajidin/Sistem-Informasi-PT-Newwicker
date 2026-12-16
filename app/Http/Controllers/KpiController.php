@@ -210,21 +210,21 @@ class KpiController extends Controller
                 $request->kpi_names,
                 'kpi'
             );
-// Fill down KPI name untuk merged cell Excel
-$lastKpi = '';
+            // Fill down KPI name untuk merged cell Excel
+            $lastKpi = '';
 
-foreach ($kpiNames as $index => $kpiName) {
+            foreach ($kpiNames as $index => $kpiName) {
 
-    if (trim($kpiName) !== '') {
+                if (trim($kpiName) !== '') {
 
-        $lastKpi = trim($kpiName);
+                    $lastKpi = trim($kpiName);
 
-    } else {
+                } else {
 
-        $kpiNames[$index] = $lastKpi;
+                    $kpiNames[$index] = $lastKpi;
 
-    }
-}
+                }
+            }
             $measurements = $this->parseColumn(
                 $request->measurements,
                 'measurement'
@@ -863,368 +863,397 @@ foreach ($kpiNames as $index => $kpiName) {
     }
     private function range(Request $r): array
     {
-        $v=$r->validate(['start_date'=>'required|date_format:Y-m-d','end_date'=>'required|date_format:Y-m-d|after_or_equal:start_date']);
-        return [Date::parse($v['start_date']),Date::parse($v['end_date'])];
+        $v = $r->validate(['start_date' => 'required|date_format:Y-m-d', 'end_date' => 'required|date_format:Y-m-d|after_or_equal:start_date']);
+        return [Date::parse($v['start_date']), Date::parse($v['end_date'])];
     }
     private function submissionRoles($userId): array
     {
-        return ['CEO'=>190,'General Manager'=>141,'OSS'=>133,'Finance'=>215,'Employee'=>(int)$userId];
+        return ['CEO' => 190];
     }
-    private function submissionKey($userId,$start,$end): array
+    private function submissionKey($userId, $start, $end): array
     {
-        return ['user_id'=>$userId,'period_start'=>$start,'period_end'=>$end];
+        return ['user_id' => $userId, 'period_start' => $start, 'period_end' => $end];
     }
-    private function canEditSubmission(Request $r,$submission): bool
+    private function canEditSubmission(Request $r, $submission): bool
     {
-        return $submission && (int)$submission->created_by===(int)$r->user()->id && $submission->status==='draft';
+        return $submission && (int) $submission->created_by === (int) $r->user()->id && $submission->status === 'draft';
     }
     public function detail(Request $r, $userId)
     {
-        abort_unless($r->user(),403);
-        $employee=User::findOrFail($userId);
+        abort_unless($r->user(), 403);
+        $employee = User::findOrFail($userId);
         if (!$r->filled('start_date') && !$r->filled('end_date') && !$r->has('create')) {
-            $submissions=DB::table('kpi_submissions')->where('user_id',$userId)->orderByDesc('period_end')->get();
-            $signedIds=DB::table('kpi_submission_reviews')->whereIn('submission_id',$submissions->pluck('id'))->pluck('submission_id')->all();
-            return view('pages.kpi.submissions',compact('employee','submissions','signedIds'));
+            $submissions = DB::table('kpi_submissions')->where('user_id', $userId)->orderByDesc('period_end')->get();
+            $signedIds = DB::table('kpi_submission_reviews')->whereIn('submission_id', $submissions->pluck('id'))->pluck('submission_id')->all();
+            return view('pages.kpi.submissions', compact('employee', 'submissions', 'signedIds'));
         }
-        $start=$r->query('start_date',now()->startOfWeek()->toDateString());
-        $end=$r->query('end_date',now()->endOfWeek()->toDateString());
-        $r->merge(['start_date'=>$start,'end_date'=>$end]);
+        $start = $r->query('start_date', now()->startOfWeek()->toDateString());
+        $end = $r->query('end_date', now()->endOfWeek()->toDateString());
+        $r->merge(['start_date' => $start, 'end_date' => $end]);
         $this->range($r);
-        $submission=DB::table('kpi_submissions')->where($this->submissionKey($userId,$start,$end))->first();
-        $canEdit=(!$submission || $this->canEditSubmission($r,$submission)) && !$r->boolean("readonly");
-        $roles=$this->submissionRoles($userId);
-        $reviewNames=User::whereIn('id',array_values($roles))->pluck('name','id');
-        $reviews=$submission?DB::table('kpi_submission_reviews')->where('submission_id',$submission->id)->get()->keyBy('role'):collect();
-        $kpis=Kpi::active()->where('user_id',$userId)->with('activeItems')->orderBy('sort_order')->get();
-        $results=KpiResult::where('user_id',$userId)->whereDate('period_start',$start)->whereDate('period_end',$end)->get()->keyBy('kpi_item_id');
-        $monthlyKey=['user_id'=>$userId,'period_start'=>$start,'period_end'=>$end];
-        $monthly=\Illuminate\Support\Facades\Schema::hasTable('kpi_monthly_reviews') ? DB::table('kpi_monthly_reviews')->where($monthlyKey)->first() : null;
-        $monthlyData=json_decode($monthly->data??'{}',true)?:[];
-        $canVerify=$this->canVerifyMonthly($r);
-        if($r->filled('monthly_item') && $r->filled('attachment')) {
-            abort_unless($r->user(),403);
-            $file=collect($monthlyData['rows'][$r->query('monthly_item')]['files']??[])->firstWhere('id',$r->query('attachment'));
-            abort_unless($file && str_starts_with($file['path'],'kpi-monthly/'),404);
-            return \Illuminate\Support\Facades\Storage::disk('local')->download($file['path'],$file['name'],['X-Content-Type-Options'=>'nosniff']);
+        $submission = DB::table('kpi_submissions')->where($this->submissionKey($userId, $start, $end))->first();
+        $canEdit = (!$submission || $this->canEditSubmission($r, $submission)) && !$r->boolean("readonly");
+        $roles = $this->submissionRoles($userId);
+        $reviewNames = User::whereIn('id', array_values($roles))->pluck('name', 'id');
+        $reviews = $submission ? DB::table('kpi_submission_reviews')->where('submission_id', $submission->id)->get()->keyBy('role') : collect();
+        $kpis = Kpi::active()->where('user_id', $userId)->with('activeItems')->orderBy('sort_order')->get();
+        $results = KpiResult::where('user_id', $userId)->whereDate('period_start', $start)->whereDate('period_end', $end)->get()->keyBy('kpi_item_id');
+        $monthlyKey = ['user_id' => $userId, 'period_start' => $start, 'period_end' => $end];
+        $monthly = \Illuminate\Support\Facades\Schema::hasTable('kpi_monthly_reviews') ? DB::table('kpi_monthly_reviews')->where($monthlyKey)->first() : null;
+        $monthlyData = json_decode($monthly->data ?? '{}', true) ?: [];
+        $canVerify = $this->canVerifyMonthly($r);
+        if ($r->filled('monthly_item') && $r->filled('attachment')) {
+            abort_unless($r->user(), 403);
+            $file = collect($monthlyData['rows'][$r->query('monthly_item')]['files'] ?? [])->firstWhere('id', $r->query('attachment'));
+            abort_unless($file && str_starts_with($file['path'], 'kpi-monthly/'), 404);
+            return \Illuminate\Support\Facades\Storage::disk('local')->download($file['path'], $file['name'], ['X-Content-Type-Options' => 'nosniff']);
         }
-        $groupEvidence=DB::table('kpi_group_evidence')->where('user_id',$userId)->where('period_start',$start)->where('period_end',$end)->whereIn('kpi_id',$kpis->pluck('id'))->get()->mapWithKeys(fn($g)=>[$g->kpi_id=>['remark'=>$g->remark,'attachments'=>json_decode($g->attachments,true)?:[]]])->all();
+        $groupEvidence = DB::table('kpi_group_evidence')->where('user_id', $userId)->where('period_start', $start)->where('period_end', $end)->whereIn('kpi_id', $kpis->pluck('id'))->get()->mapWithKeys(fn($g) => [$g->kpi_id => ['remark' => $g->remark, 'attachments' => json_decode($g->attachments, true) ?: []]])->all();
         if ($r->has('attachment') && $r->filled('group')) {
-            abort_unless($r->user(),403);
-            $file=collect($groupEvidence[(int)$r->query('group')]['attachments']??[])->firstWhere('id',$r->query('attachment'));
-            abort_unless($file && str_starts_with($file['path'],'kpi-group-evidence/'),404);
-            return \Illuminate\Support\Facades\Storage::disk('local')->download($file['path'],$file['name'],['X-Content-Type-Options'=>'nosniff']);
+            abort_unless($r->user(), 403);
+            $file = collect($groupEvidence[(int) $r->query('group')]['attachments'] ?? [])->firstWhere('id', $r->query('attachment'));
+            abort_unless($file && str_starts_with($file['path'], 'kpi-group-evidence/'), 404);
+            return \Illuminate\Support\Facades\Storage::disk('local')->download($file['path'], $file['name'], ['X-Content-Type-Options' => 'nosniff']);
         }
         if ($r->has('attachment')) {
             abort_unless($r->user(), 403);
             $result = $results->get((int) $r->query('item'));
             $file = collect($result?->evidence['attachments'] ?? [])->firstWhere('id', $r->query('attachment'));
             abort_unless($file && str_starts_with($file['path'], 'kpi-evidence/'), 404);
-            return \Illuminate\Support\Facades\Storage::disk('local')->download($file['path'], $file['name'], ['X-Content-Type-Options'=>'nosniff']);
+            return \Illuminate\Support\Facades\Storage::disk('local')->download($file['path'], $file['name'], ['X-Content-Type-Options' => 'nosniff']);
         }
-        $sources=$kpis->flatMap(fn($kpi)=>$kpi->activeItems)->mapWithKeys(fn($item)=>[$item->id=>$this->source($item)])->all();
-        return view('pages.kpi.detail',compact('employee','kpis','results','start','end','sources','groupEvidence','monthlyData','canVerify','submission','canEdit','roles','reviewNames','reviews'));
+        $sources = $kpis->flatMap(fn($kpi) => $kpi->activeItems)->mapWithKeys(fn($item) => [$item->id => $this->source($item)])->all();
+        return view('pages.kpi.detail', compact('employee', 'kpis', 'results', 'start', 'end', 'sources', 'groupEvidence', 'monthlyData', 'canVerify', 'submission', 'canEdit', 'roles', 'reviewNames', 'reviews'));
     }
-public function getMom(Request $request)
-{
-    $validated = $request->validate([
-        'start_date' => [
-            'required',
-            'date_format:Y-m-d'
-        ],
+    public function getMom(Request $request)
+    {
+        $validated = $request->validate([
+            'start_date' => [
+                'required',
+                'date_format:Y-m-d'
+            ],
 
-        'end_date' => [
-            'required',
-            'date_format:Y-m-d',
-            'after_or_equal:start_date'
-        ],
-    ]);
+            'end_date' => [
+                'required',
+                'date_format:Y-m-d',
+                'after_or_equal:start_date'
+            ],
+        ]);
 
-    $startDate = $validated['start_date'];
-    $endDate   = $validated['end_date'];
+        $startDate = $validated['start_date'];
+        $endDate = $validated['end_date'];
 
-    /*
-    |--------------------------------------------------------------------------
-    | KPI CONFIGURATION
-    |--------------------------------------------------------------------------
-    */
+        /*
+        |--------------------------------------------------------------------------
+        | KPI CONFIGURATION
+        |--------------------------------------------------------------------------
+        */
 
-    $target = (float) ($request->validate(['target'=>'nullable|numeric|min:1'])['target'] ?? 4);
+        $target = (float) ($request->validate(['target' => 'nullable|numeric|min:1'])['target'] ?? 4);
 
-    $attendeeName = 'MR LEY';
+        $attendeeName = 'MR LEY';
 
-    /*
-    |--------------------------------------------------------------------------
-    | GET MOM BY DATE RANGE
-    |--------------------------------------------------------------------------
-    */
+        /*
+        |--------------------------------------------------------------------------
+        | GET MOM BY DATE RANGE
+        |--------------------------------------------------------------------------
+        */
 
-    $moms = DB::table('moms')
-        ->select(
-            'id',
-            'meeting_date',
-            'subject',
-            'attendees',
-            'status',
-            'write_by',
-            'divisi'
-        )
-        ->whereBetween('meeting_date', [
-            $startDate,
-            $endDate
-        ])
-        ->orderBy('meeting_date', 'desc')
-        ->orderBy('id', 'desc')
-        ->get();
+        $moms = DB::table('moms')
+            ->select(
+                'id',
+                'meeting_date',
+                'subject',
+                'attendees',
+                'status',
+                'write_by',
+                'divisi'
+            )
+            ->whereBetween('meeting_date', [
+                $startDate,
+                $endDate
+            ])
+            ->orderBy('meeting_date', 'desc')
+            ->orderBy('id', 'desc')
+            ->get();
 
-    /*
-    |--------------------------------------------------------------------------
-    | NORMALIZE ATTENDEE NAME
-    |--------------------------------------------------------------------------
-    | MR LEY
-    | Mr. Ley
-    | MR.LEY
-    | mr ley
-    |
-    | Semuanya menjadi MRLEY.
-    */
+        /*
+        |--------------------------------------------------------------------------
+        | NORMALIZE ATTENDEE NAME
+        |--------------------------------------------------------------------------
+        | MR LEY
+        | Mr. Ley
+        | MR.LEY
+        | mr ley
+        |
+        | Semuanya menjadi MRLEY.
+        */
 
-    $normalizeName = function ($name) {
+        $normalizeName = function ($name) {
 
-        return preg_replace(
-            '/[^A-Z0-9]/',
-            '',
-            strtoupper(trim((string) $name))
-        );
+            return preg_replace(
+                '/[^A-Z0-9]/',
+                '',
+                strtoupper(trim((string) $name))
+            );
 
-    };
+        };
 
-    $searchName = $normalizeName($attendeeName);
+        $searchName = $normalizeName($attendeeName);
 
-    /*
-    |--------------------------------------------------------------------------
-    | FILTER MOM WITH MR LEY
-    |--------------------------------------------------------------------------
-    */
+        /*
+        |--------------------------------------------------------------------------
+        | FILTER MOM WITH MR LEY
+        |--------------------------------------------------------------------------
+        */
 
-    $results = $moms->map(function ($mom) use (
-        $normalizeName,
-        $searchName
-    ) {
+        $results = $moms->map(function ($mom) use ($normalizeName, $searchName) {
 
-        $attendees = json_decode(
-            $mom->attendees ?? '[]',
-            true
-        );
+            $attendees = json_decode(
+                $mom->attendees ?? '[]',
+                true
+            );
 
-        if (!is_array($attendees)) {
-            $attendees = [];
-        }
-
-        $attendees = collect($attendees)
-            ->filter(fn ($person) => is_array($person))
-            ->values();
-
-        $hasAttendee = $attendees->contains(
-            function ($person) use (
-                $normalizeName,
-                $searchName
-            ) {
-
-                return $normalizeName(
-                    $person['name'] ?? ''
-                ) === $searchName;
-
+            if (!is_array($attendees)) {
+                $attendees = [];
             }
-        );
 
-        if (!$hasAttendee) {
-            return null;
-        }
+            $attendees = collect($attendees)
+                ->filter(fn($person) => is_array($person))
+                ->values();
 
-        return [
-            'id' => $mom->id,
+            $hasAttendee = $attendees->contains(
+                function ($person) use ($normalizeName, $searchName) {
 
-            'meeting_date' => $mom->meeting_date,
-
-            'subject' => $mom->subject,
-
-            'status' => $mom->status,
-
-            'write_by' => $mom->write_by,
-
-            'divisi' => $mom->divisi,
-
-            'total_attendees' => $attendees->count(),
-
-            'attendees' => $attendees->map(
-                function ($person) use (
-                    $normalizeName,
-                    $searchName
-                ) {
-
-                    return [
-                        'name' => $person['name'] ?? '-',
-
-                        'position' =>
-                            $person['position'] ?? '-',
-
-                        'is_target' =>
-                            $normalizeName(
-                                $person['name'] ?? ''
-                            ) === $searchName,
-                    ];
+                    return $normalizeName(
+                        $person['name'] ?? ''
+                    ) === $searchName;
 
                 }
-            )->values(),
-        ];
+            );
 
-    })->filter()->values();
+            if (!$hasAttendee) {
+                return null;
+            }
 
-    /*
-    |--------------------------------------------------------------------------
-    | CALCULATE PERCENTAGE
-    |--------------------------------------------------------------------------
-    */
+            return [
+                'id' => $mom->id,
 
-    $total = $results->count();
+                'meeting_date' => $mom->meeting_date,
 
-    $percentage = $target > 0
-        ? min(100, round(($total / $target) * 100, 2))
-        : 0;
+                'subject' => $mom->subject,
 
-    /*
-    |--------------------------------------------------------------------------
-    | RESPONSE AJAX
-    |--------------------------------------------------------------------------
-    */
+                'status' => $mom->status,
 
-    return response()->json([
+                'write_by' => $mom->write_by,
 
-        'success' => true,
+                'divisi' => $mom->divisi,
 
-        'source' => 'MOM',
+                'total_attendees' => $attendees->count(),
 
-        'attendee' => $attendeeName,
+                'attendees' => $attendees->map(
+                    function ($person) use ($normalizeName, $searchName) {
 
-        'start_date' => $startDate,
+                        return [
+                            'name' => $person['name'] ?? '-',
 
-        'end_date' => $endDate,
+                            'position' =>
+                                $person['position'] ?? '-',
 
-        'target' => $target,
+                            'is_target' =>
+                                $normalizeName(
+                                    $person['name'] ?? ''
+                                ) === $searchName,
+                        ];
 
-        'total' => $total,
+                    }
+                )->values(),
+            ];
 
-        'percentage' => $percentage,
+        })->filter()->values();
 
-        'evidence' => $total . ' MOM',
+        /*
+        |--------------------------------------------------------------------------
+        | CALCULATE PERCENTAGE
+        |--------------------------------------------------------------------------
+        */
 
-        'data' => $results,
-        'rows' => $results->map(fn($m) => ['id'=>$m['id'], 'date'=>Date::parse($m['meeting_date'])->format('d/m/Y'), 'subject'=>$m['subject'], 'attendees'=>collect($m['attendees'])->pluck('name')->implode(', ')])->values(),
+        $total = $results->count();
 
-    ]);
-}
+        $percentage = $target > 0
+            ? min(100, round(($total / $target) * 100, 2))
+            : 0;
+
+        /*
+        |--------------------------------------------------------------------------
+        | RESPONSE AJAX
+        |--------------------------------------------------------------------------
+        */
+
+        return response()->json([
+
+            'success' => true,
+
+            'source' => 'MOM',
+
+            'attendee' => $attendeeName,
+
+            'start_date' => $startDate,
+
+            'end_date' => $endDate,
+
+            'target' => $target,
+
+            'total' => $total,
+
+            'percentage' => $percentage,
+
+            'evidence' => $total . ' MOM',
+
+            'data' => $results,
+            'rows' => $results->map(fn($m) => ['id' => $m['id'], 'date' => Date::parse($m['meeting_date'])->format('d/m/Y'), 'subject' => $m['subject'], 'attendees' => collect($m['attendees'])->pluck('name')->implode(', ')])->values(),
+
+        ]);
+    }
 
     public function getPengajuanHarga(Request $r)
     {
-        [$s,$e]=$this->range($r);
-        $today=Date::today();
-        $rows=PengajuanHargaPekerjaan::with('kategori:id,name')->where('ppic_date','>=',$s->toDateString())->where('ppic_date','<',$e->addDay()->toDateString())->orderBy('ppic_date')->get()->map(function($job) use($today){
-            $ppic=Date::parse($job->ppic_date)->startOfDay();
-            $director=$job->directur_date ? Date::instance($job->directur_date)->startOfDay():null;
-            $deadline=$ppic->addDays(2);
-            $late=max(0,(int)$deadline->diffInDays($director??$today,false));
-            $status=$director ? ($director->lt($ppic)?'invalid':($late?'late':'on_time')) : ($late?'overdue':'pending');
-            $remark=trim((string)$job->director_remark);
-            $deal=(bool)preg_match('/\b(?:proceed|proced|ok|deal)(?![a-z])/i',$remark) && !preg_match('/\b(?:not|no|belum|jangan|tidak)\s+(?:proceed|proced|ok|deal)/i',$remark);
-            return ['id'=>$job->id,'ppic_date'=>$ppic->format('d/m/Y'),'deadline'=>$deadline->format('d/m/Y'),'directur_date'=>$director?->format('d/m/Y'),'status'=>$status,'late_days'=>$late,'po'=>$job->po_code,'article_code'=>$job->article_code,'jenis_pekerjaan'=>$job->kategori?->name??'-','deal'=>$deal,'director_remark'=>$remark];
+        [$s, $e] = $this->range($r);
+        $today = Date::today();
+        $rows = PengajuanHargaPekerjaan::with('kategori:id,name')->where('ppic_date', '>=', $s->toDateString())->where('ppic_date', '<', $e->addDay()->toDateString())->orderBy('ppic_date')->get()->map(function ($job) use ($today) {
+            $ppic = Date::parse($job->ppic_date)->startOfDay();
+            $director = $job->directur_date ? Date::instance($job->directur_date)->startOfDay() : null;
+            $deadline = $ppic->addDays(2);
+            $late = max(0, (int) $deadline->diffInDays($director ?? $today, false));
+            $status = $director ? ($director->lt($ppic) ? 'invalid' : ($late ? 'late' : 'on_time')) : ($late ? 'overdue' : 'pending');
+            $remark = trim((string) $job->director_remark);
+            $deal = (bool) preg_match('/\b(?:proceed|proced|ok|deal)(?![a-z])/i', $remark) && !preg_match('/\b(?:not|no|belum|jangan|tidak)\s+(?:proceed|proced|ok|deal)/i', $remark);
+            return ['id' => $job->id, 'ppic_date' => $ppic->format('d/m/Y'), 'deadline' => $deadline->format('d/m/Y'), 'directur_date' => $director?->format('d/m/Y'), 'status' => $status, 'late_days' => $late, 'po' => $job->po_code, 'article_code' => $job->article_code, 'jenis_pekerjaan' => $job->kategori?->name ?? '-', 'deal' => $deal, 'director_remark' => $remark];
         })->values();
-        $counts=$rows->countBy('status');
-        $on=$counts->get('on_time',0); $late=$counts->get('late',0); $over=$counts->get('overdue',0); $eligible=$on+$late+$over;
-        return response()->json(['success'=>true,'source'=>'Pengajuan Harga','total'=>$rows->count(),'on_time'=>$on,'late'=>$late,'overdue'=>$over,'pending'=>$counts->get('pending',0),'invalid'=>$counts->get('invalid',0),'deal'=>$rows->where('deal',true)->count(),'eligible'=>$eligible,'percentage'=>$eligible?round($on/$eligible*100,2):null,'rows'=>$rows]);
+        $counts = $rows->countBy('status');
+        $on = $counts->get('on_time', 0);
+        $late = $counts->get('late', 0);
+        $over = $counts->get('overdue', 0);
+        $eligible = $on + $late + $over;
+        return response()->json(['success' => true, 'source' => 'Pengajuan Harga', 'total' => $rows->count(), 'on_time' => $on, 'late' => $late, 'overdue' => $over, 'pending' => $counts->get('pending', 0), 'invalid' => $counts->get('invalid', 0), 'deal' => $rows->where('deal', true)->count(), 'eligible' => $eligible, 'percentage' => $eligible ? round($on / $eligible * 100, 2) : null, 'rows' => $rows]);
     }
     public function getWorkReady(Request $r, string $source)
     {
         abort_unless(in_array($source, ['cad', 'bom', 'pps', 'spk', 'sm'], true), 404);
         [$s, $e] = $this->range($r);
-        if ($source === 'sm') return $this->getSmEvidence($s, $e);
-        if ($source === 'spk') return $this->getSpkEvidence($s, $e);
+        if ($source === 'sm')
+            return $this->getSmEvidence($s, $e);
+        if ($source === 'spk')
+            return $this->getSpkEvidence($s, $e);
         if ($source === 'pps') {
-            $target = (float) ($r->validate(['target'=>'nullable|numeric|min:0.01'])['target'] ?? 4);
+            $target = (float) ($r->validate(['target' => 'nullable|numeric|min:0.01'])['target'] ?? 4);
             $rows = \App\Models\Pps::query()
-                ->select('id','article_code','product_name','pfi_code','pps_date')
-                ->where('pps_date','>=',$s->toDateString())
-                ->where('pps_date','<',$e->addDay()->toDateString())
+                ->select('id', 'article_code', 'product_name', 'pfi_code', 'pps_date')
+                ->where('pps_date', '>=', $s->toDateString())
+                ->where('pps_date', '<', $e->addDay()->toDateString())
                 ->orderByDesc('pps_date')->orderByDesc('id')->get()
-                ->map(fn($p) => ['id'=>$p->id,'date'=>Date::parse($p->pps_date)->format('d/m/Y'),
-                    'po'=>$p->pfi_code,'article_code'=>$p->article_code,'product_name'=>$p->product_name,
-                    'href'=>url('/pre-production-samples').'?'.http_build_query(['q'=>$p->article_code])]);
+                ->map(fn($p) => [
+                    'id' => $p->id,
+                    'date' => Date::parse($p->pps_date)->format('d/m/Y'),
+                    'po' => $p->pfi_code,
+                    'article_code' => $p->article_code,
+                    'product_name' => $p->product_name,
+                    'href' => url('/pre-production-samples') . '?' . http_build_query(['q' => $p->article_code])
+                ]);
             $total = $rows->count();
-            return response()->json(['success'=>true,'source'=>$source,'total'=>$total,'actual'=>$total,
-                'target'=>$target,'percentage'=>min(100,round($total/$target*100,2)),'rows'=>$rows]);
+            return response()->json([
+                'success' => true,
+                'source' => $source,
+                'total' => $total,
+                'actual' => $total,
+                'target' => $target,
+                'percentage' => min(100, round($total / $target * 100, 2)),
+                'rows' => $rows
+            ]);
         }
         // Target: released NWS/NWD purchase orders, not the number of Pass Cards.
-        $orders = \App\Models\Po::query()->select('id','order_no','release_date')
-            ->where(function ($q) { $q->whereRaw("UPPER(TRIM(order_no)) LIKE ?", ['NWS%'])->orWhereRaw("UPPER(TRIM(order_no)) LIKE ?", ['NWD%']); })
-            ->where('release_date','>=',$s->toDateString())
-            ->where('release_date','<',$e->addDay()->toDateString())
+        $orders = \App\Models\Po::query()->select('id', 'order_no', 'release_date')
+            ->where(function ($q) {
+                $q->whereRaw("UPPER(TRIM(order_no)) LIKE ?", ['NWS%'])->orWhereRaw("UPPER(TRIM(order_no)) LIKE ?", ['NWD%']); })
+            ->where('release_date', '>=', $s->toDateString())
+            ->where('release_date', '<', $e->addDay()->toDateString())
             ->orderBy('release_date')->orderBy('id')->get();
-        $normalize = static fn($v) => strtoupper(preg_replace('/\s+/', '', trim((string)$v)));
-        $key = static fn($po,$code) => $normalize($po).'|'.$normalize($code);
+        $normalize = static fn($v) => strtoupper(preg_replace('/\s+/', '', trim((string) $v)));
+        $key = static fn($po, $code) => $normalize($po) . '|' . $normalize($code);
         // Director signature is the completion criterion for both CAD and BOM.
-        $cards = DB::table('pass_cards')->select('id','po_id','detail_po_id','card_date','po_no','article_code','cad','bom','pass_mr_ley','sign_date','signed_by')
+        $cards = DB::table('pass_cards')->select('id', 'po_id', 'detail_po_id', 'card_date', 'po_no', 'article_code', 'cad', 'bom', 'pass_mr_ley', 'sign_date', 'signed_by')
             ->where(function ($q) use ($e) {
-                $q->where('card_date','<',$e->addDay()->toDateString())
-                    ->orWhere('sign_date','<',$e->addDay()->toDateString());
+                $q->where('card_date', '<', $e->addDay()->toDateString())
+                    ->orWhere('sign_date', '<', $e->addDay()->toDateString());
             })
             ->orderByDesc('id')->get();
-        $byDetail = $cards->filter(fn($c)=>$c->detail_po_id)->groupBy('detail_po_id');
-        $byCode = $cards->filter(fn($c)=>!$c->detail_po_id)->groupBy(fn($c)=>$key($c->po_no,$c->article_code));
-        $isSigned = static fn($c) => (int)$c->pass_mr_ley === 1 && $c->sign_date
+        $byDetail = $cards->filter(fn($c) => $c->detail_po_id)->groupBy('detail_po_id');
+        $byCode = $cards->filter(fn($c) => !$c->detail_po_id)->groupBy(fn($c) => $key($c->po_no, $c->article_code));
+        $isSigned = static fn($c) => (int) $c->pass_mr_ley === 1 && $c->sign_date
             && $c->sign_date >= $s->toDateString() && $c->sign_date <= $e->toDateString();
-        $items = \App\Models\DetailPo::query()->select('id','po_id','detail')
-            ->whereIn('po_id',$orders->pluck('id'))->orderBy('id')->get()->groupBy('po_id');
+        $items = \App\Models\DetailPo::query()->select('id', 'po_id', 'detail')
+            ->whereIn('po_id', $orders->pluck('id'))->orderBy('id')->get()->groupBy('po_id');
         $rows = collect();
         $poList = [];
         foreach ($orders as $po) {
             $poItems = [];
-            $rawItems = $items->get($po->id,collect());
+            $rawItems = $items->get($po->id, collect());
             foreach ($rawItems as $item) {
                 $d = $item->detail ?? [];
-                if (is_string($d)) $d = json_decode($d, true) ?: [];
-                if (!is_array($d)) $d = [];
+                if (is_string($d))
+                    $d = json_decode($d, true) ?: [];
+                if (!is_array($d))
+                    $d = [];
                 $d = array_change_key_case($d, CASE_LOWER);
-                $nwCode = trim((string)($d['nw_code'] ?? ''));
+                $nwCode = trim((string) ($d['nw_code'] ?? ''));
                 if ($nwCode === '' || $nwCode === '-') {
-                    $nwCode = trim((string)($d['article_nr_'] ?? ''));
+                    $nwCode = trim((string) ($d['article_nr_'] ?? ''));
                 }
                 $code = $nwCode;
-                $name = trim((string)($d['description'] ?? $d['nw_description'] ?? $d['nama'] ?? $d['item'] ?? ''));
-                if (strtoupper(preg_replace("/\\s+/", " ", $name)) === "COLOR SWATCH") continue;
+                $name = trim((string) ($d['description'] ?? $d['nw_description'] ?? $d['nama'] ?? $d['item'] ?? ''));
+                if (strtoupper(preg_replace("/\\s+/", " ", $name)) === "COLOR SWATCH")
+                    continue;
                 // Ignore spreadsheet footer/empty rows, retain named items without a code.
-                if (($name === '' || $name === '-') && (!is_numeric($d['qty'] ?? null) || (float)$d['qty'] <= 0)) continue;
-                $poItems[] = ['nw_code'=>$nwCode,'article_code'=>$code,'product_name'=>$name];
-                $matches = $byDetail->get($item->id,collect())->filter(fn($c)=>!$c->po_id || (int)$c->po_id === (int)$po->id);
+                if (($name === '' || $name === '-') && (!is_numeric($d['qty'] ?? null) || (float) $d['qty'] <= 0))
+                    continue;
+                $poItems[] = ['nw_code' => $nwCode, 'article_code' => $code, 'product_name' => $name];
+                $matches = $byDetail->get($item->id, collect())->filter(fn($c) => !$c->po_id || (int) $c->po_id === (int) $po->id);
                 if ($matches->isEmpty() && $code !== '' && $code !== '-') {
-                    $matches = $byCode->get($key($po->order_no,$code),collect())->filter(fn($c)=>!$c->po_id || (int)$c->po_id === (int)$po->id);
+                    $matches = $byCode->get($key($po->order_no, $code), collect())->filter(fn($c) => !$c->po_id || (int) $c->po_id === (int) $po->id);
                 }
                 $signed = $matches->filter($isSigned)->sortByDesc('sign_date')->first();
                 $card = $signed ?? $matches->first();
-                $rows->push(['id'=>$item->id,'date'=>Date::parse($po->release_date)->format('d/m/Y'),
-                    'po'=>$po->order_no,'article_code'=>$code,'product_name'=>$name,
-                    'has_card'=>(bool)$card,'card_date'=>$card?->card_date ? Date::parse($card->card_date)->format('d/m/Y') : null,
-                    'sign_date'=>$card?->sign_date ? Date::parse($card->sign_date)->format('d/m/Y') : null,
-                    'signed_by'=>$card?->signed_by,'pass_mr_ley'=>(bool)($card?->pass_mr_ley ?? false),
-                    'complete'=>(bool)$signed,
-                    'href'=>url($source === 'bom' ? '/bom' : '/cad').'?'.http_build_query(['find_artl'=>$code])]);
+                $rows->push([
+                    'id' => $item->id,
+                    'date' => Date::parse($po->release_date)->format('d/m/Y'),
+                    'po' => $po->order_no,
+                    'article_code' => $code,
+                    'product_name' => $name,
+                    'has_card' => (bool) $card,
+                    'card_date' => $card?->card_date ? Date::parse($card->card_date)->format('d/m/Y') : null,
+                    'sign_date' => $card?->sign_date ? Date::parse($card->sign_date)->format('d/m/Y') : null,
+                    'signed_by' => $card?->signed_by,
+                    'pass_mr_ley' => (bool) ($card?->pass_mr_ley ?? false),
+                    'complete' => (bool) $signed,
+                    'href' => url($source === 'bom' ? '/bom' : '/cad') . '?' . http_build_query(['find_artl' => $code])
+                ]);
             }
-            $poList[] = ['po'=>$po->order_no,'date'=>Date::parse($po->release_date)->format('d/m/Y'),'raw_count'=>$rawItems->count(),'items'=>$poItems];
+            $poList[] = ['po' => $po->order_no, 'date' => Date::parse($po->release_date)->format('d/m/Y'), 'raw_count' => $rawItems->count(), 'items' => $poItems];
         }
         $total = $rows->count();
-        $actual = $rows->where('complete',true)->count();
-        return response()->json(['success'=>true,'source'=>$source,'total'=>$total,'actual'=>$actual,
-            'po_count'=>$orders->count(),'po_list'=>$poList,'start_date'=>$s->format('d/m/Y'),'end_date'=>$e->format('d/m/Y'),
-            'percentage'=>$total?round($actual/$total*100,2):null,'rows'=>$rows]);
+        $actual = $rows->where('complete', true)->count();
+        return response()->json([
+            'success' => true,
+            'source' => $source,
+            'total' => $total,
+            'actual' => $actual,
+            'po_count' => $orders->count(),
+            'po_list' => $poList,
+            'start_date' => $s->format('d/m/Y'),
+            'end_date' => $e->format('d/m/Y'),
+            'percentage' => $total ? round($actual / $total * 100, 2) : null,
+            'rows' => $rows
+        ]);
     }
 
     private function getSmEvidence(Date $start, Date $end)
@@ -1239,17 +1268,29 @@ public function getMom(Request $request)
                 $comment = trim((string) $issue->follow_director);
                 $hasComment = $comment !== '';
                 $score = !$hasComment ? 0 : ($issue->status === 'done' ? 100 : 75);
-                return ['id'=>$issue->id, 'date'=>$issue->created_at->format('d/m/Y'),
-                    'reporter'=>$issue->reporter?->name ?? '-', 'problem'=>$issue->problem,
-                    'impact'=>$issue->potential_impact, 'director_comment'=>$comment,
-                    'status'=>$issue->status, 'score'=>$score, 'has_comment'=>$hasComment];
+                return [
+                    'id' => $issue->id,
+                    'date' => $issue->created_at->format('d/m/Y'),
+                    'reporter' => $issue->reporter?->name ?? '-',
+                    'problem' => $issue->problem,
+                    'impact' => $issue->potential_impact,
+                    'director_comment' => $comment,
+                    'status' => $issue->status,
+                    'score' => $score,
+                    'has_comment' => $hasComment
+                ];
             });
         $total = $rows->count();
-        return response()->json(['success'=>true,'source'=>'sm','total'=>$total,
-            'actual'=>$rows->where('has_comment',true)->count(),
-            'closed'=>$rows->where('status','done')->count(),
-            'percentage'=>$total ? round($rows->avg('score'),2) : null,
-            'href'=>url('/sm'),'rows'=>$rows]);
+        return response()->json([
+            'success' => true,
+            'source' => 'sm',
+            'total' => $total,
+            'actual' => $rows->where('has_comment', true)->count(),
+            'closed' => $rows->where('status', 'done')->count(),
+            'percentage' => $total ? round($rows->avg('score'), 2) : null,
+            'href' => url('/sm'),
+            'rows' => $rows
+        ]);
     }
 
     private function getSpkEvidence(Date $start, Date $end)
@@ -1257,210 +1298,274 @@ public function getMom(Request $request)
         $today = Date::today();
         $rows = collect();
         $parse = static function ($value) {
-            if (!is_string($value) || trim($value) === '' || trim($value) === '-') return null;
+            if (!is_string($value) || trim($value) === '' || trim($value) === '-')
+                return null;
             foreach (['d/m/Y', 'd-M-Y', 'Y-m-d', 'd/m/y'] as $format) {
                 try {
-                    $date = Date::createFromFormat('!'.$format, trim($value));
-                    if ($date && strcasecmp($date->format($format), trim($value)) === 0) return $date;
-                } catch (\Throwable $ex) {}
+                    $date = Date::createFromFormat('!' . $format, trim($value));
+                    if ($date && strcasecmp($date->format($format), trim($value)) === 0)
+                        return $date;
+                } catch (\Throwable $ex) {
+                }
             }
             return null;
         };
-        \App\Models\Spk::query()->select(['id','data','status'])->chunkById(200, function ($batch) use ($start,$end,$today,$parse,$rows) {
+        \App\Models\Spk::query()->select(['id', 'data', 'status'])->chunkById(200, function ($batch) use ($start, $end, $today, $parse, $rows) {
             $selected = [];
             foreach ($batch as $spk) {
-                $data = is_string($spk->data) ? json_decode($spk->data,true) : $spk->data;
-                if (!is_array($data)) continue;
+                $data = is_string($spk->data) ? json_decode($spk->data, true) : $spk->data;
+                if (!is_array($data))
+                    continue;
                 // Exclude finishing from all KPI evidence and totals.
-                if (stripos((string) ($data['kategori'] ?? ''), 'finishing') !== false) continue;
+                if (stripos((string) ($data['kategori'] ?? ''), 'finishing') !== false)
+                    continue;
                 $received = $parse($data['tgl_terima'] ?? null);
-                if (!$received || $received->lt($start) || $received->gt($end)) continue;
-                $selected[$spk->id] = [$spk,$data,$received];
+                if (!$received || $received->lt($start) || $received->gt($end))
+                    continue;
+                $selected[$spk->id] = [$spk, $data, $received];
             }
-            if (!$selected) return;
+            if (!$selected)
+                return;
             $incoming = \App\Models\ProductionTimeline::query()
-                ->whereIn('spk_id',array_keys($selected))->whereRaw("LOWER(TRIM(type)) = 'in'")
-                ->where('date','<',$today->addDay()->toDateString())
+                ->whereIn('spk_id', array_keys($selected))->whereRaw("LOWER(TRIM(type)) = 'in'")
+                ->where('date', '<', $today->addDay()->toDateString())
                 ->selectRaw('spk_id, detail_po_id, SUM(COALESCE(qty,0)) as qty_in')
-                ->groupBy('spk_id','detail_po_id')->get()->groupBy('spk_id');
-            foreach ($selected as $id => [$spk,$data,$received]) {
+                ->groupBy('spk_id', 'detail_po_id')->get()->groupBy('spk_id');
+            foreach ($selected as $id => [$spk, $data, $received]) {
                 $deadline = $parse($data['tgl_selesai'] ?? null);
-                $targets = collect($data['items'] ?? [])->groupBy(fn($item)=>(string)($item['detail_po_id'] ?? ''))->map(fn($items)=>$items->sum(fn($item)=>max(0,(float)($item['qty'] ?? 0))));
-                $in = ($incoming->get($id) ?? collect())->keyBy(fn($row)=>(string)($row->detail_po_id ?? ''));
-                $qty = $targets->sum(); $credited = 0; $raw = 0;
-                foreach ($targets as $key=>$target) {
-                    $actual = max(0,(float)($in->get($key)->qty_in ?? 0));
-                    $raw += $actual; $credited += min($target,$actual);
+                $targets = collect($data['items'] ?? [])->groupBy(fn($item) => (string) ($item['detail_po_id'] ?? ''))->map(fn($items) => $items->sum(fn($item) => max(0, (float) ($item['qty'] ?? 0))));
+                $in = ($incoming->get($id) ?? collect())->keyBy(fn($row) => (string) ($row->detail_po_id ?? ''));
+                $qty = $targets->sum();
+                $credited = 0;
+                $raw = 0;
+                foreach ($targets as $key => $target) {
+                    $actual = max(0, (float) ($in->get($key)->qty_in ?? 0));
+                    $raw += $actual;
+                    $credited += min($target, $actual);
                 }
-                $remaining = max(0,round($qty-$credited,6));
+                $remaining = max(0, round($qty - $credited, 6));
                 $valid = $deadline && $deadline->gte($received) && $qty > 0;
                 $status = !$valid ? 'invalid' : ($remaining <= 0 ? 'completed' : ($today->gt($deadline) ? 'late' : 'pending'));
-                $rows->push(['id'=>$id,'no_spk'=>$data['no_spk']??'-','po'=>$data['no_po']??'-','supplier'=>$data['sup']??'-','kategori'=>$data['kategori']??'-','received'=>$received->format('d/m/Y'),'deadline'=>$deadline?->format('d/m/Y'),'qty'=>$qty,'qty_in'=>$raw,'remaining'=>$remaining,'status'=>$status,'late_days'=>$status==='late'?(int)$deadline->diffInDays($today):0,'href'=>url('/spk/edit/'.$id)]);
+                $rows->push(['id' => $id, 'no_spk' => $data['no_spk'] ?? '-', 'po' => $data['no_po'] ?? '-', 'supplier' => $data['sup'] ?? '-', 'kategori' => $data['kategori'] ?? '-', 'received' => $received->format('d/m/Y'), 'deadline' => $deadline?->format('d/m/Y'), 'qty' => $qty, 'qty_in' => $raw, 'remaining' => $remaining, 'status' => $status, 'late_days' => $status === 'late' ? (int) $deadline->diffInDays($today) : 0, 'href' => url('/spk/edit/' . $id)]);
             }
         });
-        $counts=$rows->countBy('status'); $completed=$counts->get('completed',0); $late=$counts->get('late',0); $eligible=$completed+$late;
-        return response()->json(['success'=>true,'source'=>'spk','total'=>$rows->count(),'actual'=>$completed,'late'=>$late,'pending'=>$counts->get('pending',0),'invalid'=>$counts->get('invalid',0),'eligible'=>$eligible,'percentage'=>$eligible?round($completed/$eligible*100,2):null,'rows'=>$rows->sortByDesc('id')->values()]);
+        $counts = $rows->countBy('status');
+        $completed = $counts->get('completed', 0);
+        $late = $counts->get('late', 0);
+        $eligible = $completed + $late;
+        return response()->json(['success' => true, 'source' => 'spk', 'total' => $rows->count(), 'actual' => $completed, 'late' => $late, 'pending' => $counts->get('pending', 0), 'invalid' => $counts->get('invalid', 0), 'eligible' => $eligible, 'percentage' => $eligible ? round($completed / $eligible * 100, 2) : null, 'rows' => $rows->sortByDesc('id')->values()]);
     }
 
-    public function saveDraft(Request $r,$userId)
+    public function saveDraft(Request $r, $userId)
     {
-        abort_unless($r->user(),403);
-        [$s,$e]=$this->range($r);
-        return DB::transaction(function() use($r,$userId,$s,$e){
+        abort_unless($r->user(), 403);
+        [$s, $e] = $this->range($r);
+        return DB::transaction(function () use ($r, $userId, $s, $e) {
             User::whereKey($userId)->lockForUpdate()->firstOrFail();
-            $key=$this->submissionKey($userId,$s->toDateString(),$e->toDateString());
-            $sub=DB::table('kpi_submissions')->where($key)->lockForUpdate()->first();
-            $action=$r->input('submission_action');
-            if($action==='delete'){
-                $r->validate(['submission_id'=>'required|integer']);
-                abort_unless($sub && (int)$sub->id===(int)$r->input('submission_id'),404);
-                abort_unless((int)$sub->created_by===(int)$r->user()->id,403,'Only the creator may delete this assessment.');
-                abort_unless(in_array($sub->status,['draft','submitted'],true),409,'Assessment is locked.');
-                abort_if(DB::table('kpi_submission_reviews')->where('submission_id',$sub->id)->exists(),409,'Assessment already has reviewer approval.');
-                KpiResult::where('user_id',$userId)->whereDate('period_start',$s)->whereDate('period_end',$e)->delete();
-                foreach(['kpi_group_evidence','kpi_monthly_reviews'] as $table){
-                    if(\Illuminate\Support\Facades\Schema::hasTable($table)) DB::table($table)->where($key)->delete();
+            $key = $this->submissionKey($userId, $s->toDateString(), $e->toDateString());
+            $sub = DB::table('kpi_submissions')->where($key)->lockForUpdate()->first();
+            $action = $r->input('submission_action');
+            if ($action === 'delete') {
+                $r->validate(['submission_id' => 'required|integer']);
+                abort_unless($sub && (int) $sub->id === (int) $r->input('submission_id'), 404);
+                abort_unless((int) $sub->created_by === (int) $r->user()->id, 403, 'Only the creator may delete this assessment.');
+                abort_unless(in_array($sub->status, ['draft', 'submitted'], true), 409, 'Assessment is locked.');
+                abort_if(DB::table('kpi_submission_reviews')->where('submission_id', $sub->id)->exists(), 409, 'Assessment already has reviewer approval.');
+                KpiResult::where('user_id', $userId)->whereDate('period_start', $s)->whereDate('period_end', $e)->delete();
+                foreach (['kpi_group_evidence', 'kpi_monthly_reviews'] as $table) {
+                    if (\Illuminate\Support\Facades\Schema::hasTable($table))
+                        DB::table($table)->where($key)->delete();
                 }
-                DB::table('kpi_submissions')->where('id',$sub->id)->delete();
-                return redirect()->to(url('/kpi/userid/'.$userId))->with('success','KPI assessment deleted successfully.');
+                DB::table('kpi_submissions')->where('id', $sub->id)->delete();
+                return redirect()->to(url('/kpi/userid/' . $userId))->with('success', 'KPI assessment deleted successfully.');
             }
-            if($action==='sign'){
-                abort_unless($sub && $sub->status==='submitted',409,'Assessment is not awaiting review.');
-                $v=$r->validate(['role'=>'required|string','comment'=>'nullable|string|max:20000']);
-                $roles=$this->submissionRoles($userId); $role=$v['role'];
-                abort_unless(!empty($roles[$role]) && (int)$r->user()->id===$roles[$role],403);
-                abort_if(DB::table('kpi_submission_reviews')->where('submission_id',$sub->id)->where('role',$role)->exists(),409,'Already signed.');
-                DB::table('kpi_submission_reviews')->insert(['submission_id'=>$sub->id,'role'=>$role,'user_id'=>$r->user()->id,'comment'=>$v['comment']??null,'signed_at'=>now()]);
+            if ($action === 'sign') {
+                abort_unless($sub && $sub->status === 'submitted', 409, 'Assessment is not awaiting review.');
+                $v = $r->validate(['role' => 'required|string', 'comment' => 'nullable|string|max:20000']);
+                $roles = $this->submissionRoles($userId);
+                $role = $v['role'];
+                abort_unless(!empty($roles[$role]) && (int) $r->user()->id === $roles[$role], 403);
+                abort_if(DB::table('kpi_submission_reviews')->where('submission_id', $sub->id)->where('role', $role)->exists(), 409, 'Already signed.');
+                DB::table('kpi_submission_reviews')->insert(['submission_id' => $sub->id, 'role' => $role, 'user_id' => $r->user()->id, 'comment' => $v['comment'] ?? null, 'signed_at' => now()]);
                 // Parallel approval: each assigned reviewer may sign independently.
-                $signedRoles = DB::table('kpi_submission_reviews')->where('submission_id',$sub->id)->pluck('role')->all();
+                $signedRoles = DB::table('kpi_submission_reviews')->where('submission_id', $sub->id)->pluck('role')->all();
                 $allSigned = !in_array(0, array_map('intval', $roles), true)
                     && empty(array_diff(array_keys($roles), $signedRoles));
-                DB::table('kpi_submissions')->where('id',$sub->id)->update([
-                    'status'=>$allSigned ? 'approved' : 'submitted', 'updated_at'=>now(),
+                DB::table('kpi_submissions')->where('id', $sub->id)->update([
+                    'status' => $allSigned ? 'approved' : 'submitted',
+                    'updated_at' => now(),
                 ]);
-                return response()->json(['success'=>true]);
+                return response()->json(['success' => true]);
             }
-            if($r->input('monthly_action')==='verify'){
-                abort_if($sub && $sub->status==='approved',409,'Assessment is locked.');
-                return $this->saveMonthly($r,$userId,$s,$e);
+            if ($r->input('monthly_action') === 'verify') {
+                abort_if($sub && $sub->status === 'approved', 409, 'Assessment is locked.');
+                return $this->saveMonthly($r, $userId, $s, $e);
             }
-            if(!$sub){
-                $owners=KpiResult::where('user_id',$userId)->whereDate('period_start',$s)->whereDate('period_end',$e)->distinct()->pluck('evaluated_by')->filter()->unique()->values();
-                abort_if($owners->count()>1 || ($owners->count()===1 && (int)$owners[0] !== (int)$r->user()->id),403,'Existing assessment belongs to another evaluator.');
-                DB::table('kpi_submissions')->insert($key+['created_by'=>$r->user()->id,'status'=>'draft','created_at'=>now(),'updated_at'=>now()]);
-                $sub=DB::table('kpi_submissions')->where($key)->first();
+            if (!$sub) {
+                $owners = KpiResult::where('user_id', $userId)->whereDate('period_start', $s)->whereDate('period_end', $e)->distinct()->pluck('evaluated_by')->filter()->unique()->values();
+                abort_if($owners->count() > 1 || ($owners->count() === 1 && (int) $owners[0] !== (int) $r->user()->id), 403, 'Existing assessment belongs to another evaluator.');
+                DB::table('kpi_submissions')->insert($key + ['created_by' => $r->user()->id, 'status' => 'draft', 'created_at' => now(), 'updated_at' => now()]);
+                $sub = DB::table('kpi_submissions')->where($key)->first();
             }
-            abort_unless($this->canEditSubmission($r,$sub),403,'Only the creator can edit a draft.');
-            if($action==='submit'){
-                abort_unless(KpiResult::where('user_id',$userId)->whereDate('period_start',$s)->whereDate('period_end',$e)->exists(),422,'Save assessment first.');
-                DB::table('kpi_submissions')->where('id',$sub->id)->update(['status'=>'submitted','updated_at'=>now()]);
-                return response()->json(['success'=>true]);
+            abort_unless($this->canEditSubmission($r, $sub), 403, 'Only the creator can edit a draft.');
+            if ($action === 'submit') {
+                abort_unless(KpiResult::where('user_id', $userId)->whereDate('period_start', $s)->whereDate('period_end', $e)->exists(), 422, 'Save assessment first.');
+                DB::table('kpi_submissions')->where('id', $sub->id)->update(['status' => 'submitted', 'updated_at' => now()]);
+                return response()->json(['success' => true]);
             }
-            $response=$this->persistDraft($r,$userId);
-            $score=KpiResult::where('user_id',$userId)->whereDate('period_start',$s)->whereDate('period_end',$e)->avg('percentage');
-            DB::table('kpi_submissions')->where('id',$sub->id)->update(['score'=>$score,'updated_at'=>now()]);
+            $response = $this->persistDraft($r, $userId);
+            $score = KpiResult::where('user_id', $userId)->whereDate('period_start', $s)->whereDate('period_end', $e)->avg('percentage');
+            DB::table('kpi_submissions')->where('id', $sub->id)->update(['score' => $score, 'updated_at' => now()]);
             return $response;
         });
     }
-    private function persistDraft(Request $r,$userId)
+    private function persistDraft(Request $r, $userId)
     {
-        [$s,$e]=$this->range($r); User::findOrFail($userId);
-        if($r->filled("monthly_action")) return $this->saveMonthly($r,$userId,$s,$e);
-        if ($r->has('payload')) { $r->merge(['items'=>json_decode($r->input('payload'),true)]); }
-        $r->validate(['attachments'=>'nullable|array','attachments.*'=>'array|max:3','attachments.*.*'=>'file|max:5120|mimes:jpg,jpeg,png,webp,pdf,doc,docx,xls,xlsx,txt,csv']);
-        $stored=[];
-        $v=$r->validate(['items'=>'required|array','items.*.id'=>'required|integer|distinct','items.*.percentage'=>'nullable|numeric|min:0|max:100','items.*.manual_override'=>'nullable|boolean','items.*.evidence'=>'nullable|string|max:20000','items.*.remark'=>'nullable|string|max:20000','items.*.files'=>'nullable|array|max:3','items.*.files.*'=>'file|max:5120|mimes:jpg,jpeg,png,webp,pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv']);
-        $groups=$r->validate(['groups'=>'nullable|array','groups.*.id'=>'required|integer|distinct','groups.*.remark'=>'nullable|string|max:20000','groups.*.files'=>'nullable|array|max:3','groups.*.files.*'=>'file|max:5120|mimes:jpg,jpeg,png,webp,pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv'])['groups']??[];
-        $written=[];
-        try { DB::transaction(function() use($v,$userId,$s,$e,$r,&$written,$groups){
-            foreach($v['items'] as $row){
-                $item=KpiItem::with('kpi')->whereKey($row['id'])->where('is_active',true)->whereHas('kpi',fn($q)=>$q->where('user_id',$userId)->where('is_active',true))->firstOrFail();
-                $key=['kpi_item_id'=>$item->id,'user_id'=>$userId,'period_start'=>$s->toDateString(),'period_end'=>$e->toDateString()];
-                $result=KpiResult::firstOrNew($key); abort_if($result->exists && $result->status!=='draft',409,'Result is locked');
-                $source=$this->source($item); $snapshot=null; $score=$row['percentage']??null; $override=$item->measurement_type==='automatic' && !$this->isManualWeekly($item) && !empty($row['manual_override']);
-                if(in_array($source,['mom','harga','cad','bom','pps','spk','sm'],true)){
-                    $req=Request::create('/','GET',['start_date'=>$s->toDateString(),'end_date'=>$e->toDateString(),'target'=>$item->target>0?$item->target:4]);
-                    $snapshot=(match($source){'mom'=>$this->getMom($req),'harga'=>$this->getPengajuanHarga($req),default=>$this->getWorkReady($req,$source)})->getData(true); if(!$override) $score=$snapshot['percentage'];
-                } elseif($item->measurement_type==='automatic' && !$this->isManualWeekly($item) && !$override){continue;}
-                $attachments=$result->evidence['attachments']??[];
-                $uploads=$row['files'] ?? [];
-                abort_if(count($attachments)+count($uploads)>3,422,'Maximum 3 attachments per checkpoint.');
-                foreach($uploads as $upload){
-                    $path=$upload->store('kpi-evidence','local');
-                    if(!$path) throw new \RuntimeException('Attachment storage failed.');
-                    $written[]=$path;
-                    $attachments[]=['id'=>(string) \Illuminate\Support\Str::uuid(),'path'=>$path,'name'=>basename($upload->getClientOriginalName()),'size'=>$upload->getSize()];
+        [$s, $e] = $this->range($r);
+        User::findOrFail($userId);
+        if ($r->filled("monthly_action"))
+            return $this->saveMonthly($r, $userId, $s, $e);
+        if ($r->has('payload')) {
+            $r->merge(['items' => json_decode($r->input('payload'), true)]);
+        }
+        $r->validate(['attachments' => 'nullable|array', 'attachments.*' => 'array|max:3', 'attachments.*.*' => 'file|max:5120|mimes:jpg,jpeg,png,webp,pdf,doc,docx,xls,xlsx,txt,csv']);
+        $stored = [];
+        $v = $r->validate(['items' => 'required|array', 'items.*.id' => 'required|integer|distinct', 'items.*.percentage' => 'nullable|numeric|min:0|max:100', 'items.*.manual_override' => 'nullable|boolean', 'items.*.evidence' => 'nullable|string|max:20000', 'items.*.remark' => 'nullable|string|max:20000', 'items.*.files' => 'nullable|array|max:3', 'items.*.files.*' => 'file|max:5120|mimes:jpg,jpeg,png,webp,pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv']);
+        $groups = $r->validate(['groups' => 'nullable|array', 'groups.*.id' => 'required|integer|distinct', 'groups.*.remark' => 'nullable|string|max:20000', 'groups.*.files' => 'nullable|array|max:3', 'groups.*.files.*' => 'file|max:5120|mimes:jpg,jpeg,png,webp,pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv'])['groups'] ?? [];
+        $written = [];
+        try {
+            DB::transaction(function () use ($v, $userId, $s, $e, $r, &$written, $groups) {
+                foreach ($v['items'] as $row) {
+                    $item = KpiItem::with('kpi')->whereKey($row['id'])->where('is_active', true)->whereHas('kpi', fn($q) => $q->where('user_id', $userId)->where('is_active', true))->firstOrFail();
+                    $key = ['kpi_item_id' => $item->id, 'user_id' => $userId, 'period_start' => $s->toDateString(), 'period_end' => $e->toDateString()];
+                    $result = KpiResult::firstOrNew($key);
+                    abort_if($result->exists && $result->status !== 'draft', 409, 'Result is locked');
+                    $source = $this->source($item);
+                    $snapshot = null;
+                    $score = $row['percentage'] ?? null;
+                    $override = $item->measurement_type === 'automatic' && !$this->isManualWeekly($item) && !empty($row['manual_override']);
+                    if (in_array($source, ['mom', 'harga', 'cad', 'bom', 'pps', 'spk', 'sm'], true)) {
+                        $req = Request::create('/', 'GET', ['start_date' => $s->toDateString(), 'end_date' => $e->toDateString(), 'target' => $item->target > 0 ? $item->target : 4]);
+                        $snapshot = (match ($source) { 'mom' => $this->getMom($req), 'harga' => $this->getPengajuanHarga($req), default => $this->getWorkReady($req, $source)})->getData(true);
+                        if (!$override)
+                            $score = $snapshot['percentage'];
+                    } elseif ($item->measurement_type === 'automatic' && !$this->isManualWeekly($item) && !$override) {
+                        continue;
+                    }
+                    $attachments = $result->evidence['attachments'] ?? [];
+                    $uploads = $row['files'] ?? [];
+                    abort_if(count($attachments) + count($uploads) > 3, 422, 'Maximum 3 attachments per checkpoint.');
+                    foreach ($uploads as $upload) {
+                        $path = $upload->store('kpi-evidence', 'local');
+                        if (!$path)
+                            throw new \RuntimeException('Attachment storage failed.');
+                        $written[] = $path;
+                        $attachments[] = ['id' => (string) \Illuminate\Support\Str::uuid(), 'path' => $path, 'name' => basename($upload->getClientOriginalName()), 'size' => $upload->getSize()];
+                    }
+                    $result->fill(['target' => $item->target, 'percentage' => $score, 'total_qty' => $snapshot['total'] ?? null, 'actual_qty' => $snapshot['on_time'] ?? $snapshot['actual'] ?? $snapshot['total'] ?? null, 'kpi_weight' => $item->kpi->weight, 'item_weight' => $item->weight, 'measurement_type' => $this->isManualWeekly($item) ? 'manual' : ($item->measurement_type === 'automatic' ? 'automatic' : 'manual'), 'evidence' => ['manual_override' => $override, 'description' => $source ? null : ($row['evidence'] ?? ''), 'remark' => $row['remark'] ?? '', 'attachments' => $attachments], 'source_snapshot' => $snapshot, 'item_snapshot' => ['name' => $item->name, 'required_evidence' => $item->required_evidence], 'status' => 'draft', 'evaluated_by' => $r->user()->id, 'last_synced_at' => $snapshot ? now() : null])->save();
                 }
-                $result->fill(['target'=>$item->target,'percentage'=>$score,'total_qty'=>$snapshot['total']??null,'actual_qty'=>$snapshot['on_time']??$snapshot['actual']??$snapshot['total']??null,'kpi_weight'=>$item->kpi->weight,'item_weight'=>$item->weight,'measurement_type'=>$this->isManualWeekly($item)?'manual':($item->measurement_type==='automatic'?'automatic':'manual'),'evidence'=>['manual_override'=>$override,'description'=>$source?null:($row['evidence']??''),'remark'=>$row['remark']??'','attachments'=>$attachments],'source_snapshot'=>$snapshot,'item_snapshot'=>['name'=>$item->name,'required_evidence'=>$item->required_evidence],'status'=>'draft','evaluated_by'=>$r->user()->id,'last_synced_at'=>$snapshot?now():null])->save();
-            }
-            foreach($groups as $group){
-                abort_unless($r->user(),403);
-                $kpi=Kpi::active()->where('user_id',$userId)->whereKey($group['id'])->lockForUpdate()->firstOrFail();
-                $key=['kpi_id'=>$kpi->id,'user_id'=>$userId,'period_start'=>$s->toDateString(),'period_end'=>$e->toDateString()];
-                $old=DB::table('kpi_group_evidence')->where($key)->lockForUpdate()->first();
-                $files=json_decode($old->attachments??'[]',true)?:[];
-                $uploads=$group['files']??[];
-                abort_if(count($files)+count($uploads)>3,422,'Maximum 3 attachments per KPI.');
-                foreach($uploads as $upload){
-                    $path=$upload->store('kpi-group-evidence','local');
-                    if(!$path) throw new \RuntimeException('Attachment storage failed.');
-                    $written[]=$path;
-                    $files[]=['id'=>(string) \Illuminate\Support\Str::uuid(),'path'=>$path,'name'=>basename($upload->getClientOriginalName()),'size'=>$upload->getSize()];
+                foreach ($groups as $group) {
+                    abort_unless($r->user(), 403);
+                    $kpi = Kpi::active()->where('user_id', $userId)->whereKey($group['id'])->lockForUpdate()->firstOrFail();
+                    $key = ['kpi_id' => $kpi->id, 'user_id' => $userId, 'period_start' => $s->toDateString(), 'period_end' => $e->toDateString()];
+                    $old = DB::table('kpi_group_evidence')->where($key)->lockForUpdate()->first();
+                    $files = json_decode($old->attachments ?? '[]', true) ?: [];
+                    $uploads = $group['files'] ?? [];
+                    abort_if(count($files) + count($uploads) > 3, 422, 'Maximum 3 attachments per KPI.');
+                    foreach ($uploads as $upload) {
+                        $path = $upload->store('kpi-group-evidence', 'local');
+                        if (!$path)
+                            throw new \RuntimeException('Attachment storage failed.');
+                        $written[] = $path;
+                        $files[] = ['id' => (string) \Illuminate\Support\Str::uuid(), 'path' => $path, 'name' => basename($upload->getClientOriginalName()), 'size' => $upload->getSize()];
+                    }
+                    DB::table('kpi_group_evidence')->updateOrInsert($key, ['remark' => $group['remark'] ?? '', 'attachments' => json_encode($files), 'updated_by' => $r->user()->id, 'updated_at' => now()]);
                 }
-                DB::table('kpi_group_evidence')->updateOrInsert($key,['remark'=>$group['remark']??'','attachments'=>json_encode($files),'updated_by'=>$r->user()->id,'updated_at'=>now()]);
-            }
-        }); } catch (\Throwable $ex) { foreach($written as $path) \Illuminate\Support\Facades\Storage::disk('local')->delete($path); throw $ex; }
-        return response()->json(['success'=>true]);
+            });
+        } catch (\Throwable $ex) {
+            foreach ($written as $path)
+                \Illuminate\Support\Facades\Storage::disk('local')->delete($path);
+            throw $ex;
+        }
+        return response()->json(['success' => true]);
     }
     private function canVerifyMonthly(Request $r): bool
     {
-        return in_array(strtolower(trim((string) $r->user()?->email)), ['info@newwicker.com','info@newwicker.id'],true);
+        return in_array(strtolower(trim((string) $r->user()?->email)), ['info@newwicker.com', 'info@newwicker.id'], true);
     }
-    private function saveMonthly(Request $r,$userId,Date $s,Date $e)
+    private function saveMonthly(Request $r, $userId, Date $s, Date $e)
     {
-        abort_unless($r->user(),403);
-        $v=$r->validate(['monthly_action'=>'required|in:save,verify','item'=>'nullable|in:containers,weekly,major','review_date'=>'nullable|date_format:Y-m-d','prepared_by'=>'nullable|string|max:255','reviewed_with'=>'nullable|string|max:255','monthly_rows'=>'nullable|array:containers,weekly,major','monthly_rows.containers.result'=>'nullable|integer|min:0|max:100000','monthly_rows.weekly.result'=>'nullable|integer|min:0|max:4','monthly_rows.major.result'=>'nullable|in:yes,no','monthly_rows.*.remark'=>'nullable|string|max:20000','monthly_rows.*.files'=>'nullable|array|max:3','monthly_rows.*.files.*'=>'file|max:5120|mimes:jpg,jpeg,png,webp,pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv']);
-        $key=['user_id'=>$userId,'period_start'=>$s->toDateString(),'period_end'=>$e->toDateString()];
-        $written=[];
-        try { DB::transaction(function() use($r,$v,$key,&$written){
-            if($v['monthly_action']==='verify') abort_unless($this->canVerifyMonthly($r),403);
-            DB::table('kpi_monthly_reviews')->insertOrIgnore($key+['data'=>'{}','updated_at'=>now()]);
-            $old=DB::table('kpi_monthly_reviews')->where($key)->lockForUpdate()->first();
-            $data=json_decode($old->data,true)?:[];
-            if($v['monthly_action']==='verify') {
-                $item=$v['item']??''; $row=$data['rows'][$item]??[];
-                abort_if(!isset($row['result']) || $row['result']==='',422,'Save the result before verification.');
-                $data['rows'][$item]['verified']=['id'=>$r->user()->id,'name'=>$r->user()->name,'date'=>now()->toDateTimeString()];
-            } else {
-                foreach(['review_date','prepared_by','reviewed_with'] as $f) $data[$f]=$v[$f]??null;
-                foreach(['containers','weekly','major'] as $item){
-                    $input=$v['monthly_rows'][$item]??[]; $row=$data['rows'][$item]??[];
-                    $result=isset($input['result'])?(string)$input['result']:null; $remark=$input['remark']??''; $files=$row['files']??[]; $uploads=$input['files']??[];
-                    abort_if(count($files)+count($uploads)>3,422,'Maximum 3 attachments per monthly result.');
-                    if($result!==($row['result']??null)||$remark!==($row['remark']??'')||count($uploads)) unset($row['verified']);
-                    foreach($uploads as $upload){$path=$upload->store('kpi-monthly','local'); if(!$path) throw new \RuntimeException('Storage failed'); $written[]=$path; $files[]=['id'=>(string)\Illuminate\Support\Str::uuid(),'path'=>$path,'name'=>basename($upload->getClientOriginalName())];}
-                    $data['rows'][$item]=array_merge($row,['result'=>$result,'remark'=>$remark,'files'=>$files]);
+        abort_unless($r->user(), 403);
+        $v = $r->validate(['monthly_action' => 'required|in:save,verify', 'item' => 'nullable|in:containers,weekly,major', 'review_date' => 'nullable|date_format:Y-m-d', 'prepared_by' => 'nullable|string|max:255', 'reviewed_with' => 'nullable|string|max:255', 'monthly_rows' => 'nullable|array:containers,weekly,major', 'monthly_rows.containers.result' => 'nullable|integer|min:0|max:100000', 'monthly_rows.weekly.result' => 'nullable|integer|min:0|max:4', 'monthly_rows.major.result' => 'nullable|in:yes,no', 'monthly_rows.*.remark' => 'nullable|string|max:20000', 'monthly_rows.*.files' => 'nullable|array|max:3', 'monthly_rows.*.files.*' => 'file|max:5120|mimes:jpg,jpeg,png,webp,pdf,doc,docx,xls,xlsx,ppt,pptx,txt,csv']);
+        $key = ['user_id' => $userId, 'period_start' => $s->toDateString(), 'period_end' => $e->toDateString()];
+        $written = [];
+        try {
+            DB::transaction(function () use ($r, $v, $key, &$written) {
+                if ($v['monthly_action'] === 'verify')
+                    abort_unless($this->canVerifyMonthly($r), 403);
+                DB::table('kpi_monthly_reviews')->insertOrIgnore($key + ['data' => '{}', 'updated_at' => now()]);
+                $old = DB::table('kpi_monthly_reviews')->where($key)->lockForUpdate()->first();
+                $data = json_decode($old->data, true) ?: [];
+                if ($v['monthly_action'] === 'verify') {
+                    $item = $v['item'] ?? '';
+                    $row = $data['rows'][$item] ?? [];
+                    abort_if(!isset($row['result']) || $row['result'] === '', 422, 'Save the result before verification.');
+                    $data['rows'][$item]['verified'] = ['id' => $r->user()->id, 'name' => $r->user()->name, 'date' => now()->toDateTimeString()];
+                } else {
+                    foreach (['review_date', 'prepared_by', 'reviewed_with'] as $f)
+                        $data[$f] = $v[$f] ?? null;
+                    foreach (['containers', 'weekly', 'major'] as $item) {
+                        $input = $v['monthly_rows'][$item] ?? [];
+                        $row = $data['rows'][$item] ?? [];
+                        $result = isset($input['result']) ? (string) $input['result'] : null;
+                        $remark = $input['remark'] ?? '';
+                        $files = $row['files'] ?? [];
+                        $uploads = $input['files'] ?? [];
+                        abort_if(count($files) + count($uploads) > 3, 422, 'Maximum 3 attachments per monthly result.');
+                        if ($result !== ($row['result'] ?? null) || $remark !== ($row['remark'] ?? '') || count($uploads))
+                            unset($row['verified']);
+                        foreach ($uploads as $upload) {
+                            $path = $upload->store('kpi-monthly', 'local');
+                            if (!$path)
+                                throw new \RuntimeException('Storage failed');
+                            $written[] = $path;
+                            $files[] = ['id' => (string) \Illuminate\Support\Str::uuid(), 'path' => $path, 'name' => basename($upload->getClientOriginalName())];
+                        }
+                        $data['rows'][$item] = array_merge($row, ['result' => $result, 'remark' => $remark, 'files' => $files]);
+                    }
                 }
-            }
-            DB::table('kpi_monthly_reviews')->where($key)->update(['data'=>json_encode($data,JSON_THROW_ON_ERROR),'updated_at'=>now()]);
-        }); } catch(\Throwable $ex){foreach($written as $path) \Illuminate\Support\Facades\Storage::disk('local')->delete($path);throw $ex;}
-        return response()->json(['success'=>true]);
+                DB::table('kpi_monthly_reviews')->where($key)->update(['data' => json_encode($data, JSON_THROW_ON_ERROR), 'updated_at' => now()]);
+            });
+        } catch (\Throwable $ex) {
+            foreach ($written as $path)
+                \Illuminate\Support\Facades\Storage::disk('local')->delete($path);
+            throw $ex;
+        }
+        return response()->json(['success' => true]);
     }
     private function isManualWeekly(KpiItem $item): bool
     {
-        return strtolower(trim((string)$item->name)) === "weekly update states issue, action, owner and deadline";
+        return strtolower(trim((string) $item->name)) === "weekly update states issue, action, owner and deadline";
     }
     private function source(KpiItem $item): ?string
     {
-        if($this->isManualWeekly($item) || $item->measurement_type!=='automatic')return null;
-        $s=strtolower((string)$item->data_source.' '.$item->name);
-        if($item->data_source==='sm' || preg_match('/supplier risks are recorded and followed up|material shortage,? wrong material or quality risk reported early/',$s))return 'sm';
-        if(preg_match('/\bmom\b|weekly team meeting/',$s))return 'mom';
-        if(preg_match('/pengajuan[ _-]*harga|open actions followed up/',$s))return 'harga';
-        if($item->data_source==='spk' || preg_match('/pps\s*\/\s*ppic status is updated/',$s))return 'spk';
-        if(preg_match('/\bcad\b|technical drawings/',$s))return 'cad';
-        if(preg_match('/\bbom\b|\bcog\b/',$s))return 'bom';
-        if(preg_match('/sample information is approved/',$s) || $item->data_source==='pps')return 'pps';
+        if ($this->isManualWeekly($item) || $item->measurement_type !== 'automatic')
+            return null;
+        $s = strtolower((string) $item->data_source . ' ' . $item->name);
+        if ($item->data_source === 'sm' || preg_match('/supplier risks are recorded and followed up|material shortage,? wrong material or quality risk reported early/', $s))
+            return 'sm';
+        if (preg_match('/\bmom\b|weekly team meeting/', $s))
+            return 'mom';
+        if (preg_match('/pengajuan[ _-]*harga|open actions followed up/', $s))
+            return 'harga';
+        if ($item->data_source === 'spk' || preg_match('/pps\s*\/\s*ppic status is updated/', $s))
+            return 'spk';
+        if (preg_match('/\bcad\b|technical drawings/', $s))
+            return 'cad';
+        if (preg_match('/\bbom\b|\bcog\b/', $s))
+            return 'bom';
+        if (preg_match('/sample information is approved/', $s) || $item->data_source === 'pps')
+            return 'pps';
         return null;
     }
 }
