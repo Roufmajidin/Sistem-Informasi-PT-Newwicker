@@ -2086,6 +2086,8 @@ Route::middleware('auth')->prefix('pre-production-samples')->name('pre-productio
 Route::get('/cad-article-search', [\App\Http\Controllers\CadController::class, 'searchArticles'])->middleware('auth');
 Route::post('/cad-article-update', [\App\Http\Controllers\CadController::class, 'updateArticle'])->middleware('auth');
 \Illuminate\Support\Facades\Route::middleware('auth')->get('/hutang', [\App\Http\Controllers\KreditorController::class, 'hutang'])->name('hutang.index');
+Route::match(['get','post'], '/kreditor/mutasi/{id}/manual-link', [KreditorController::class, 'manualFinanceLink'])->name('kreditor.manual-link');
+
 Route::get('/cek-php', function () {
     return response()->json([
         'php_version' => PHP_VERSION,

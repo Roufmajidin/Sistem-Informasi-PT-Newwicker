@@ -114,6 +114,31 @@ class KreditorController extends Controller
         return back()->with('success','Item masuk Kreditor Ledger.');
     }
 
+    public function manualFinanceLink(Request $r, $id)
+    {
+        $this->guardFinance();
+        $v=$r->validate(['finance_pengajuan_id'=>'required|integer|min:1','finance_detail_id'=>$r->isMethod('post')?'required|integer|min:1':'nullable','remark'=>'nullable|string|max:200']);
+        return DB::transaction(function() use($r,$id,$v){
+            $f=DB::table('pengajuans')->where('id',$v['finance_pengajuan_id'])->where('type_pengajuan','Finance')->lockForUpdate()->first();
+            abort_unless($f && in_array($f->status,['pending','approved'],true),422,'Finance tidak tersedia atau status tidak valid.');
+            $m=DB::table('kreditor_mutasi')->where('id',$id)->lockForUpdate()->first();
+            abort_unless($m && $m->status==='pending' && !$m->pengajuan_vendor_id && !$m->finance_pengajuan_id && !$m->finance_detail_id,422,'Mutasi bukan draft bebas.');
+            abort_unless(DB::table('kreditor')->where('id',$m->kreditor_id)->where('is_registered',1)->exists(),422,'Kreditor belum terdaftar.');
+            $q=DB::table('pengajuan_details')->where('pengajuan_id',$f->id)->where('total_harga',$m->nominal);
+            foreach(['kreditor_mutasi','pengajuan_vendor','finance_spk_sources'] as $table){
+                if (\Illuminate\Support\Facades\Schema::hasColumn($table,'finance_detail_id')) $q->whereNotIn('id',DB::table($table)->whereNotNull('finance_detail_id')->select('finance_detail_id'));
+            }
+            if (\Illuminate\Support\Facades\Schema::hasColumn('pengajuan_details','approval_status')) $q->where(function($q){$q->whereNull('approval_status')->orWhere('approval_status','!=','rejected');});
+            if($r->isMethod('get')) return response()->json(['details'=>$q->get()->map(fn($d)=>['id'=>$d->id,'label'=>'#'.$d->id.' · '.($d->nama_barang ?? $d->description ?? $d->keterangan ?? 'Detail Finance').' · Rp '.number_format($d->total_harga,2,',','.')])]);
+            $d=$q->where('id',$v['finance_detail_id'])->lockForUpdate()->first();
+            abort_unless($d,422,'Detail tidak cocok atau sudah ditautkan.');
+            $history=json_decode($m->link_history ?? '[]',true) ?: [];
+            $history[]=['action'=>'LINK','method'=>'MANUAL','remark'=>$v['remark'] ?? 'MANUAL','user_id'=>auth()->id(),'at'=>now()->toDateTimeString(),'before'=>['finance_pengajuan_id'=>null,'finance_detail_id'=>null],'after'=>['finance_pengajuan_id'=>$f->id,'finance_detail_id'=>$d->id],'nominal'=>$m->nominal];
+            DB::table('kreditor_mutasi')->where('id',$id)->update(['finance_pengajuan_id'=>$f->id,'finance_detail_id'=>$d->id,'link_method'=>'MANUAL','linked_by'=>auth()->id(),'linked_at'=>now(),'link_history'=>json_encode($history,JSON_THROW_ON_ERROR),'updated_at'=>now()]);
+            return back()->with('success','Manual Link berhasil.');
+        },3);
+    }
+
     public function ledger(Request $r)
     {
         $this->guardFinance();

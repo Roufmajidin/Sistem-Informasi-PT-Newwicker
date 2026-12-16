@@ -485,8 +485,18 @@
         #kl-group-nav {
             margin-bottom: 20px
         }
+        #kl.kl-item .ledger { width:2300px !important; min-width:2300px; max-width:2300px; }
+        #kl.kl-item .ledger tr>:nth-child(2) { left:100px; }
+        #kl.kl-item .ledger tr>:nth-child(3) { left:260px; }
+        #kl.kl-item .ledger tr>:nth-child(4) { left:370px; }
+        #kl.kl-item .ledger tbody td:nth-child(5) { position:sticky; left:580px; z-index:3; background:white; }
+        #kl.kl-item .ledger thead th:nth-child(5) { left:580px; z-index:7; }
+        #kl.kl-item.kl-narrow .ledger tbody td:nth-child(5) { position:static; }
+        #kl.kl-item.kl-narrow .ledger thead th:nth-child(5) { left:auto; z-index:5; }
+        #kl #kl-link-modal { max-width:520px; padding:18px; }
+        #kl #kl-link-modal input, #kl #kl-link-modal select { width:100%; box-sizing:border-box; margin:6px 0; }
     </style>
-    <div id="kl" class="mt-4">
+    <div id="kl" class="mt-4 {{ $mode === 'item' ? 'kl-item' : '' }}">
         <h3>Kreditor DB</h3><a href="{{ route('kreditor.index') }}">← Submission Approved</a> · <a
             href="{{ route('hutang.index') }}">Laporan Hutang SPK</a>
         @if (session('success'))
@@ -549,6 +559,7 @@
                 <table class="ledger">
                     <colgroup>
                         <col style="width:100px">
+                        @if($mode === 'item')<col style="width:160px">@endif
                         @foreach ($visibleFields as $f => $label)
                             <col
                                 style="width:{{ ['supplier' => 210, 'description' => 260, 'finance_remark' => 200, 'no_po' => 180, 'account_name' => 180, 'bank_account' => 150, 'kategori' => 100, 'tgl_invoice' => 110, 'tgl_jt' => 110, 'no_invoice_spk' => 160, 'pembelian' => 130][$f] ?? 130 }}px">
@@ -559,6 +570,7 @@
                     <thead>
                         <tr>
                             <th>ID</th>
+                            @if($mode === 'item')<th>Finance Submission</th>@endif
                             @foreach ($visibleFields as $label)
                                 <th>{{ $label }}</th>
                             @endforeach
@@ -653,6 +665,15 @@
                                     <td><a
                                             href="{{ url('/pengajuan') }}?ref={{ $k->pengajuan_id }}">#{{ $k->pengajuan_id }}</a>
                                     </td>
+                                    <td>
+                                        @foreach($h->filter(fn($m)=>$ref($m))->groupBy(fn($m)=>$ref($m)) as $fid => $mutations)
+                                            <a href="{{ url('/pengajuan') }}?finance_detail={{ $fid }}" target="_blank" rel="noopener">#{{ $fid }}</a>
+                                            @if($mutations->contains(fn($m)=>($m->link_method ?? null)==='MANUAL'))<small>MANUAL</small>@endif<br>
+                                        @endforeach
+                                        @foreach($h->filter(fn($m)=>$bucket($m)==='In Draft' && !$m->pengajuan_vendor_id && !$m->finance_detail_id) as $m)
+                                            <button type="button" data-manual-link="{{ $m->id }}" data-panel-id="{{ $k->id }}" data-amount="{{ $fmt($m->nominal) }}">+ Link {{ $fmt($m->nominal) }}</button>
+                                        @endforeach
+                                    </td>
                                     @foreach ($visibleFields as $f => $label)
                                         <td data-field="{{ $f }}" data-value="{{ $k->$f }}"
                                             data-url="{{ route('kreditor.ledger.update', $k->id) }}"
@@ -672,7 +693,7 @@
                     </tbody>
                     <tfoot>
                         <tr>
-                            <td colspan="7">TOTAL HALAMAN</td>
+                            <td colspan="{{ count($visibleFields) + ($mode === 'item' ? 1 : 0) }}">TOTAL HALAMAN</td>
                             @foreach (collect($totals)->except('hold') as $n)
                                 <td class="num">{{ $fmt($n) }}</td>
                             @endforeach
@@ -789,6 +810,10 @@
                                                 @else
                                                     —
                                                 @endif
+                                                @if(($m->link_method ?? null)==='MANUAL' && $ref($m))<br><small>MANUAL</small>@endif
+                                                @if($bucket($m)==='In Draft' && !$m->pengajuan_vendor_id && !$m->finance_detail_id)
+                                                    <button type="button" data-manual-link="{{ $m->id }}" data-panel-id="{{ $k->id }}" data-amount="{{ $fmt($m->nominal) }}">Link Finance</button>
+                                                @endif
                                             </td>
                                             <td>
                                                 @if (in_array($m->status, ['pending', 'hold'], true) &&
@@ -835,6 +860,19 @@
                     </section>
                 @endforeach
             </aside>
+        </dialog>
+        <dialog id="kl-link-modal">
+            <h4>Link to Pengajuan Finance</h4>
+            <p id="kl-link-amount"></p>
+            <form id="kl-link-form" method="POST">@csrf
+                <label>Keterangan</label><input name="remark" value="MANUAL" required maxlength="200">
+                <label>Pengajuan Finance ID</label><input name="finance_pengajuan_id" type="number" min="1" required>
+                <button type="button" id="kl-find-finance">Cari detail</button>
+                <select name="finance_detail_id" required hidden></select>
+                <p id="kl-link-message" role="status"></p>
+                <button type="button" id="kl-link-close">Cancel</button>
+                <button type="submit" disabled>Save Link</button>
+            </form>
         </dialog>{{ $pages->links() }}
     </div>
     <script>
@@ -848,7 +886,7 @@
             let frame = 0,
                 topActive = false;
             const sync = () => {
-                r.classList.toggle('kl-narrow', sheet.clientWidth < 680 * zoom / 100 + 180);
+                r.classList.toggle('kl-narrow', sheet.clientWidth < (r.classList.contains('kl-item') ? 840 : 680) * zoom / 100 + 180);
                 top.style.width = sheet.clientWidth + 'px';
                 top.firstElementChild.style.width = sheet.scrollWidth + 'px';
                 top.scrollLeft = sheet.scrollLeft;
@@ -929,6 +967,20 @@
             sessionStorage.removeItem('kl-reopen');
             if (reopen && Array.from(r.querySelectorAll('[data-panel]')).some(p => p.dataset.panel === reopen)) open(
                 reopen);
+            const linkDialog=r.querySelector('#kl-link-modal'), lf=r.querySelector('#kl-link-form');
+            const detail=lf.elements.finance_detail_id, save=lf.querySelector('[type=submit]'), msg=r.querySelector('#kl-link-message');
+            let panelId, generation=0;
+            const reset=()=>{generation++;detail.replaceChildren();detail.hidden=true;save.disabled=true;msg.textContent='';};
+            r.addEventListener('click',e=>{const b=e.target.closest('[data-manual-link]');if(!b)return;
+                lf.reset();reset();panelId=b.dataset.panelId;lf.action=@json(url('/kreditor/mutasi'))+'/'+b.dataset.manualLink+'/manual-link';
+                r.querySelector('#kl-link-amount').textContent='Nominal: Rp '+b.dataset.amount;linkDialog.showModal();});
+            lf.elements.finance_pengajuan_id.addEventListener('input',reset);
+            r.querySelector('#kl-link-close').onclick=()=>{reset();linkDialog.close();};
+            r.querySelector('#kl-find-finance').onclick=async()=>{reset();if(!lf.elements.finance_pengajuan_id.reportValidity())return;const token=generation;
+                try {const res=await fetch(lf.action+'?finance_pengajuan_id='+encodeURIComponent(lf.elements.finance_pengajuan_id.value),{headers:{Accept:'application/json'}});const data=await res.json();if(token!==generation)return;if(!res.ok)throw Error(data.message||'Pencarian gagal');
+                    for(const d of data.details){const o=new Option(d.label,d.id);detail.add(o);}detail.hidden=false;save.disabled=!detail.options.length;msg.textContent=save.disabled?'Tidak ada detail yang cocok.':'Periksa detail sebelum Save Link.';
+                }catch(e){if(token===generation)msg.textContent=e.message;}};
+            lf.addEventListener('submit',e=>{if(save.disabled||!confirm('Tautkan detail Finance yang dipilih?')){e.preventDefault();return;}sessionStorage.setItem('kl-reopen',panelId);save.disabled=true;});
             sync()
         })();
     </script>
