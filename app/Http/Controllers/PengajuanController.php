@@ -1519,7 +1519,7 @@ class PengajuanController extends Controller
                 }
             }
         }
-        if ($data->type_pengajuan === 'Finance' && $this->vendorFinance()) {
+        if ($data->type_pengajuan === 'Finance' && $this->canViewFinanceAttachments($data)) {
             $linked = DB::table('kreditor_mutasi')->where('finance_pengajuan_id', $data->id)->whereNull('pengajuan_vendor_id')->get()->groupBy('finance_detail_id');
             foreach ($data->details as $detail) {
                 $files = collect();
@@ -1853,7 +1853,8 @@ class PengajuanController extends Controller
         return DB::transaction(function () use ($id) {
             $d = $this->financeDraftRecord($id);
             $d->data = json_decode($d->data, true);
-            return response()->json($d); });
+            return response()->json($d);
+        });
     }
     public function financeDraftSave(Request $r)
     {
@@ -2669,6 +2670,19 @@ class PengajuanController extends Controller
             ], 500);
         }
     }
+    // Read-only attachment permission; does not grant Finance transaction access.
+    private function canViewFinanceAttachments(Pengajuan $parent): bool
+    {
+        $user = auth()->user();
+        if (!$user || $parent->type_pengajuan !== 'Finance' || ((int) $parent->is_hidden && !$this->canHidePengajuan()))
+            return false;
+        return $this->vendorFinance() || $this->canHidePengajuan()
+            || $user->hasAccess('pengajuan_finance')
+            || (int) $parent->user_id === (int) $user->id
+            || $parent->approvalSteps->contains(fn($step) => (int) $step->approver_user_id === (int) $user->id
+                || $this->approvalNoteOwner($step, $parent) === (int) $user->id);
+    }
+
     public function viewDetailImage($detailId)
     {
         $scope = request()->query('photo_scope');
@@ -2707,7 +2721,8 @@ class PengajuanController extends Controller
                 }
             }
         }
-        if ($this->vendorFinance() && Pengajuan::whereKey($detail->pengajuan_id)->where('type_pengajuan', 'Finance')->exists()) {
+        $financeParent = Pengajuan::whereKey($detail->pengajuan_id)->where('type_pengajuan', 'Finance')->first();
+        if ($financeParent && $this->canViewFinanceAttachments($financeParent)) {
             foreach (DB::table('kreditor_mutasi')->where('finance_pengajuan_id', $detail->pengajuan_id)->where('finance_detail_id', $detailId)->whereNull('pengajuan_vendor_id')->get() as $m) {
                 $files = $files->concat($this->kreditorAttachmentFiles($m->kreditor_id));
             }
@@ -2731,7 +2746,29 @@ class PengajuanController extends Controller
             return $this->directorImage($parent->id, $file->id);
         }
         if ($parent->type_pengajuan !== 'Finance') {
-            abort_unless($this->vendorFinance() && $file->pengajuan_divisi_id && !(int) $parent->is_hidden, 403);
+            abort_unless(auth()->check() && $file->pengajuan_divisi_id && !(int) $parent->is_hidden, 403);
+            if (!$this->vendorFinance()) {
+                // Verify that this exact source item is linked to an accessible Finance submission.
+                $ids = DB::table('kreditor_mutasi as m')
+                    ->join('kreditor as k', 'k.id', '=', 'm.kreditor_id')
+                    ->join('pengajuan_divisi as d', 'd.id', '=', 'k.pengajuan_divisi_id')
+                    ->join((new PengajuanDetail)->getTable() . ' as fd', function ($join) {
+                        $join->on('fd.id', '=', 'm.finance_detail_id')->on('fd.pengajuan_id', '=', 'm.finance_pengajuan_id');
+                    })
+                    ->whereNull('m.pengajuan_vendor_id')
+                    ->where(function ($q) use ($file) {
+                        $q->where(function ($q) use ($file) {
+                            $q->where('d.id', $file->pengajuan_divisi_id)->where('d.pengajuan_id', $file->pengajuan_id);
+                        })->orWhereExists(function ($q) use ($file) {
+                            $q->selectRaw('1')->from('pengajuan_divisi as src')
+                                ->whereColumn('src.id', 'd.source_detail_id')
+                                ->where('src.id', $file->pengajuan_divisi_id)->where('src.pengajuan_id', $file->pengajuan_id);
+                        });
+                    })->distinct()->pluck('m.finance_pengajuan_id');
+                $allowed = Pengajuan::with('approvalSteps')->whereIn('id', $ids)->where('type_pengajuan', 'Finance')->get()
+                    ->contains(fn($finance) => $this->canViewFinanceAttachments($finance));
+                abort_unless($allowed, 403);
+            }
             abort_unless(Storage::disk('public')->exists($file->file_path), 404);
             return Storage::disk('public')->response($file->file_path);
         }
