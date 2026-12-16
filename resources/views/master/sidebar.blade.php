@@ -59,6 +59,60 @@
                              </a>
                          </li>
                      @endif
+                     {{-- MENU KREDITOR --}}
+                     @auth
+                         @php
+                             $hasKreditorSupplierAccess = auth()
+                                 ->user()
+                                 ->accessModules()
+                                 ->where('name', 'kreditor_supplier')
+                                 ->exists();
+                         @endphp
+
+                         <li>
+                             <a>
+                                 <span class="nav-caret">
+                                     <i class="fa fa-caret-down"></i>
+                                 </span>
+
+                                 <span class="nav-icon">
+                                     <i class="material-icons">shopping_cart</i>
+                                 </span>
+
+                                 <span class="nav-text">Kreditor</span>
+                             </a>
+
+                             <ul class="nav-sub">
+
+                                 {{-- Menu existing --}}
+                                 <li>
+                                     <a href="/hutang">
+                                         <span class="nav-text">Kreditor SPK</span>
+                                     </a>
+                                 </li>
+
+                                 {{-- ACCESS MODULE: kreditor_supplier --}}
+                                 @if ($hasKreditorSupplierAccess)
+                                     <li>
+                                         <a href="/kreditor">
+                                             <span class="nav-text">
+                                                 Submission Approved
+                                             </span>
+                                         </a>
+                                     </li>
+
+                                     <li>
+                                         <a href="/kreditor/ledger">
+                                             <span class="nav-text">
+                                                 Kreditor Vendor & Supplier
+                                             </span>
+                                         </a>
+                                     </li>
+                                 @endif
+
+                             </ul>
+                         </li>
+                     @endauth
                      @php
                          use App\Models\Karyawan;
 
@@ -629,11 +683,11 @@
                              <!-- </li>
 
 
-                                                                                                                                                     <a href="/request">
-                                                                                                                                                         <span class="nav-icon"><i class="material-icons">event_note</i></span>
-                                                                                                                                                         <span class="nav-text">Agenda</span>
-                                                                                                                                                     </a>
-                                                                                                                                                 </li> -->
+                                                                                                                                                         <a href="/request">
+                                                                                                                                                             <span class="nav-icon"><i class="material-icons">event_note</i></span>
+                                                                                                                                                             <span class="nav-text">Agenda</span>
+                                                                                                                                                         </a>
+                                                                                                                                                     </li> -->
 
                              <li>
                                  <a href="/request">
