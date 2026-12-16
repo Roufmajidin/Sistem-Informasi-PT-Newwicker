@@ -95,85 +95,97 @@ class KreditorController extends Controller
     public function register(Request $r)
     {
         $this->guardFinance();
-        $v = $r->validate(['ids'=>'required|array|min:1|max:500','ids.*'=>'required|integer|distinct','confirmed'=>'accepted']);
+        $v = $r->validate(['ids' => 'required|array|min:1|max:500', 'ids.*' => 'required|integer|distinct', 'confirmed' => 'accepted']);
         DB::transaction(function () use ($v) {
-            $rows = DB::table('kreditor')->whereIn('id',$v['ids'])->orderBy('id')->lockForUpdate()->get();
-            abort_unless($rows->count() === count($v['ids']),422,'Item tidak ditemukan');
+            $rows = DB::table('kreditor')->whereIn('id', $v['ids'])->orderBy('id')->lockForUpdate()->get();
+            abort_unless($rows->count() === count($v['ids']), 422, 'Item tidak ditemukan');
             foreach ($rows as $k) {
-                abort_if($k->is_registered,422,'Item sudah terdaftar');
-                abort_unless(in_array($k->source_type,['nota','reimbursement','purchase_request'],true) && DB::table('pengajuans')->where('id',$k->pengajuan_id)->where('status','approved')->exists(),422,'Pengajuan belum approved atau tipe tidak didukung');
+                abort_if($k->is_registered, 422, 'Item sudah terdaftar');
+                abort_unless(in_array($k->source_type, ['nota', 'reimbursement', 'purchase_request'], true) && DB::table('pengajuans')->where('id', $k->pengajuan_id)->where('status', 'approved')->exists(), 422, 'Pengajuan belum approved atau tipe tidak didukung');
                 if ($k->source_type === 'purchase_request') {
-                    abort_if(DB::table('pengajuan_divisi as d')->join('pengajuans as p','p.id','=','d.pengajuan_id')->where('d.source_detail_id',$k->pengajuan_divisi_id)->where('p.request_type','payment_request')->whereIn('p.status',['pending','approved'])->where('d.approval_status','!=','rejected')->exists(),422,'PR memiliki Payment Request aktif. Daftarkan Payment Request saja.');
+                    abort_if(DB::table('pengajuan_divisi as d')->join('pengajuans as p', 'p.id', '=', 'd.pengajuan_id')->where('d.source_detail_id', $k->pengajuan_divisi_id)->where('p.request_type', 'payment_request')->whereIn('p.status', ['pending', 'approved'])->where('d.approval_status', '!=', 'rejected')->exists(), 422, 'PR memiliki Payment Request aktif. Daftarkan Payment Request saja.');
                 } elseif ($k->source_type === 'nota') {
-                    $source = DB::table('pengajuan_divisi')->where('id',$k->pengajuan_divisi_id)->value('source_detail_id');
-                    abort_if($source && DB::table('kreditor')->where('pengajuan_divisi_id',$source)->where('source_type','purchase_request')->where('is_registered',1)->exists(),422,'PR sumber sudah masuk ledger. Rekonsiliasi dahulu.');
+                    $source = DB::table('pengajuan_divisi')->where('id', $k->pengajuan_divisi_id)->value('source_detail_id');
+                    abort_if($source && DB::table('kreditor')->where('pengajuan_divisi_id', $source)->where('source_type', 'purchase_request')->where('is_registered', 1)->exists(), 422, 'PR sumber sudah masuk ledger. Rekonsiliasi dahulu.');
                 }
-                DB::table('kreditor')->where('id',$k->id)->update(['is_registered'=>1,'registered_at'=>now(),'registered_by'=>auth()->id(),'updated_at'=>now()]);
+                DB::table('kreditor')->where('id', $k->id)->update(['is_registered' => 1, 'registered_at' => now(), 'registered_by' => auth()->id(), 'updated_at' => now()]);
             }
-        },3);
-        return back()->with('success','Item masuk Kreditor Ledger.');
+        }, 3);
+        return back()->with('success', 'Item masuk Kreditor Ledger.');
     }
 
     public function manualFinanceLink(Request $r, $id)
     {
         $this->guardFinance();
-        $v=$r->validate(['finance_pengajuan_id'=>'required|integer|min:1','finance_detail_id'=>$r->isMethod('post')?'required|integer|min:1':'nullable','remark'=>'nullable|string|max:200']);
-        return DB::transaction(function() use($r,$id,$v){
-            $f=DB::table('pengajuans')->where('id',$v['finance_pengajuan_id'])->where('type_pengajuan','Finance')->lockForUpdate()->first();
-            abort_unless($f && in_array($f->status,['pending','approved'],true),422,'Finance tidak tersedia atau status tidak valid.');
-            $m=DB::table('kreditor_mutasi')->where('id',$id)->lockForUpdate()->first();
-            abort_unless($m && $m->status==='pending' && !$m->pengajuan_vendor_id && !$m->finance_pengajuan_id && !$m->finance_detail_id,422,'Mutasi bukan draft bebas.');
-            abort_unless(DB::table('kreditor')->where('id',$m->kreditor_id)->where('is_registered',1)->exists(),422,'Kreditor belum terdaftar.');
-            $q=DB::table('pengajuan_details')->where('pengajuan_id',$f->id)->where('total_harga',$m->nominal);
-            foreach(['kreditor_mutasi','pengajuan_vendor','finance_spk_sources'] as $table){
-                if (\Illuminate\Support\Facades\Schema::hasColumn($table,'finance_detail_id')) $q->whereNotIn('id',DB::table($table)->whereNotNull('finance_detail_id')->select('finance_detail_id'));
+        $v = $r->validate(['finance_pengajuan_id' => 'required|integer|min:1', 'finance_detail_id' => $r->isMethod('post') ? 'required|integer|min:1' : 'nullable', 'remark' => 'nullable|string|max:200']);
+        return DB::transaction(function () use ($r, $id, $v) {
+            $f = DB::table('pengajuans')->where('id', $v['finance_pengajuan_id'])->where('type_pengajuan', 'Finance')->lockForUpdate()->first();
+            abort_unless($f && in_array($f->status, ['pending', 'approved'], true), 422, 'Finance tidak tersedia atau status tidak valid.');
+            $m = DB::table('kreditor_mutasi')->where('id', $id)->lockForUpdate()->first();
+            abort_unless($m && $m->status === 'pending' && !$m->pengajuan_vendor_id && !$m->finance_pengajuan_id && !$m->finance_detail_id, 422, 'Mutasi bukan draft bebas.');
+            abort_unless(DB::table('kreditor')->where('id', $m->kreditor_id)->where('is_registered', 1)->exists(), 422, 'Kreditor belum terdaftar.');
+            $q = DB::table('pengajuan_details')->where('pengajuan_id', $f->id)->where('total_harga', $m->nominal);
+            foreach (['kreditor_mutasi', 'pengajuan_vendor', 'finance_spk_sources'] as $table) {
+                if (\Illuminate\Support\Facades\Schema::hasColumn($table, 'finance_detail_id'))
+                    $q->whereNotIn('id', DB::table($table)->whereNotNull('finance_detail_id')->select('finance_detail_id'));
             }
-            if (\Illuminate\Support\Facades\Schema::hasColumn('pengajuan_details','approval_status')) $q->where(function($q){$q->whereNull('approval_status')->orWhere('approval_status','!=','rejected');});
-            if($r->isMethod('get')) return response()->json(['details'=>$q->get()->map(fn($d)=>['id'=>$d->id,'label'=>'#'.$d->id.' · '.($d->nama_barang ?? $d->description ?? $d->keterangan ?? 'Detail Finance').' · Rp '.number_format($d->total_harga,2,',','.')])]);
-            $d=$q->where('id',$v['finance_detail_id'])->lockForUpdate()->first();
-            abort_unless($d,422,'Detail tidak cocok atau sudah ditautkan.');
-            $history=json_decode($m->link_history ?? '[]',true) ?: [];
-            $history[]=['action'=>'LINK','method'=>'MANUAL','remark'=>$v['remark'] ?? 'MANUAL','user_id'=>auth()->id(),'at'=>now()->toDateTimeString(),'before'=>['finance_pengajuan_id'=>null,'finance_detail_id'=>null],'after'=>['finance_pengajuan_id'=>$f->id,'finance_detail_id'=>$d->id],'nominal'=>$m->nominal];
-            DB::table('kreditor_mutasi')->where('id',$id)->update(['finance_pengajuan_id'=>$f->id,'finance_detail_id'=>$d->id,'link_method'=>'MANUAL','linked_by'=>auth()->id(),'linked_at'=>now(),'link_history'=>json_encode($history,JSON_THROW_ON_ERROR),'updated_at'=>now()]);
-            return back()->with('success','Manual Link berhasil.');
-        },3);
+            if (\Illuminate\Support\Facades\Schema::hasColumn('pengajuan_details', 'approval_status'))
+                $q->where(function ($q) {
+                    $q->whereNull('approval_status')->orWhere('approval_status', '!=', 'rejected'); });
+            if ($r->isMethod('get'))
+                return response()->json(['details' => $q->get()->map(fn($d) => ['id' => $d->id, 'label' => '#' . $d->id . ' · ' . ($d->nama_barang ?? $d->description ?? $d->keterangan ?? 'Detail Finance') . ' · Rp ' . number_format($d->total_harga, 2, ',', '.')])]);
+            $d = $q->where('id', $v['finance_detail_id'])->lockForUpdate()->first();
+            abort_unless($d, 422, 'Detail tidak cocok atau sudah ditautkan.');
+            $history = json_decode($m->link_history ?? '[]', true) ?: [];
+            $history[] = ['action' => 'LINK', 'method' => 'MANUAL', 'remark' => $v['remark'] ?? 'MANUAL', 'user_id' => auth()->id(), 'at' => now()->toDateTimeString(), 'before' => ['finance_pengajuan_id' => null, 'finance_detail_id' => null], 'after' => ['finance_pengajuan_id' => $f->id, 'finance_detail_id' => $d->id], 'nominal' => $m->nominal];
+            DB::table('kreditor_mutasi')->where('id', $id)->update(['finance_pengajuan_id' => $f->id, 'finance_detail_id' => $d->id, 'link_method' => 'MANUAL', 'linked_by' => auth()->id(), 'linked_at' => now(), 'link_history' => json_encode($history, JSON_THROW_ON_ERROR), 'updated_at' => now()]);
+            return back()->with('success', 'Manual Link berhasil.');
+        }, 3);
     }
 
     public function ledger(Request $r)
     {
         $this->guardFinance();
-        $q=DB::table('kreditor')->where('is_registered',1);
-        if ($r->filled('q')) $q->where(function($q) use ($r) { foreach(['supplier','no_po','no_invoice_spk','description','pengajuan_id'] as $f) $q->orWhere($f,'like','%'.$r->q.'%'); });
+        $q = DB::table('kreditor')->where('is_registered', 1);
+        if ($r->filled('q'))
+            $q->where(function ($q) use ($r) {
+                foreach (['supplier', 'no_po', 'no_invoice_spk', 'description', 'pengajuan_id'] as $f)
+                    $q->orWhere($f, 'like', '%' . $r->q . '%'); });
         $mode = $r->query('mode') === 'item' ? 'item' : 'group';
         if ($mode === 'group') {
             // Standalone creditors must never be merged into a single NULL group.
             $key = "CASE WHEN pengajuan_id IS NULL OR pengajuan_id = 0 THEN CONCAT('k-',id) ELSE CONCAT('p-',pengajuan_id) END";
-            $pages = (clone $q)->selectRaw("$key AS group_key, MAX(id) AS latest_id")
-                ->groupByRaw($key)->orderByDesc('latest_id')->paginate(100)->withQueryString();
-            $rows = DB::table('kreditor')->where('is_registered',1)
+            // Compute the grouping key before aggregation for ONLY_FULL_GROUP_BY compatibility.
+            $groupBase = (clone $q)->select('id')->selectRaw("$key AS group_key");
+            $pages = DB::query()->fromSub($groupBase, 'kr_base')
+                ->selectRaw('group_key, MAX(id) AS latest_id')
+                ->groupBy('group_key')->orderByDesc('latest_id')->paginate(100)->withQueryString();
+            $rows = DB::table('kreditor')->where('is_registered', 1)
                 ->whereIn(DB::raw($key), $pages->pluck('group_key')->all())->orderByDesc('id')->get();
         } else {
             $rows = $q->orderByDesc('id')->paginate(100)->withQueryString();
             $pages = $rows;
         }
-        $history=DB::table('kreditor_mutasi')->whereIn('kreditor_id',$rows->pluck('id'))->orderBy('tanggal')->orderBy('id')->get()->groupBy('kreditor_id');
-        $vendors=DB::table('pengajuan_vendor')->whereIn('id',$history->flatten()->pluck('pengajuan_vendor_id')->filter())->get()->keyBy('id');
-        $finance=DB::table('pengajuans')->whereIn('id',$history->flatten()->pluck('finance_pengajuan_id')->merge($vendors->pluck('finance_pengajuan_id'))->filter())->get()->keyBy('id');
-        return view('pages.kreditor.ledger',compact('rows','history','vendors','finance','mode','pages'));
+        $history = DB::table('kreditor_mutasi')->whereIn('kreditor_id', $rows->pluck('id'))->orderBy('tanggal')->orderBy('id')->get()->groupBy('kreditor_id');
+        $vendors = DB::table('pengajuan_vendor')->whereIn('id', $history->flatten()->pluck('pengajuan_vendor_id')->filter())->get()->keyBy('id');
+        $finance = DB::table('pengajuans')->whereIn('id', $history->flatten()->pluck('finance_pengajuan_id')->merge($vendors->pluck('finance_pengajuan_id'))->filter())->get()->keyBy('id');
+        return view('pages.kreditor.ledger', compact('rows', 'history', 'vendors', 'finance', 'mode', 'pages'));
     }
 
-    public function updateLedger(Request $r,$id)
+    public function updateLedger(Request $r, $id)
     {
         $this->guardFinance();
-        $rules=['supplier'=>'nullable|string|max:255','kategori'=>'nullable|string|max:150','no_invoice_spk'=>'nullable|string|max:150','no_po'=>'nullable|string|max:100','tgl_invoice'=>'nullable|date_format:Y-m-d','tgl_jt'=>'nullable|date_format:Y-m-d','description'=>'nullable|string|max:2000','finance_remark'=>'nullable|string|max:2000','bank_account'=>'nullable|string|max:200','account_name'=>'nullable|string|max:200','pembelian'=>'required|numeric|gt:0|decimal:0,2|max:999999999999'];
-        $field=$r->validate(['field'=>'required|in:'.implode(',',array_keys($rules))])['field'];
-        $value=$r->validate(['value'=>$rules[$field]])['value'] ?? null;
-        DB::transaction(function() use($id,$field,$value){
-            $k=DB::table('kreditor')->where('id',$id)->where('is_registered',1)->lockForUpdate()->first(); abort_unless($k,404);
-            if($field==='pembelian') abort_if(DB::table('kreditor_mutasi')->where('kreditor_id',$id)->exists(),422,'Nominal terkunci setelah ada mutasi.');
-            DB::table('kreditor')->where('id',$id)->update([$field=>$value,'last_edited_by'=>auth()->id(),'last_edited_at'=>now(),'updated_at'=>now()]);
-        },3);
-        return back()->with('success','Ledger updated.');
+        $rules = ['supplier' => 'nullable|string|max:255', 'kategori' => 'nullable|string|max:150', 'no_invoice_spk' => 'nullable|string|max:150', 'no_po' => 'nullable|string|max:100', 'tgl_invoice' => 'nullable|date_format:Y-m-d', 'tgl_jt' => 'nullable|date_format:Y-m-d', 'description' => 'nullable|string|max:2000', 'finance_remark' => 'nullable|string|max:2000', 'bank_account' => 'nullable|string|max:200', 'account_name' => 'nullable|string|max:200', 'pembelian' => 'required|numeric|gt:0|decimal:0,2|max:999999999999'];
+        $field = $r->validate(['field' => 'required|in:' . implode(',', array_keys($rules))])['field'];
+        $value = $r->validate(['value' => $rules[$field]])['value'] ?? null;
+        DB::transaction(function () use ($id, $field, $value) {
+            $k = DB::table('kreditor')->where('id', $id)->where('is_registered', 1)->lockForUpdate()->first();
+            abort_unless($k, 404);
+            if ($field === 'pembelian')
+                abort_if(DB::table('kreditor_mutasi')->where('kreditor_id', $id)->exists(), 422, 'Nominal terkunci setelah ada mutasi.');
+            DB::table('kreditor')->where('id', $id)->update([$field => $value, 'last_edited_by' => auth()->id(), 'last_edited_at' => now(), 'updated_at' => now()]);
+        }, 3);
+        return back()->with('success', 'Ledger updated.');
     }
 
     public function deletePayment(Request $r, $id)
@@ -840,14 +852,26 @@ class KreditorController extends Controller
             // Legacy reservations stored outside payments. Deduplicate by mapping ID.
             $paymentIds = array_column(array_filter($d['payments'] ?? [], 'is_array'), 'payment_id');
             foreach (($d['finance_pending_allocations'] ?? []) as $key => $a) {
-                if (!is_array($a) || in_array((string) $key, $paymentIds, true)) continue;
+                if (!is_array($a) || in_array((string) $key, $paymentIds, true))
+                    continue;
                 $allocated = max(0, (float) ($a['amount'] ?? 0));
-                if (!$allocated) continue;
+                if (!$allocated)
+                    continue;
                 $totalAllocated += $allocated;
-                $history[] = ['date'=>'', 'note'=>'Finance', 'description'=>'Allocated By Finance',
-                    'amount'=>$allocated, 'adjustment'=>0, 'hold'=>false, 'request'=>true,
-                    'pr_id'=>null, 'allocated'=>$allocated, 'actual'=>0, 'is_allocated'=>true,
-                    'finance_id'=>$a['finance_pengajuan_id'] ?? null];
+                $history[] = [
+                    'date' => '',
+                    'note' => 'Finance',
+                    'description' => 'Allocated By Finance',
+                    'amount' => $allocated,
+                    'adjustment' => 0,
+                    'hold' => false,
+                    'request' => true,
+                    'pr_id' => null,
+                    'allocated' => $allocated,
+                    'actual' => 0,
+                    'is_allocated' => true,
+                    'finance_id' => $a['finance_pengajuan_id'] ?? null
+                ];
             }
 
             // ======================================
