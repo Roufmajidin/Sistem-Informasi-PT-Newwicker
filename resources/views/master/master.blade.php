@@ -504,9 +504,10 @@
                                             <span id="nw-an-count"></span></button>
                                         <div id="nw-an-panel" hidden
                                             style="position:absolute;top:100%;right:0;z-index:1050;background:white;color:#173653;border:1px solid #cbd5e1;border-radius:10px;padding:12px;width:min(340px,85vw);max-height:55vh;overflow:auto;box-shadow:0 8px 24px #0002">
-                                            <strong>Approval Notifications</strong> <button type="button" id="nw-an-voice" style="display:none;">
-    Enable voice
-</button>
+                                            <strong>Approval Notifications</strong> <button type="button"
+                                                id="nw-an-voice">Enable voice</button>
+                                            <button type="button" id="nw-an-mute">Mute Layer</button>
+                                            <button type="button" id="nw-an-hide">Hide</button>
                                             <div id="nw-an-status" role="status"></div>
                                             <div id="nw-an-list"></div>
                                         </div>
@@ -2345,66 +2346,75 @@
                                 const key = @json(config('broadcasting.connections.pusher.key')),
                                     cluster = @json(config('broadcasting.connections.pusher.options.cluster'));
                                 const el = id => document.getElementById('nw-an-' + id),
-                                    pref = 'nw-approval-voice-' + uid;
+                                    pref = 'nw-approval-voice-' + uid,
+                                    layerPref = 'nw-approval-layer-' + uid,
+                                    spokenPref = 'nw-approval-spoken-' + uid;
                                 let enabled = true,
-                                    unlocked = !!navigator.userActivation?.hasBeenActive,
-                                    pending = [],
+                                    mutedLayer = false,
                                     items = [],
                                     seen = new Set(),
+                                    spoken = new Set(),
                                     unread = 0,
                                     pusher, channel, disposed = false;
                                 try {
-                                    enabled = localStorage.getItem(pref) !== '0'
+                                    enabled = localStorage.getItem(pref) !== '0';
+                                    mutedLayer = localStorage.getItem(layerPref) === '1';
+                                    spoken = new Set(JSON.parse(localStorage.getItem(spokenPref) || '[]'));
                                 } catch (e) {}
+                                let activeUtterance = null;
 
-                                function speak(message) {
-                                       return;
-                                    if (!enabled || !window.speechSynthesis) return;
-                                    if (!unlocked && !navigator.userActivation?.hasBeenActive) {
-                                        pending.push(message);
-                                        voiceLabel();
-                                        return;
-                                    }
-                                    const u = new SpeechSynthesisUtterance(message);
+                                function speak(n) {
+                                    if (!enabled || disposed || !window.speechSynthesis || !n.message) return;
+                                    const id = String(n.id);
+                                    try {
+                                        const saved = JSON.parse(localStorage.getItem(spokenPref) || '[]');
+                                        saved.forEach(x => spoken.add(String(x)));
+                                    } catch (e) {}
+                                    if (spoken.has(id)) return;
+                                    // Claim before playback: never replay or queue old notifications.
+                                    spoken.add(id);
+                                    try {
+                                        localStorage.setItem(spokenPref, JSON.stringify([...spoken]));
+                                    } catch (e) {}
+                                    if (navigator.userActivation && !navigator.userActivation.hasBeenActive) return;
+                                    const u = new SpeechSynthesisUtterance(n.message);
                                     u.lang = 'en-US';
                                     const voices = speechSynthesis.getVoices();
                                     u.voice = voices.find(v => /Google US English/i.test(v.name)) || voices.find(v => v.lang === 'en-US') ||
                                         null;
                                     u.rate = .95;
-                                    u.onerror = e => {
-                                        if (e.error === 'not-allowed') {
-                                            unlocked = false;
-                                            pending.push(message);
-                                            voiceLabel();
-                                        } else console.warn('Approval voice', e.error);
+                                    activeUtterance = u;
+                                    u.onend = u.onerror = () => {
+                                        if (activeUtterance === u) activeUtterance = null;
                                     };
                                     speechSynthesis.speak(u);
                                 }
 
                                 function voiceLabel() {
                                     el('voice').textContent = enabled ? 'Voice ON' : 'Voice OFF';
-                                    el('voice').title = enabled && !unlocked ? 'Click anywhere once to allow browser audio' :
-                                        'Toggle voice';
+                                    el('voice').setAttribute('aria-pressed', String(enabled));
+                                    el('voice').title = 'Toggle approval voice';
+                                    el('mute').textContent = mutedLayer ? 'Unmute Layer' : 'Mute Layer';
+                                    el('mute').setAttribute('aria-pressed', String(mutedLayer));
                                 }
-
-                                function unlock() {
-                                    unlocked = true;
-                                    voiceLabel();
-                                    const queued = pending.splice(0);
-                                    if (enabled) queued.forEach(speak);
-                                }
-                                document.addEventListener('click', unlock);
                                 el('voice').onclick = () => {
                                     enabled = !enabled;
                                     try {
-                                        localStorage.setItem(pref, enabled ? '1' : '0')
+                                        localStorage.setItem(pref, enabled ? '1' : '0');
                                     } catch (e) {}
-                                    if (!enabled) {
-                                        pending = [];
-                                        window.speechSynthesis?.cancel();
-                                    }
+                                    if (!enabled && activeUtterance) window.speechSynthesis?.cancel();
                                     voiceLabel();
-                                    if (enabled) unlock();
+                                };
+                                el('mute').onclick = () => {
+                                    mutedLayer = !mutedLayer;
+                                    try {
+                                        localStorage.setItem(layerPref, mutedLayer ? '1' : '0');
+                                    } catch (e) {}
+                                    voiceLabel();
+                                    if (mutedLayer) el('panel').hidden = true;
+                                };
+                                el('hide').onclick = () => {
+                                    el('panel').hidden = true;
                                 };
                                 voiceLabel();
                                 el('toggle').onclick = () => {
@@ -2477,8 +2487,8 @@
                                         unread++;
                                     }
                                     render();
-                                    el('panel').hidden = false;
-                                    speak(n.message);
+                                    if (!mutedLayer) el('panel').hidden = false;
+                                    speak(n);
                                 }
 
                                 function connect() {
@@ -2512,7 +2522,7 @@
 
                                 function cleanup() {
                                     disposed = true;
-                                    document.removeEventListener('click', unlock);
+                                    if (activeUtterance) window.speechSynthesis?.cancel();
                                     if (pusher && channel) pusher.unsubscribe('private-pengajuan.user.' + uid);
                                     document.getElementById('nw-approval-notice')?.remove();
                                 }
