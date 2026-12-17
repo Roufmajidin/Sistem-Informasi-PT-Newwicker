@@ -880,7 +880,7 @@ foreach ($kpiNames as $index => $kpiName) {
     }
     public function detail(Request $r, $userId)
     {
-        return view('pages.maintenance.index');
+        // return view('pages.maintenance.index');
         abort_unless($r->user(),403);
         $employee=User::findOrFail($userId);
         if (!$r->filled('start_date') && !$r->filled('end_date') && !$r->has('create')) {
