@@ -504,8 +504,9 @@
                                             <span id="nw-an-count"></span></button>
                                         <div id="nw-an-panel" hidden
                                             style="position:absolute;top:100%;right:0;z-index:1050;background:white;color:#173653;border:1px solid #cbd5e1;border-radius:10px;padding:12px;width:min(340px,85vw);max-height:55vh;overflow:auto;box-shadow:0 8px 24px #0002">
-                                            <strong>Approval Notifications</strong> <button type="button"
-                                                id="nw-an-voice">Enable voice</button>
+                                            <strong>Approval Notifications</strong> <button type="button" id="nw-an-voice" style="display:none;">
+    Enable voice
+</button>
                                             <div id="nw-an-status" role="status"></div>
                                             <div id="nw-an-list"></div>
                                         </div>
@@ -2357,6 +2358,7 @@
                                 } catch (e) {}
 
                                 function speak(message) {
+                                       return;
                                     if (!enabled || !window.speechSynthesis) return;
                                     if (!unlocked && !navigator.userActivation?.hasBeenActive) {
                                         pending.push(message);
