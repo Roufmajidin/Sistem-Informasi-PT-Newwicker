@@ -61,6 +61,7 @@ use App\Http\Controllers\KreditorController;
 use App\Http\Controllers\PpsController;
 use App\Http\Controllers\KpiController;
 use App\Http\Controllers\PassCardController;
+use App\Http\Controllers\KpiQuestionnaireFormController;
 
 
 Route::prefix('produksi/packing')->group(function () {
@@ -2207,3 +2208,22 @@ Route::middleware('auth')
         )->name('ledger.update');
 
     });
+  Route::middleware(['auth'])
+    ->prefix('kpi/admin/questionnaires')
+    ->name('kpi.questionnaires.')
+    ->group(function () {
+        Route::get('/', [KpiController::class, 'questionnaireIndex'])->name('index');
+        Route::post('/', [KpiController::class, 'questionnaireStore'])->name('store');
+        Route::put('/{questionnaire}', [KpiController::class, 'questionnaireUpdate'])
+            ->whereNumber('questionnaire')->name('update');
+        Route::patch('/{questionnaire}/status', [KpiController::class, 'questionnaireStatus'])
+            ->whereNumber('questionnaire')->name('status');
+    });
+
+
+Route::middleware('auth')->group(function () {
+    Route::get('/quesioner_kpi', [KpiQuestionnaireFormController::class, 'index'])
+        ->name('quesioner_kpi.index');
+    Route::post('/quesioner_kpi', [KpiQuestionnaireFormController::class, 'store'])
+        ->middleware('throttle:20,1')->name('quesioner_kpi.store');
+});

@@ -105,6 +105,158 @@ class KpiController extends Controller
     }
 
     /*
+    |----------------------------------------------------------------------
+    | MASTER QUESTIONNAIRE (independent of existing KPI result workflow)
+    |----------------------------------------------------------------------
+    */
+
+    private function ensureQuestionnaireSchema(): void
+    {
+        abort_unless(
+            \Illuminate\Support\Facades\Schema::hasTable('kpi_questionnaires')
+                && \Illuminate\Support\Facades\Schema::hasTable('kpi_questionnaire_questions'),
+            503,
+            'Import database/kpi_questionnaires.sql first.'
+        );
+    }
+
+    private function sharedQuestionnaireQuery()
+    {
+        return \App\Models\KpiQuestionnaire::query()
+            ->where('target_role', 'director')
+            ->where('evaluator_role', 'both');
+    }
+
+    public function questionnaireIndex(Request $request)
+    {
+        abort_unless($request->user(), 403);
+        $this->ensureQuestionnaireSchema();
+
+        // One category is shared by both evaluators. Legacy role-specific masters remain stored.
+        return response()->json([
+            'questionnaires' => $this->sharedQuestionnaireQuery()
+                ->with('questions')->orderByDesc('is_active')->orderBy('id')->get(),
+            'target_role' => 'Director',
+            'evaluators' => ['Head of Production', 'Sample Designer'],
+            'rating_scale' => [1 => 20, 2 => 40, 3 => 60, 4 => 80, 5 => 100],
+        ]);
+    }
+
+    private function validateQuestionnaire(Request $request, ?int $id = null): array
+    {
+        if (is_string($request->input('point_name'))) {
+            $request->merge(['point_name' => trim($request->input('point_name'))]);
+        }
+
+        $questionInput = $request->input('questions');
+        if (is_array($questionInput)) {
+            $request->merge(['questions' => array_values(array_map(function ($row) {
+                if (is_array($row) && is_string($row['question'] ?? null)) {
+                    $row['question'] = trim($row['question']);
+                }
+                return $row;
+            }, $questionInput))]);
+        }
+
+        $unique = \Illuminate\Validation\Rule::unique('kpi_questionnaires', 'point_name')
+            ->where(fn ($q) => $q->where('target_role', 'director')->where('evaluator_role', 'both'));
+        if ($id !== null) {
+            $unique->ignore($id);
+        }
+
+        $validated = $request->validate([
+            'point_name' => ['bail', 'required', 'string', 'max:255', $unique],
+            'required_evidence' => ['nullable', 'string', 'max:10000'],
+            'questions' => ['required', 'array', 'min:1', 'max:255'],
+            'questions.*' => ['required', 'array:question'],
+            'questions.*.question' => ['required', 'string', 'max:1000', 'distinct:ignore_case'],
+        ]);
+
+        return $validated;
+    }
+
+    private function writeQuestionnaire(Request $request, ?int $id = null)
+    {
+        abort_unless($request->user(), 403);
+        $this->ensureQuestionnaireSchema();
+        $validated = $this->validateQuestionnaire($request, $id);
+
+        try {
+            $master = DB::transaction(function () use ($request, $id, $validated) {
+                $master = $id === null
+                    ? new \App\Models\KpiQuestionnaire()
+                    : $this->sharedQuestionnaireQuery()->lockForUpdate()->findOrFail($id);
+
+                $master->fill([
+                    'target_role' => 'director',
+                    'evaluator_role' => 'both',
+                    'point_name' => $validated['point_name'],
+                    'required_evidence' => $validated['required_evidence'] ?? null,
+                    'updated_by' => $request->user()->id,
+                ]);
+                // Keep existing optional KPI item links when editing a category.
+                if (!$master->exists) {
+                    $master->created_by = $request->user()->id;
+                    $master->is_active = true;
+                }
+                $master->save();
+
+                foreach ($validated['questions'] as $index => $row) {
+                    $master->questions()->updateOrCreate(
+                        ['sort_order' => $index + 1],
+                        ['question' => $row['question'], 'weight' => 1]
+                    );
+                }
+                // Only remove surplus slots within this shared master, never legacy masters.
+                $master->questions()->where('sort_order', '>', count($validated['questions']))->delete();
+                return $master->load('questions');
+            });
+        } catch (\Illuminate\Database\QueryException $exception) {
+            if ((int) ($exception->errorInfo[1] ?? 0) === 1062) {
+                throw ValidationException::withMessages([
+                    'point_name' => 'A shared questionnaire category with this title already exists.',
+                ]);
+            }
+            throw $exception;
+        }
+
+        return response()->json([
+            'message' => $id === null ? 'Category added.' : 'Category updated.',
+            'questionnaire' => $master,
+        ], $id === null ? 201 : 200);
+    }
+
+    public function questionnaireStore(Request $request)
+    {
+        return $this->writeQuestionnaire($request);
+    }
+
+    public function questionnaireUpdate(Request $request, int $questionnaire)
+    {
+        return $this->writeQuestionnaire($request, $questionnaire);
+    }
+
+    public function questionnaireStatus(Request $request, int $questionnaire)
+    {
+        abort_unless($request->user(), 403);
+        $this->ensureQuestionnaireSchema();
+        $data = $request->validate(['is_active' => ['required', 'boolean']]);
+
+        $master = DB::transaction(function () use ($request, $questionnaire, $data) {
+            $master = $this->sharedQuestionnaireQuery()->lockForUpdate()->findOrFail($questionnaire);
+            $master->is_active = (bool) $data['is_active'];
+            $master->updated_by = $request->user()->id;
+            $master->save();
+            return $master;
+        });
+
+        return response()->json([
+            'message' => $master->is_active ? 'Questionnaire activated.' : 'Questionnaire deactivated.',
+            'is_active' => $master->is_active,
+        ]);
+    }
+
+    /*
     |--------------------------------------------------------------------------
     | VALIDATE MASS IMPORT
     |--------------------------------------------------------------------------
@@ -880,7 +1032,7 @@ class KpiController extends Controller
     }
     public function detail(Request $r, $userId)
     {
-        return view('pages.maintenance.index');
+        // return view('pages.maintenance.index');
         abort_unless($r->user(), 403);
         $employee = User::findOrFail($userId);
         if (!$r->filled('start_date') && !$r->filled('end_date') && !$r->has('create')) {
@@ -901,6 +1053,30 @@ class KpiController extends Controller
         abort_if($submission && $submission->status === 'draft' && (!$this->canEditSubmission($r, $submission) || $this->canVerifyMonthly($r)), 404);
         abort_if(!$submission && $this->canVerifyMonthly($r), 403);
         $canEdit = (!$submission || $this->canEditSubmission($r, $submission)) && !$r->boolean("readonly");
+        if ($r->query('questionnaire_evidence') === 'design_brief') {
+            $v = $r->validate(['item_id' => 'required|integer']);
+            $item = KpiItem::whereKey($v['item_id'])->where('is_active', true)
+                ->whereHas('kpi', fn ($q) => $q->where('user_id', $userId)->where('is_active', true))
+                ->firstOrFail();
+            abort_unless($this->source($item) === 'design_brief', 404);
+            // Keep a saved questionnaire snapshot for locked / read-only assessments.
+            if (!$canEdit) {
+                $stored = KpiResult::where('user_id', $userId)
+                    ->where('kpi_item_id', $item->id)->whereDate('period_start', $start)
+                    ->whereDate('period_end', $end)->first();
+                $snapshot = $stored?->source_snapshot;
+                if (is_string($snapshot)) {
+                    $snapshot = json_decode($snapshot, true);
+                }
+                if (is_array($snapshot) && ($snapshot['source'] ?? null) === 'design_brief') {
+                    return response()->json($snapshot + ['is_snapshot' => true])
+                        ->header('Cache-Control', 'private, no-store');
+                }
+            }
+            [$s, $e] = $this->range($r);
+            return response()->json($this->designBriefEvidence((int) $userId, $s, $e))
+                ->header('Cache-Control', 'private, no-store');
+        }
         $canEditMonthly = !$submission || $this->canEditSubmission($r, $submission);
         $roles = $this->submissionRoles($userId);
         $reviewNames = collect();
@@ -942,6 +1118,76 @@ class KpiController extends Controller
         $sources = $kpis->flatMap(fn($kpi) => $kpi->activeItems)->mapWithKeys(fn($item) => [$item->id => $this->source($item)])->all();
         return view('pages.kpi.detail', compact('employee', 'kpis', 'results', 'start', 'end', 'sources', 'groupEvidence', 'monthlyData', 'canVerify', 'submission', 'canEdit', 'canEditMonthly', 'canEditReview', 'canSubmitReview', 'roles', 'reviewNames', 'reviews'));
     }
+    /**
+     * Monthly questionnaire evidence for this assessment's employee only.
+     * Each submitted evaluator/month is equally weighted, irrespective of question count.
+     */
+    private function designBriefEvidence(int $userId, Date $s, Date $e): array
+    {
+        $firstMonth = $s->startOfMonth()->toDateString();
+        $lastMonth = $e->startOfMonth()->toDateString();
+        $available = \Illuminate\Support\Facades\Schema::hasTable('kpi_questionnaire_answers');
+        $response = [
+            'success' => true, 'source' => 'design_brief', 'available' => $available,
+            'start_date' => $s->toDateString(), 'end_date' => $e->toDateString(),
+            'period_start' => $firstMonth, 'period_end' => $lastMonth,
+            'total' => 0, 'actual' => 0, 'total_points' => 0,
+            'percentage' => null, 'invalid' => 0, 'rows' => [],
+        ];
+        if (!$available) {
+            return $response;
+        }
+
+        // Use the saved category label and the stable seed identifier to retain history
+        // if the administrator later changes the title of the shared design brief.
+        $masterAvailable = \Illuminate\Support\Facades\Schema::hasTable('kpi_questionnaires');
+        $records = DB::table('kpi_questionnaire_answers as a')
+            ->leftJoin('users as u', 'u.id', '=', 'a.user_id')
+            ->where('a.target_user_id', $userId)
+            ->whereBetween('a.periode', [$firstMonth, $lastMonth])
+            ->where(function ($q) use ($masterAvailable) {
+                $q->where('a.category_snapshot', 'Design brief is clear and available');
+                if ($masterAvailable) {
+                    $q->orWhereIn('a.questionnaire_id', DB::table('kpi_questionnaires')
+                        ->select('id')->where('seed_code', 'director-shared-design-brief'));
+                }
+            })
+            ->orderBy('a.periode')->orderBy('a.tanggal_isi')->orderBy('a.id')
+            ->get(['a.id', 'a.user_id', 'a.periode', 'a.tanggal_isi',
+                'a.point', 'a.nilai', 'a.question_snapshot', 'u.name as user_name']);
+
+        $rows = $records->groupBy(fn ($a) => $a->user_id . '|' . $a->periode)
+            ->map(function ($answers) {
+                $first = $answers->first();
+                $valid = $answers->every(static fn ($answer) =>
+                    is_numeric($answer->nilai) && (int) $answer->nilai >= 1 && (int) $answer->nilai <= 5);
+                $count = $answers->count();
+                $details = $answers->map(static fn ($answer) => [
+                    'point' => (int) $answer->point, 'question' => $answer->question_snapshot,
+                    'rating' => (int) $answer->nilai,
+                    'percentage' => (int) $answer->nilai >= 1 && (int) $answer->nilai <= 5
+                        ? (int) $answer->nilai * 20 : null,
+                ])->values()->all();
+                return [
+                    'user_id' => (int) $first->user_id,
+                    'user' => $first->user_name ?: 'User #' . $first->user_id,
+                    'period' => Date::parse($first->periode)->format('F Y'),
+                    'submission' => Date::parse($answers->max('tanggal_isi'))->format('d/m/Y H:i'),
+                    'count' => $count, 'answers' => $details,
+                    'score' => $valid && $count ? round($answers->avg('nilai') * 20, 2) : null,
+                ];
+            })->values();
+
+        $eligible = $rows->filter(fn ($row) => $row['score'] !== null);
+        $total = $eligible->count();
+        $sum = round($eligible->sum('score'), 2);
+        return array_replace($response, [
+            'total' => $rows->count(), 'actual' => $total,
+            'total_points' => $sum, 'percentage' => $total ? round($sum / $total, 2) : null,
+            'invalid' => $rows->count() - $total, 'rows' => $rows->all(),
+        ]);
+    }
+
     public function getMom(Request $request)
     {
         [$start, $end] = $this->range($request);
@@ -960,7 +1206,7 @@ class KpiController extends Controller
         $results = $moms->map(function ($mom) use ($decode, $matches, $discussionColumn) {
             $attendees = collect($decode($mom->attendees))->filter(fn($p) => is_array($p))->values();
             $hasAttendance = $attendees->contains(fn($p) => $matches($p['name'] ?? ''));
-            // Only MOM with a matching target attendee contributes to the average.
+            // Only MOM with a matching target attendee counts toward the monthly target.
             if (!$hasAttendance)
                 return null;
             $raw = $decode($mom->{$discussionColumn});
@@ -978,17 +1224,15 @@ class KpiController extends Controller
                     $person = $person['name'] ?? '';
                 return $matches($person);
             })->map(fn($p) => ['description' => trim((string) ($p['description'] ?? $p['uraian'] ?? '')), 'notes' => trim((string) ($p['notes'] ?? $p['note'] ?? ''))])->values();
-            $score = $hasAttendance ? 25 : 0;
-            if ($hasAttendance) {
-                foreach ($discussion as $d) {
-                    $score = max($score, 25 + ($d['description'] !== '' ? 50 : 0) + ($d['notes'] !== '' ? 25 : 0));
-                }
-            } else {
-                $discussion = collect();
-            }
+            // Each qualifying MOM contributes 25 points; the monthly KPI is capped at 100.
+            // Discussion and notes remain available as evidence but do not change the count.
+            $score = 25;
             return ['id' => $mom->id, 'meeting_date' => $mom->meeting_date, 'date' => Date::parse($mom->meeting_date)->format('d/m/Y'), 'subject' => $mom->subject, 'status' => $mom->status, 'write_by' => $mom->write_by, 'divisi' => $mom->divisi, 'total_attendees' => $attendees->count(), 'attendees' => $attendees->map(fn($p) => ['name' => $p['name'] ?? '-', 'position' => $p['position'] ?? '-', 'is_target' => $matches($p['name'] ?? '')])->values(), 'discussion' => $discussion, 'score' => $score];
         })->filter()->values();
-        return response()->json(['success' => true, 'source' => 'MOM', 'attendee' => 'Mr Ley / Stanley / Stanley Tans', 'start_date' => $start->toDateString(), 'end_date' => $end->toDateString(), 'total' => $results->count(), 'total_points' => $results->sum('score'), 'scope' => 'MOM with Mr Ley / Stanley / Stanley Tans in selected period', 'percentage' => $results->isEmpty() ? null : round($results->avg('score'), 2), 'evidence' => $results->count() . ' MOM', 'data' => $results, 'rows' => $results->map(fn($m) => array_merge($m, ['attendees' => collect($m['attendees'])->pluck('name')->implode(', ')]))->values()]);
+        $target = 4;
+        $total = $results->count();
+        $percentage = min(100, round($total / $target * 100, 2));
+        return response()->json(['success' => true, 'source' => 'MOM', 'attendee' => 'Mr Ley / Stanley / Stanley Tans', 'start_date' => $start->toDateString(), 'end_date' => $end->toDateString(), 'total' => $total, 'target' => $target, 'total_points' => $results->sum('score'), 'scope' => 'MOM with Mr Ley / Stanley / Stanley Tans in selected period', 'percentage' => $percentage, 'evidence' => $results->count() . ' MOM', 'data' => $results, 'rows' => $results->map(fn($m) => array_merge($m, ['attendees' => collect($m['attendees'])->pluck('name')->implode(', ')]))->values()]);
     }
 
     public function getPengajuanHarga(Request $r)
@@ -1191,7 +1435,9 @@ class KpiController extends Controller
     private function getSpkEvidence(Date $start, Date $end)
     {
         $today = Date::today();
-        $cutoff = $end->lt($today) ? $end->startOfDay() : $today;
+        // The selected period determines which SPKs qualify, not the incoming cutoff.
+        // Include incoming in later months up to today for those same SPKs.
+        $cutoff = $today;
         $rows = collect();
         $parse = static function ($value) {
             if (!is_string($value) || trim($value) === '' || trim($value) === '-')
@@ -1243,8 +1489,13 @@ class KpiController extends Controller
                 $on = 0;
                 $within = 0;
                 $over = 0;
-                $completedDate = null;
-                $tolerance = $deadline?->addDays(14);
+                $lateWeek2 = 0;
+                $lateWeek3 = 0;
+                $lateWeek4Plus = 0;
+                $lastIncomingDate = null;
+                $tolerance = $deadline?->addDays(7);
+                $secondWeek = $deadline?->addDays(14);
+                $thirdWeek = $deadline?->addDays(21);
                 foreach ($targets as $key => $target) {
                     $left = $target;
                     foreach ($in->get($key, collect()) as $entry) {
@@ -1258,31 +1509,45 @@ class KpiController extends Controller
                         $day = $parse((string) $entry->incoming_date);
                         if (!$day)
                             continue;
-                        if (!$completedDate || $day->gt($completedDate))
-                            $completedDate = $day;
+                        // Only credited incoming counts; over-deliveries after full completion do not advance this date.
+                        if (!$lastIncomingDate || $day->gt($lastIncomingDate))
+                            $lastIncomingDate = $day;
                         if ($deadline && $day->lte($deadline))
                             $on += $take;
                         elseif ($tolerance && $day->lte($tolerance))
                             $within += $take;
-                        else
+                        else {
                             $over += $take;
+                            if ($secondWeek && $day->lte($secondWeek))
+                                $lateWeek2 += $take;
+                            elseif ($thirdWeek && $day->lte($thirdWeek))
+                                $lateWeek3 += $take;
+                            else
+                                $lateWeek4Plus += $take;
+                        }
                     }
                 }
                 $remaining = max(0, round($qty - $credited, 6));
                 $valid = $deadline && $deadline->gte($received) && $qty > 0;
                 $status = !$valid ? 'invalid' : ($remaining > 0 && $cutoff->lte($deadline) ? 'pending' : ($remaining <= 0 && $within <= 0 && $over <= 0 ? 'completed' : 'late'));
-                $weighted = $on + $within * .75 + $over * .5;
-                $score = in_array($status, ['invalid', 'pending'], true) ? null : round($weighted / $qty * 100, 2);
+                // The first 7 late days are fully tolerated. Thereafter, each week lowers the incoming weight.
+                // After 21 days the minimum weight for actual incoming is 25%; outstanding pieces weigh 0.
+                $weighted = $on + $within + $lateWeek2 * .75 + $lateWeek3 * .5 + $lateWeek4Plus * .25;
+                $rawScore = in_array($status, ['invalid', 'pending'], true) ? null : round($weighted / $qty * 100, 2);
+                // Keep discrete score tiers. An evaluated SPK receives 0 only if no quantity has arrived.
+                $score = $rawScore === null ? null : ($credited > 0 ? min(100, max(25, (int) floor($rawScore / 25) * 25)) : 0);
                 $weight = $credited > 0 ? round($weighted / $credited * 100, 2) : 0;
-                $lateDays = $status === 'late' ? max(0, (int) $deadline->diffInDays($remaining <= 0 && $completedDate ? $completedDate : $cutoff, false)) : 0;
-                $rows->push(['id' => $id, 'no_spk' => $data['no_spk'] ?? '-', 'po' => $data['no_po'] ?? '-', 'supplier' => $data['sup'] ?? '-', 'kategori' => $data['kategori'] ?? '-', 'received' => $received->format('d/m/Y'), 'deadline' => $deadline?->format('d/m/Y'), 'qty' => $qty, 'qty_in' => $credited, 'raw_in' => $raw, 'remaining' => $remaining, 'status' => $status, 'late_days' => $lateDays, 'on_time_qty' => $on, 'tolerance_qty' => $within, 'overdue_qty' => $over, 'weight' => $score === null ? null : $weight, 'score' => $score, 'href' => url('/spk/edit/' . $id)]);
+                $fullIncomingDate = $qty > 0 && $remaining <= 0 ? $lastIncomingDate : null;
+                // Completed SPKs are frozen at their full-incoming date; only unfinished SPKs age to today.
+                $lateDays = $status === 'late' ? max(0, (int) $deadline->diffInDays($fullIncomingDate ?? $cutoff, false)) : 0;
+                $rows->push(['id' => $id, 'no_spk' => $data['no_spk'] ?? '-', 'po' => $data['no_po'] ?? '-', 'supplier' => $data['sup'] ?? '-', 'kategori' => $data['kategori'] ?? '-', 'received' => $received->format('d/m/Y'), 'deadline' => $deadline?->format('d/m/Y'), 'qty' => $qty, 'qty_in' => $credited, 'raw_in' => $raw, 'remaining' => $remaining, 'status' => $status, 'late_days' => $lateDays, 'last_incoming_date' => $lastIncomingDate?->format('d/m/Y'), 'completed_date' => $fullIncomingDate?->format('d/m/Y'), 'on_time_qty' => $on, 'tolerance_qty' => $within, 'overdue_qty' => $over, 'late_week_2_qty' => $lateWeek2, 'late_week_3_qty' => $lateWeek3, 'late_week_4_plus_qty' => $lateWeek4Plus, 'weight' => $score === null ? null : $weight, 'raw_score' => $rawScore, 'score' => $score, 'href' => url('/spk/edit/' . $id)]);
             }
         });
         $counts = $rows->countBy('status');
         $completed = $counts->get('completed', 0);
         $late = $counts->get('late', 0);
         $eligible = $completed + $late;
-        return response()->json(['success' => true, 'source' => 'spk', 'total' => $rows->count(), 'actual' => $completed, 'late' => $late, 'pending' => $counts->get('pending', 0), 'invalid' => $counts->get('invalid', 0), 'eligible' => $eligible, 'total_points' => round($rows->sum('score'), 2), 'percentage' => $eligible ? round($rows->sum('score') / $eligible, 2) : null, 'rows' => $rows->sortBy(fn($row) => substr($row['received'], 6, 4) . substr($row['received'], 3, 2) . substr($row['received'], 0, 2))->values()]);
+        return response()->json(['success' => true, 'source' => 'spk', 'tolerance_days' => 7, 'incoming_as_of' => $cutoff->format('d/m/Y'), 'total' => $rows->count(), 'actual' => $completed, 'late' => $late, 'pending' => $counts->get('pending', 0), 'invalid' => $counts->get('invalid', 0), 'eligible' => $eligible, 'total_points' => round($rows->sum('score'), 2), 'percentage' => $eligible ? round($rows->sum('score') / $eligible, 2) : null, 'rows' => $rows->sortBy(fn($row) => substr($row['received'], 6, 4) . substr($row['received'], 3, 2) . substr($row['received'], 0, 2))->values()]);
     }
 
     public function saveDraft(Request $r, $userId)
@@ -1412,7 +1677,14 @@ class KpiController extends Controller
                     $snapshot = null;
                     $score = $row['percentage'] ?? null;
                     $override = $item->measurement_type === 'automatic' && !$this->isManualWeekly($item) && !empty($row['manual_override']);
-                    if (in_array($source, ['mom', 'harga', 'cad', 'bom', 'pps', 'spk', 'sm'], true)) {
+                    if ($source === 'design_brief') {
+                        $snapshot = $snapshots['design_brief'] ??= $this->designBriefEvidence((int) $userId, $s, $e);
+                        // Missing optional table must not erase an existing result or block other checkpoints.
+                        if (!$snapshot['available'])
+                            continue;
+                        $score = $snapshot['percentage'];
+                        $override = false;
+                    } elseif (in_array($source, ['mom', 'harga', 'cad', 'bom', 'pps', 'spk', 'sm'], true)) {
                         $req = Request::create('/', 'GET', ['start_date' => $s->toDateString(), 'end_date' => $e->toDateString(), 'target' => $item->target > 0 ? $item->target : 4]);
                         $snapshotKey = $source . '|' . (string) ($item->target > 0 ? $item->target : 4);
                         $snapshot = $snapshots[$snapshotKey] ??= (match ($source) { 'mom' => $this->getMom($req), 'harga' => $this->getPengajuanHarga($req), default => $this->getWorkReady($req, $source)})->getData(true);
@@ -1431,7 +1703,7 @@ class KpiController extends Controller
                         $written[] = $path;
                         $attachments[] = ['id' => (string) \Illuminate\Support\Str::uuid(), 'path' => $path, 'name' => basename($upload->getClientOriginalName()), 'size' => $upload->getSize()];
                     }
-                    $result->fill(['target' => $item->target, 'percentage' => $score, 'total_qty' => $snapshot['total'] ?? null, 'actual_qty' => $snapshot['on_time'] ?? $snapshot['actual'] ?? $snapshot['total'] ?? null, 'kpi_weight' => $item->kpi->weight, 'item_weight' => $item->weight, 'measurement_type' => $this->isManualWeekly($item) ? 'manual' : ($item->measurement_type === 'automatic' ? 'automatic' : 'manual'), 'evidence' => ['manual_override' => $override, 'description' => $source ? null : ($row['evidence'] ?? ''), 'remark' => $row['remark'] ?? '', 'attachments' => $attachments], 'source_snapshot' => $snapshot, 'item_snapshot' => ['name' => $item->name, 'required_evidence' => $item->required_evidence], 'status' => 'draft', 'evaluated_by' => $r->user()->id, 'last_synced_at' => $snapshot ? now() : null])->save();
+                    $result->fill(['target' => $source === 'mom' ? ($snapshot['target'] ?? 4) : $item->target, 'percentage' => $score, 'total_qty' => $snapshot['total'] ?? null, 'actual_qty' => $snapshot['on_time'] ?? $snapshot['actual'] ?? $snapshot['total'] ?? null, 'kpi_weight' => $item->kpi->weight, 'item_weight' => $item->weight, 'measurement_type' => $source === 'design_brief' ? 'automatic' : ($this->isManualWeekly($item) ? 'manual' : ($item->measurement_type === 'automatic' ? 'automatic' : 'manual')), 'evidence' => ['manual_override' => $override, 'description' => $source && $source !== 'design_brief' ? null : ($row['evidence'] ?? ''), 'remark' => $row['remark'] ?? '', 'attachments' => $attachments], 'source_snapshot' => $snapshot, 'item_snapshot' => ['name' => $item->name, 'required_evidence' => $item->required_evidence], 'status' => 'draft', 'evaluated_by' => $r->user()->id, 'last_synced_at' => $snapshot ? now() : null])->save();
                 }
                 foreach ($groups as $group) {
                     abort_unless($r->user(), 403);
@@ -1523,6 +1795,9 @@ class KpiController extends Controller
     }
     private function source(KpiItem $item): ?string
     {
+        // Only this checkpoint is converted from manual to questionnaire evidence.
+        if (strtolower(trim((string) $item->name)) === 'design brief is clear and available')
+            return 'design_brief';
         if ($this->isManualWeekly($item) || $item->measurement_type !== 'automatic')
             return null;
         $s = strtolower((string) $item->data_source . ' ' . $item->name);

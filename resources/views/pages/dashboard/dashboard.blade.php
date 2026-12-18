@@ -1496,238 +1496,237 @@
                     <span class="nw-shortcut-arrow">›</span>
                 </a>
             @else
+                @if (in_array($divisiId, $allowedDivisi))
+                    <div class="nw-shortcut"><span class="nw-shortcut-icon blue"><i
+                                class="material-icons">assignment_turned_in</i></span>
 
-            @if (in_array($divisiId, $allowedDivisi))
-                <div class="nw-shortcut"><span class="nw-shortcut-icon blue"><i
-                            class="material-icons">assignment_turned_in</i></span>
+                        <div class="nw-shortcut-body">
 
-                    <div class="nw-shortcut-body">
+                            <div class="nw-shortcut-title"><a href="/riwayat-absen">Pengajuan</a></div>
 
-                        <div class="nw-shortcut-title"><a href="/riwayat-absen">Pengajuan</a></div>
-
-                        <div id="approval-box" class="nw-approval-content"></div>
-
-                    </div>
-
-                </div>
-
-                <a class="nw-shortcut" href="/spk/request-r"><span class="nw-shortcut-icon orange"><i
-                            class="material-icons">receipt_long</i></span>
-
-                    <div class="nw-shortcut-body">
-
-                        <div class="nw-shortcut-title">Pengajuan Pembayaran SPK</div>
-
-                        <div class="nw-shortcut-sub">Buka halaman pengajuan</div>
-
-                    </div><span class="nw-shortcut-arrow">›</span>
-
-                </a>
-            @endif
-
-            @if (!$isFactory)
-                <a class="nw-shortcut" href="/karyawan-scan"><span class="nw-shortcut-icon purple"><i
-                            class="material-icons">event_available</i></span>
-
-                    <div class="nw-shortcut-body">
-
-                        <div class="nw-shortcut-title">Absen Sekarang</div>
-
-                        <div class="nw-shortcut-sub">Catat kehadiran hari ini</div>
-
-                    </div><span class="nw-shortcut-arrow">›</span>
-
-                </a>
-            @endif
-
-            {{-- BOM dan BOM Produksi: berdasarkan email --}}
-
-            @if ($isFactoryOfficeInfo)
-                <a class="nw-shortcut" href="/bom">
-
-                    <span class="nw-shortcut-icon teal">
-
-                        <i class="material-icons">inventory_2</i>
-
-                    </span>
-
-                    <div class="nw-shortcut-body">
-
-                        <div class="nw-shortcut-title">BOM Samples</div>
-
-                        <div class="nw-shortcut-sub">Navigasi ke BOM Samples</div>
-
-                    </div>
-
-                    <span class="nw-shortcut-arrow">›</span>
-
-                </a>
-
-                <a class="nw-shortcut" href="/bom-produksi">
-
-                    <span class="nw-shortcut-icon blue">
-
-                        <i class="material-icons">settings</i>
-
-                    </span>
-
-                    <div class="nw-shortcut-body">
-
-                        <div class="nw-shortcut-title">BOM Produksi</div>
-
-                        <div class="nw-shortcut-sub">Navigasi ke BOM Produksi</div>
-
-                    </div>
-
-                    <span class="nw-shortcut-arrow">›</span>
-
-                </a>
-            @endif
-
-            {{-- Sourching Monitoring: berdasarkan tabel access --}}
-
-            @if ($canSourcingMonitoring)
-                <a class="nw-shortcut" href="/sm">
-
-                    <span class="nw-shortcut-icon blue">
-
-                        <i class="material-icons">assignment</i>
-
-                    </span>
-
-                    <div class="nw-shortcut-body">
-
-                        <div class="nw-shortcut-title">Sourching Monitoring Issue</div>
-
-                        <div class="nw-shortcut-sub">Go to list monitoring issue</div>
-
-                    </div>
-
-                    <span class="nw-shortcut-arrow">›</span>
-
-                </a>
-            @endif
-
-            {{-- Pengajuan Harga: berdasarkan tabel access --}}
-
-            {{-- Pengajuan Harga: berdasarkan tabel access --}}
-
-            @if ($canPengajuanHarga)
-                <a class="nw-shortcut" href="{{ $pengajuanHargaUrl }}">
-
-                    <span class="nw-shortcut-icon blue">
-
-                        <i class="material-icons">store</i>
-
-                    </span>
-
-                    <div class="nw-shortcut-body">
-
-                        <div class="nw-shortcut-title">
-
-                            Pengajuan Harga
-
-                        </div>
-
-                        <div class="nw-shortcut-sub">
-
-                            {{ $isPengajuanManagement ? 'Go to Director Price Monitoring' : 'Go to list pengajuan harga' }}
+                            <div id="approval-box" class="nw-approval-content"></div>
 
                         </div>
 
                     </div>
 
-                    <span class="nw-shortcut-arrow">›</span>
+                    <a class="nw-shortcut" href="/spk/request-r"><span class="nw-shortcut-icon orange"><i
+                                class="material-icons">receipt_long</i></span>
 
-                </a>
-            @endif
+                        <div class="nw-shortcut-body">
 
-            {{-- Shortcut TTD SPK: hanya untuk user dengan akses modul ttd spk --}}
+                            <div class="nw-shortcut-title">Pengajuan Pembayaran SPK</div>
 
-            @if ($showTtdSpk)
+                            <div class="nw-shortcut-sub">Buka halaman pengajuan</div>
 
-                <div class="nw-shortcut">
+                        </div><span class="nw-shortcut-arrow">›</span>
 
-                    <span class="nw-shortcut-icon blue"><i class="material-icons">draw</i></span>
+                    </a>
+                @endif
 
-                    <div class="nw-shortcut-body">
+                @if (!$isFactory)
+                    <a class="nw-shortcut" href="/karyawan-scan"><span class="nw-shortcut-icon purple"><i
+                                class="material-icons">event_available</i></span>
 
-                        <div class="nw-shortcut-title">Pengajuan TTD SPK</div>
+                        <div class="nw-shortcut-body">
 
-                        <div class="nw-shortcut-sub">Pengajuan signature SPK</div>
+                            <div class="nw-shortcut-title">Absen Sekarang</div>
 
-                        <div class="nw-signature-counters">
+                            <div class="nw-shortcut-sub">Catat kehadiran hari ini</div>
 
-                            @foreach (['NW', 'NWR', 'NWD', 'NWS'] as $key)
-                                <a class="nw-counter {{ strtolower($key) }}"
-                                    href="{{ url('/produksi/inventor/signature') .
-                                        '?' .
-                                        http_build_query([
-                                            'q' => '',
-                                    
-                                            'key' => $key,
-                                    
-                                            'date_from' => '2026-11-08',
-                                        ]) }}">
+                        </div><span class="nw-shortcut-arrow">›</span>
 
-                                    <span>{{ $key }}</span>
+                    </a>
+                @endif
 
-                                    <strong>{{ $signatureCounters[$key] ?? 0 }}</strong>
+                {{-- BOM dan BOM Produksi: berdasarkan email --}}
 
-                                </a>
-                            @endforeach
+                @if ($isFactoryOfficeInfo)
+                    <a class="nw-shortcut" href="/bom">
+
+                        <span class="nw-shortcut-icon teal">
+
+                            <i class="material-icons">inventory_2</i>
+
+                        </span>
+
+                        <div class="nw-shortcut-body">
+
+                            <div class="nw-shortcut-title">BOM Samples</div>
+
+                            <div class="nw-shortcut-sub">Navigasi ke BOM Samples</div>
+
+                        </div>
+
+                        <span class="nw-shortcut-arrow">›</span>
+
+                    </a>
+
+                    <a class="nw-shortcut" href="/bom-produksi">
+
+                        <span class="nw-shortcut-icon blue">
+
+                            <i class="material-icons">settings</i>
+
+                        </span>
+
+                        <div class="nw-shortcut-body">
+
+                            <div class="nw-shortcut-title">BOM Produksi</div>
+
+                            <div class="nw-shortcut-sub">Navigasi ke BOM Produksi</div>
+
+                        </div>
+
+                        <span class="nw-shortcut-arrow">›</span>
+
+                    </a>
+                @endif
+
+                {{-- Sourching Monitoring: berdasarkan tabel access --}}
+
+                @if ($canSourcingMonitoring)
+                    <a class="nw-shortcut" href="/sm">
+
+                        <span class="nw-shortcut-icon blue">
+
+                            <i class="material-icons">assignment</i>
+
+                        </span>
+
+                        <div class="nw-shortcut-body">
+
+                            <div class="nw-shortcut-title">Sourching Monitoring Issue</div>
+
+                            <div class="nw-shortcut-sub">Go to list monitoring issue</div>
+
+                        </div>
+
+                        <span class="nw-shortcut-arrow">›</span>
+
+                    </a>
+                @endif
+
+                {{-- Pengajuan Harga: berdasarkan tabel access --}}
+
+                {{-- Pengajuan Harga: berdasarkan tabel access --}}
+
+                @if ($canPengajuanHarga)
+                    <a class="nw-shortcut" href="{{ $pengajuanHargaUrl }}">
+
+                        <span class="nw-shortcut-icon blue">
+
+                            <i class="material-icons">store</i>
+
+                        </span>
+
+                        <div class="nw-shortcut-body">
+
+                            <div class="nw-shortcut-title">
+
+                                Pengajuan Harga
+
+                            </div>
+
+                            <div class="nw-shortcut-sub">
+
+                                {{ $isPengajuanManagement ? 'Go to Director Price Monitoring' : 'Go to list pengajuan harga' }}
+
+                            </div>
+
+                        </div>
+
+                        <span class="nw-shortcut-arrow">›</span>
+
+                    </a>
+                @endif
+
+                {{-- Shortcut TTD SPK: hanya untuk user dengan akses modul ttd spk --}}
+
+                @if ($showTtdSpk)
+
+                    <div class="nw-shortcut">
+
+                        <span class="nw-shortcut-icon blue"><i class="material-icons">draw</i></span>
+
+                        <div class="nw-shortcut-body">
+
+                            <div class="nw-shortcut-title">Pengajuan TTD SPK</div>
+
+                            <div class="nw-shortcut-sub">Pengajuan signature SPK</div>
+
+                            <div class="nw-signature-counters">
+
+                                @foreach (['NW', 'NWR', 'NWD', 'NWS'] as $key)
+                                    <a class="nw-counter {{ strtolower($key) }}"
+                                        href="{{ url('/produksi/inventor/signature') .
+                                            '?' .
+                                            http_build_query([
+                                                'q' => '',
+                                        
+                                                'key' => $key,
+                                        
+                                                'date_from' => '2026-11-08',
+                                            ]) }}">
+
+                                        <span>{{ $key }}</span>
+
+                                        <strong>{{ $signatureCounters[$key] ?? 0 }}</strong>
+
+                                    </a>
+                                @endforeach
+
+                            </div>
 
                         </div>
 
                     </div>
 
-                </div>
+                @endif
 
-            @endif
+                {{-- Riwayat Absen dan Ubah Password --}}
 
-            {{-- Riwayat Absen dan Ubah Password --}}
+                @if (!$isFactory)
+                    <a class="nw-shortcut" href="/riwayat-absen">
 
-            @if (!$isFactory)
-                <a class="nw-shortcut" href="/riwayat-absen">
+                        <span class="nw-shortcut-icon teal">
 
-                    <span class="nw-shortcut-icon teal">
+                            <i class="material-icons">history</i>
 
-                        <i class="material-icons">history</i>
+                        </span>
 
-                    </span>
+                        <div class="nw-shortcut-body">
 
-                    <div class="nw-shortcut-body">
+                            <div class="nw-shortcut-title">Riwayat Absen</div>
 
-                        <div class="nw-shortcut-title">Riwayat Absen</div>
+                            <div class="nw-shortcut-sub">Lihat riwayat kehadiran</div>
 
-                        <div class="nw-shortcut-sub">Lihat riwayat kehadiran</div>
+                        </div>
 
-                    </div>
+                        <span class="nw-shortcut-arrow">›</span>
 
-                    <span class="nw-shortcut-arrow">›</span>
+                    </a>
 
-                </a>
+                    <a class="nw-shortcut" href="#">
 
-                <a class="nw-shortcut" href="#">
+                        <span class="nw-shortcut-icon blue">
 
-                    <span class="nw-shortcut-icon blue">
+                            <i class="material-icons">lock_outline</i>
 
-                        <i class="material-icons">lock_outline</i>
+                        </span>
 
-                    </span>
+                        <div class="nw-shortcut-body">
 
-                    <div class="nw-shortcut-body">
+                            <div class="nw-shortcut-title">Ubah Password</div>
 
-                        <div class="nw-shortcut-title">Ubah Password</div>
+                            <div class="nw-shortcut-sub">Pengaturan keamanan akun</div>
 
-                        <div class="nw-shortcut-sub">Pengaturan keamanan akun</div>
+                        </div>
 
-                    </div>
+                        <span class="nw-shortcut-arrow">›</span>
 
-                    <span class="nw-shortcut-arrow">›</span>
-
-                </a>
-            @endif
+                    </a>
+                @endif
 
             @endif
 
@@ -1822,9 +1821,9 @@
         </section> --}}
 
         @if (!$isStanley)
-        <div class="nw-timeline-grid">
+            <div class="nw-timeline-grid">
 
-            {{-- PO Timeline dinonaktifkan sesuai permintaan. Kode asli tetap disimpan.
+                {{-- PO Timeline dinonaktifkan sesuai permintaan. Kode asli tetap disimpan.
             <section class="nw-timeline-card">
 
                 <div class="nw-timeline-head">
@@ -1859,33 +1858,33 @@
 
             --}}
 
-            <section class="nw-timeline-card">
+                {{-- <section class="nw-timeline-card">
 
-                <div class="nw-timeline-head">
+                    <div class="nw-timeline-head">
 
-                    <div>
+                        <div>
 
-                        <h3>SPK Timeline</h3>
+                            <h3>SPK Timeline</h3>
 
-                        <p>Riwayat pembuatan dan perubahan SPK</p>
+                            <p>Riwayat pembuatan dan perubahan SPK</p>
 
-                    </div><span class="nw-head-icon"><i class="material-icons">assignment</i></span>
+                        </div><span class="nw-head-icon"><i class="material-icons">assignment</i></span>
 
-                </div>
+                    </div>
 
-                <div class="nw-spk-table-scroll" id="spkTimelineContainer">
-                    <div class="nw-spk-table-empty">Memuat aktivitas SPK...</div>
-                </div>
+                    <div class="nw-spk-table-scroll" id="spkTimelineContainer">
+                        <div class="nw-spk-table-empty">Memuat aktivitas SPK...</div>
+                    </div>
 
-                <div class="nw-timeline-foot"><i class="material-icons" style="font-size:13px">unfold_more</i>Scroll
+                    <div class="nw-timeline-foot"><i class="material-icons" style="font-size:13px">unfold_more</i>Scroll
 
-                    untuk
+                        untuk
 
-                    melihat aktivitas lainnya</div>
+                        melihat aktivitas lainnya</div>
 
-            </section>
+                </section> --}}
 
-        </div>
+            </div>
         @endif
 
     </div>
@@ -2059,7 +2058,7 @@
                 .fail(function() {
                     target.html(
                         '<div class="nw-spk-table-empty">Gagal memuat aktivitas SPK. Periksa endpoint spk.time.</div>'
-                        );
+                    );
                 });
         }
 
@@ -2132,7 +2131,7 @@
         }
 
         @if (!$isStanley)
-        loadSpkTimeline();
+            loadSpkTimeline();
         @endif
 
         // timeline lama
@@ -2240,7 +2239,7 @@
         }
 
         @if (!$isStanley)
-        loadMyApproval();
+            loadMyApproval();
         @endif
     </script>
 

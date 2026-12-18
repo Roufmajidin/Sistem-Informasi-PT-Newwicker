@@ -135,7 +135,10 @@
             </div>
         </div>
 
-        <div class="d-flex gap-2">
+        <div class="d-flex gap-2 flex-wrap">
+
+            <button type="button" class="btn btn-outline-primary" data-bs-toggle="modal"
+                    data-bs-target="#kpiQuestionnaireModal">Master Questionnaire</button>
 
             <button type="button"
                     class="btn kpi-btn"
@@ -575,6 +578,8 @@
 
     </div>
 
+
+    @include('pages.kpi.questionnaires')
 
     {{-- =====================================================
          MODAL MASS ADD KPI

@@ -521,6 +521,20 @@
             text-decoration: underline
         }
 
+        #kpiPage .kpi-combined-evidence {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+        }
+
+        #kpiPage .kpi-combined-evidence .remark-btn {
+            display: inline-block;
+            width: auto;
+            flex: 0 1 auto;
+            font-size: 11px;
+            padding: 4px 7px;
+        }
+
         #kpiPage #kpiZoomTable tr[data-id] {
             scroll-margin-top: 110px
         }
@@ -823,6 +837,30 @@
                 padding: 3px 2px
             }
         }
+
+        #kpiPage #evidenceDialog .design-brief-records .sheet td {
+            white-space: normal !important;
+            overflow-wrap: anywhere;
+        }
+
+        #kpiPage #evidenceDialog .design-brief-records .design-answer-row[hidden],
+        #kpiPage #evidenceDialog .design-brief-records .design-answer-inner[hidden] {
+            display: none !important;
+        }
+
+        #kpiPage #evidenceDialog .design-answer-inner {
+            background: #f6f8fb;
+            padding: 7px 12px;
+        }
+
+        #kpiPage #evidenceDialog .design-answer-inner .sheet th:nth-child(2) {
+            width: 62%;
+        }
+
+        #kpiPage #evidenceDialog .design-answer-inner .sheet th,
+        #kpiPage #evidenceDialog .design-answer-inner .sheet td {
+            white-space: normal !important;
+        }
     </style>
     <div id="kpiPage" class="container-fluid py-3">
         <div class="kpi-top">
@@ -838,7 +876,8 @@
                     Draft</button> <?php if ($canSubmitReview): ?><?php $allMonthlyVerified = collect(['containers', 'weekly', 'major'])->every(fn($key) => !empty($monthlyData['rows'][$key]['verified'])); ?><button type="button"
                     class="btn btn-sm btn-success kpi-save-review" @disabled(!$allMonthlyVerified)
                     title="{{ $allMonthlyVerified ? 'All monthly results verified' : 'Verify all three monthly results first' }}"
-                    onclick="kpiSubmissionAction('submit', null, this)">Save Review</button><?php endif; ?></div>
+                    onclick="kpiSubmissionAction('submit', null, this)">Save Review</button><?php endif; ?>
+            </div>
         </div>
         <form id="kpiAssessmentHeader" hidden method="GET"
             class="border p-3 my-3 bg-white d-flex flex-wrap align-items-end" style="gap:20px">
@@ -909,16 +948,18 @@
                                 @php $hasKpiRows=true; @endphp
                                 @php
                                     $result = $results->get($item->id);
+                                    $isDesignBrief = ($sources[$item->id] ?? null) === 'design_brief';
                                     $auto =
-                                        $item->measurement_type === 'automatic' &&
-                                        strtolower(trim($item->name)) !==
-                                            'weekly update states issue, action, owner and deadline';
+                                        $isDesignBrief ||
+                                        ($item->measurement_type === 'automatic' &&
+                                            strtolower(trim($item->name)) !==
+                                                'weekly update states issue, action, owner and deadline');
                                     $source = $auto ? $sources[$item->id] ?? 'other' : 'manual';
                                 @endphp
                                 <tr class="{{ $loop->first ? 'kpi-group-start' : '' }}" data-id="{{ $item->id }}"
                                     data-source="{{ $source }}"
-                                    data-override="{{ !empty($result->evidence['manual_override']) ? 1 : 0 }}"
-                                    data-target="{{ $item->target > 0 ? $item->target : 4 }}"
+                                    data-override="{{ !$isDesignBrief && !empty($result->evidence['manual_override']) ? 1 : 0 }}"
+                                    data-target="{{ $source === 'mom' ? 4 : ($item->target > 0 ? $item->target : 4) }}"
                                     data-group-id="{{ $kpi->id }}" data-kpi="{{ $displayKpiName }}"
                                     data-name="{{ $item->name }}" data-required="{{ $item->required_evidence }}"
                                     data-attachments="{{ json_encode(collect($result->evidence['attachments'] ?? [])->map(fn($a) => ['id' => $a['id'], 'name' => $a['name']])->values()) }}"
@@ -930,7 +971,7 @@
                                     <td>{{ $item->required_evidence }}</td>
                                     <td>{{ $displayKpiName }}</td>
                                     <td>{{ $auto ? 'ERP' : 'Percentage' }}<small
-                                            style="display:{{ $auto ? 'block' : 'none' }};font-size:10px;line-height:1.3;color:#64748b;margin-top:2px">{{ $auto ? ['mom' => 'MOM', 'harga' => 'Pengajuan Harga Sub', 'pps' => 'Passcard', 'spk' => 'SPK', 'sm' => 'Sourcing Monitoring Issue'][$source] ?? '' : '' }}</small>
+                                            style="display:{{ $auto ? 'block' : 'none' }};font-size:10px;line-height:1.3;color:#64748b;margin-top:2px">{{ $auto ? ['mom' => 'MOM', 'harga' => 'Pengajuan Harga Sub', 'pps' => 'Passcard', 'spk' => 'SPK', 'sm' => 'Sourcing Monitoring Issue', 'design_brief' => 'Questionnaire'][$source] ?? '' : '' }}</small>
                                     </td>
                                     <td class="qty">{{ $auto ? '—' : 'Manual' }}</td>
                                     <td><button type="button"
@@ -938,11 +979,14 @@
                                     </td>
                                     <td>
                                         <div class="score-wrap"><input class="score" type="number" min="0"
-                                                max="100" step="0.01"
-                                                value="{{ $result->percentage ?? '' }}"><span class="score-unit"
+                                                max="100" step="0.01" value="{{ $result->percentage ?? '' }}"
+                                                @if ($isDesignBrief) readonly @endif><span class="score-unit"
                                                 aria-hidden="true">%</span></div><?php if ($auto): ?><small
-                                            class="erp-score-label"></small><button type="button" class="erp-reset"
-                                            style="font-size:10px;display:none">Reset to ERP</button><?php endif; ?>
+                                            class="erp-score-label" hidden></small>
+                                        @if (!$isDesignBrief)
+                                            <button type="button" class="erp-reset"
+                                                style="font-size:10px;display:none">Reset to ERP</button>
+                                        @endif<?php endif; ?>
                                     </td>
                                     <td class="remark-cell"><button type="button"
                                             class="remark-btn {{ trim((string) ($result->evidence['remark'] ?? '')) !== '' ? 'has-remark' : '' }}">{{ trim((string) ($result->evidence['remark'] ?? '')) !== '' ? 'Tap here to view remark' : 'Add a remark if needed' }}</button>
@@ -1014,16 +1058,10 @@
                                     <td><?php if ($key==='major'): ?><select class="form-control monthly-result"
                                             name="monthly_rows[{{ $key }}][result]">
                                             <option value="">Select</option>
-                                            <option value="yes" <?= ($mr[
-        'result'
-    ] ??
-        '') ===
-'yes'
-        ? 'selected'
-        : '' ?>>Yes</option>
-                                            <option value="no" <?= ($mr['result'] ?? '') === 'no'
-        ? 'selected'
-        : '' ?>>No</option>
+                                            <option value="yes"
+                                                <?= ($mr['result'] ?? '') === 'yes' ? 'selected' : '' ?>>Yes</option>
+                                            <option value="no"
+                                                <?= ($mr['result'] ?? '') === 'no' ? 'selected' : '' ?>>No</option>
                                         </select><?php else: ?><input class="form-control monthly-result"
                                             type="number" min="0" max="{{ $key === 'weekly' ? 4 : 100000 }}"
                                             step="1" name="monthly_rows[{{ $key }}][result]"
@@ -1461,6 +1499,30 @@
             }));
 
             let generation = 0;
+            @php
+                $savedErpSnapshotsForJs = [];
+                if (!$canEdit) {
+                    foreach ($results as $savedResult) {
+                        $snapshotItemId = $savedResult->kpi_item_id;
+                        if (!isset($sources[$snapshotItemId])) {
+                            continue;
+                        }
+                        $snapshot = $savedResult->source_snapshot;
+                        if (is_string($snapshot)) {
+                            $snapshot = json_decode($snapshot, true);
+                        } elseif ($snapshot instanceof \Illuminate\Support\Collection) {
+                            $snapshot = $snapshot->toArray();
+                        } elseif (is_object($snapshot)) {
+                            $snapshot = json_decode(json_encode($snapshot), true);
+                        }
+                        if (is_array($snapshot) && !empty($snapshot)) {
+                            $savedErpSnapshotsForJs[$snapshotItemId] = $snapshot;
+                        }
+                    }
+                }
+            @endphp
+            const useSavedEvidence = <?= \Illuminate\Support\Js::from(!$canEdit)->toHtml() ?>;
+            const savedErpSnapshots = {{ \Illuminate\Support\Js::from($savedErpSnapshotsForJs) }};
             const range = {
                     start_date: <?= \Illuminate\Support\Js::from($start)->toHtml() ?>,
                     end_date: <?= \Illuminate\Support\Js::from($end)->toHtml() ?>
@@ -1472,7 +1534,8 @@
                     bom: <?= \Illuminate\Support\Js::from(route('kpi.getWorkReady', ['source' => 'bom']))->toHtml() ?>,
                     pps: <?= \Illuminate\Support\Js::from(route('kpi.getWorkReady', ['source' => 'pps']))->toHtml() ?>,
                     spk: <?= \Illuminate\Support\Js::from(route('kpi.getWorkReady', ['source' => 'spk']))->toHtml() ?>,
-                    sm: <?= \Illuminate\Support\Js::from(route('kpi.getWorkReady', ['source' => 'sm']))->toHtml() ?>
+                    sm: <?= \Illuminate\Support\Js::from(route('kpi.getWorkReady', ['source' => 'sm']))->toHtml() ?>,
+                    design_brief: <?= \Illuminate\Support\Js::from(request()->url())->toHtml() ?>
                 },
                 cache = new Map();
             let active = null;
@@ -1620,25 +1683,55 @@
                     if (!groups.has(k)) groups.set(k, []);
                     groups.get(k).push(r);
                 });
-                document.getElementById('groupScores').innerHTML = [...groups].map(([gid, items]) => {
+                const tbody = document.getElementById('groupScores');
+                const entries = [...groups];
+                if (!entries.length) {
+                    tbody.innerHTML = '<tr><td colspan="6">No KPI assessment available.</td></tr>';
+                    return;
+                }
+
+                const shortName = name => {
+                    const match = String(name || '').match(/^KPI\s*(\d+)\b/i);
+                    return match ? 'KPI ' + match[1] : String(name || 'KPI');
+                };
+                const firstId = entries[0][0];
+                const names = entries.map(([, items]) => shortName(items[0].dataset.kpi)).join(', ');
+                const fullNames = entries.map(([, items]) => items[0].dataset.kpi).join(' | ');
+
+                // The overall header is the single source of truth for progress, score and colour.
+                // Do not average the per-group percentages again (group sizes may differ).
+                const overall = document.getElementById('overall');
+                const percentage = overall.textContent.trim() || '—';
+                const g = ['green', 'orange', 'red', 'grey'].includes(overall.dataset.grade) ?
+                    overall.dataset.grade : 'grey';
+                const status = g === 'grey' ?
+                    (overall.getAttribute('aria-busy') === 'true' ? 'Waiting calc…' :
+                        percentage.startsWith('ERP error') ? 'ERP error' : 'Not assessed') :
+                    g[0].toUpperCase() + g.slice(1);
+
+                // Keep the original group-level evidence IDs and dialogs, inside one summary cell.
+                const evidenceButtons = entries.map(([gid, items]) => {
                     const name = items[0].dataset.kpi;
-                    const vals = items.map(r => r.querySelector('.score').value).filter(v => v !== '' && Number(
-                        v) >= 0 && Number(v) <= 100).map(Number);
-                    const value = vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
-                    const g = grade(value === null ? '' : String(value));
+                    const label = shortName(name);
                     const remarks = groupDraft.get(gid) ?? groupSaved[gid]?.remark ?? '';
-                    const count = (groupSaved[gid]?.attachments || []).length + (groupPending.get(gid) || [])
-                        .length;
-                    return '<tr><td>' + esc(name) +
-                        '<br><button type="button" class="kpi-go-detail" data-group="' + esc(gid) +
-                        '"><i class="fa fa-arrow-right" aria-hidden="true"></i> Go to Detail Assessment</button></td><td>' +
-                        (value === null ? '—' : value.toFixed(2) + '%') + ' (' + vals.length + '/' + items
-                        .length + ')</td><td data-grade="' + g + '">' + esc(g === 'grey' ? 'Not assessed' : g[0]
-                            .toUpperCase() + g.slice(1)) +
-                        '</td><td>—</td><td>Not verified</td><td><button type="button" class="remark-btn group-evidence" data-group="' +
-                        esc(gid) + '">' + (remarks || count ? 'View remark &amp; evidence (' + count +
-                            ' files)' : 'Add remark &amp; evidence') + '</button></td></tr>';
+                    const count = (groupSaved[gid]?.attachments || []).length +
+                        (groupPending.get(gid) || []).length;
+                    const hasEvidence = Boolean(remarks || count);
+                    return '<button type="button" class="remark-btn group-evidence' +
+                        (hasEvidence ? ' has-remark' : '') + '" data-group="' + esc(gid) +
+                        '" title="' + esc(name + ' — ' + (hasEvidence ? 'View remark & evidence (' + count +
+                            ' files)' : 'Add remark & evidence')) + '">' + esc(label) + ' · ' +
+                        (hasEvidence ? 'View (' + count + ')' : 'Add remark') + '</button>';
                 }).join('');
+
+                tbody.innerHTML = '<tr class="kpi-combined-score"><td title="' + esc(fullNames) +
+                    '"><strong>' + esc(names) +
+                    '</strong><br><button type="button" class="kpi-go-detail" data-group="' +
+                    esc(firstId) +
+                    '"><i class="fa fa-arrow-right" aria-hidden="true"></i> Go to Detail Assessment</button></td>' +
+                    '<td><strong>' + esc(percentage) + '</strong></td><td data-grade="' + g + '">' + esc(status) +
+                    '</td><td>—</td><td>Not verified</td><td><div class="kpi-combined-evidence">' +
+                    evidenceButtons + '</div></td></tr>';
             }
 
             function average() {
@@ -1655,7 +1748,7 @@
                     overall.dataset.grade = 'grey';
                     overall.style.fontSize = '13px';
                     overall.setAttribute('aria-busy', 'true');
-                } else if (rows.some(r => urls[r.dataset.source] && !cache.has(r.dataset.id))) {
+                } else if (!useSavedEvidence && rows.some(r => urls[r.dataset.source] && !cache.has(r.dataset.id))) {
                     overall.textContent = 'ERP error • Retry';
                     overall.dataset.grade = 'grey';
                     overall.style.fontSize = '13px';
@@ -1673,6 +1766,7 @@
             let evidenceQueue = Promise.resolve();
 
             function load(row) {
+                if (useSavedEvidence) return Promise.resolve(applySavedEvidence(row));
                 const id = row.dataset.id;
                 if (inflight.has(id)) return inflight.get(id);
                 const btn = row.querySelector('.ev');
@@ -1695,6 +1789,7 @@
                 return task;
             }
             async function fetchEvidence(row) {
+                if (useSavedEvidence) return applySavedEvidence(row);
                 const seq = generation;
                 const source = row.dataset.source;
                 if (!urls[source]) return;
@@ -1703,6 +1798,12 @@
                     ...range,
                     target: row.dataset.target
                 }).forEach(([k, v]) => url.searchParams.set(k, v));
+                if (source === 'design_brief') {
+                    url.searchParams.set('questionnaire_evidence', 'design_brief');
+                    url.searchParams.set('item_id', row.dataset.id);
+                    if (<?= \Illuminate\Support\Js::from(!$canEdit)->toHtml() ?>) url.searchParams.set('readonly',
+                        '1');
+                }
                 const requestKey = url.toString();
                 if (!evidenceRequests.has(requestKey)) {
                     const task = fetch(url, {
@@ -1718,13 +1819,14 @@
                 const data = await evidenceRequests.get(requestKey);
                 if (seq !== generation) return null;
                 cache.set(row.dataset.id, data);
-                row.querySelector('.qty').textContent = ['cad', 'bom', 'spk', 'sm'].includes(source) ? data.actual +
-                    ' / ' + data.total : data.total;
-                if (<?= \Illuminate\Support\Js::from(
-        $canEdit,
-    )->toHtml() ?> && row.dataset.override !== '1') row.querySelector('.score').value = data.percentage ?? '';
+                row.querySelector('.qty').textContent = source === 'mom' ? data.total + ' / ' + (data.target ?? 4) :
+                    (['cad', 'bom', 'spk', 'sm'].includes(source) ? data.actual + ' / ' + data.total : data.total);
+                if (<?= \Illuminate\Support\Js::from($canEdit)->toHtml() ?> && row.dataset.override !== '1' && !(
+                        source === 'design_brief' && data.available === false)) row.querySelector('.score').value =
+                    data.percentage ?? '';
                 refreshOverride(row);
-                row.querySelector('.ev').textContent = data.total + ' records • View evidence';
+                row.querySelector('.ev').textContent = source === 'design_brief' && data.available === false ?
+                    'Questionnaire unavailable • View evidence' : data.total + ' records • View evidence';
                 average();
                 return data;
             }
@@ -1746,19 +1848,89 @@
             function render(data, source) {
                 const formula = document.getElementById('formula');
                 const f = {
-                    mom: data.total ?
-                        `Average = ${data.total_points ?? (data.rows||[]).reduce((sum,r)=>sum+Number(r.score||0),0)} / ${data.total} (no target)` :
-                        `N/A — No MOM in selected period`,
+                    mom: `MOM count / monthly target × 100% = ${data.total} / ${data.target ?? 4} × 100% (max. 100%)`,
                     harga: `Sum of submission scores / ${data.eligible}. Deadline 2 days. No update = 0%. Invalid dates excluded.`,
                     cad: `${data.actual} / ${data.total} × 100% (checklist CAD / total NWS/NWD released items).`,
                     bom: `${data.actual} / ${data.total} × 100% (checklist BOM / total NWS/NWD released items).`,
                     pps: `Average = ${data.total_points ?? 0} / ${data.total} (Passcard date; no target). Approval required.`,
-                    spk: `Weighted incoming / SPK QTY × 100%; average = ${data.total_points ?? 0} / ${data.eligible}. Deadline + 14 days. On Progress and invalid excluded.`,
-                    sm: `Jumlah score issue / ${data.total}. Open/Following dengan komentar Director = 75%, Done dengan komentar = 100%, tanpa komentar = 0%. Draft tidak dihitung.`
+                    spk: `Weighted incoming / SPK QTY × 100%, score tier (minimum 25% if any incoming). Average = ${data.total_points ?? 0} / ${data.eligible}. Deadline + ${data.tolerance_days ?? 7} days = 100%. Full SPK stops at completion date. On Progress and invalid excluded.`,
+                    sm: `Jumlah score issue / ${data.total}. Open/Following dengan komentar Director = 75%, Done dengan komentar = 100%, tanpa komentar = 0%. Draft tidak dihitung.`,
+                    design_brief: `Sum of questionnaire results / evaluated submissions = ${data.total_points ?? 0} / ${data.actual ?? 0}. Each respondent/month has equal weight.`
                 };
                 formula.hidden = false;
                 formula.textContent = 'Rumus: ' + (f[source] || '—') + ' | Score: ' + (data.percentage == null ? 'N/A' :
                     data.percentage + '%');
+                if (source === 'design_brief') {
+                    // Names and questions originate from the questionnaire database; escape all values.
+                    const rs = data.rows || [];
+                    const pct = v => v == null ? 'N/A' : Number(v).toFixed(2) + '%';
+                    const averageScore = pct(data.percentage);
+                    const evaluated = data.actual ?? rs.filter(r => r.score != null).length;
+                    const answerTable = (r) => table(['No', 'Question', 'Rating (1–5)', 'Score'],
+                        (r.answers || []).map((a, j) =>
+                            cells([j + 1, a.question, a.rating, pct(a.percentage)])
+                        ));
+                    const records = '<div class="ppic-records design-brief-records"><table class="sheet">' +
+                        '<colgroup><col style="width:6%"><col style="width:28%"><col style="width:28%"><col style="width:23%"><col style="width:15%"></colgroup>' +
+                        '<thead><tr>' + ['No', 'User', 'Submission Questionnaire', 'View Answer', 'Result']
+                        .map(h => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' +
+                        (rs.length ? rs.map((r, i) =>
+                                '<tr><td>' + (i + 1) + '</td><td>' + esc(r.user) + '</td><td>' + esc(r.submission) +
+                                '<br><small>' + esc(r.period) +
+                                '</small></td><td><button type="button" class="btn btn-sm btn-outline-primary design-answer-toggle" data-answer-index="' +
+                                i + '" aria-expanded="false" aria-controls="design-answer-' + i + '">View answer (' +
+                                esc(r.count) + ')</button></td><td data-grade="' + grade(r.score == null ? '' : r
+                                .score) + '"><b>' +
+                                esc(pct(r.score)) + '</b></td></tr>' +
+                                '<tr class="design-answer-row" id="design-answer-' + i + '" hidden><td colspan="5">' +
+                                '<div class="design-answer-inner" hidden></div></td></tr>'
+                            ).join('') : '<tr><td colspan="5">' + (data.available === false ?
+                                'Questionnaire answer table is not available.' : 'No submissions in this KPI period.') +
+                            '</td></tr>') +
+                        '</tbody><tfoot><tr><td colspan="4">Total Score (SUM): ' + esc(data.total_points ?? 0) +
+                        ' / Total Evaluated Submissions: ' + esc(evaluated) + ' = Average Score</td><td><b>' +
+                        esc(averageScore) + '</b></td></tr></tfoot></table></div>';
+
+                    erp.innerHTML =
+                        '<p><b>Source data by: KPI Questionnaire — Design brief</b><br><small>Assessment range: ' +
+                        esc(data.start_date) + ' – ' + esc(data.end_date) + (data.is_snapshot ?
+                            ' · Saved assessment snapshot' : '') +
+                        '</small></p><div class="ppic-info">' +
+                        kpiInfoTable('Scoring Information', [
+                            ['Rating 1 — Very Poor', '20%'],
+                            ['Rating 2 — Poor', '40%'],
+                            ['Rating 3 — Fair', '60%'],
+                            ['Rating 4 — Good', '80%'],
+                            ['Rating 5 — Excellent', '100%'],
+                            ['Result per submission', 'Sum of answer scores / number of answers'],
+                            ['Final KPI', 'Sum of submission results / evaluated submissions'],
+                            ['No submission', 'Not assessed']
+                        ]) + kpiInfoTable('Result Summary', [
+                            ['KPI period', String(data.period_start ?? '—').slice(0, 7) + ' – ' + String(data
+                                .period_end ?? '—').slice(0, 7)],
+                            ['Submitted questionnaires', data.total ?? 0],
+                            ['Invalid submissions excluded', data.invalid ?? 0],
+                            ['Evaluated submissions', evaluated],
+                            ['Total Score (SUM)', data.total_points ?? 0],
+                            ['Average Score', averageScore]
+                        ]) + '</div><h6 class="kpi-evidence-heading">Questionnaire Evidence Records</h6>' + records;
+                    erp.querySelectorAll('.design-answer-toggle').forEach(btn => {
+                        btn.addEventListener('click', () => {
+                            const i = Number(btn.dataset.answerIndex);
+                            const detail = document.getElementById('design-answer-' + i);
+                            if (!detail || !rs[i]) return;
+                            const opened = btn.getAttribute('aria-expanded') === 'true';
+                            const inner = detail.querySelector('.design-answer-inner');
+                            if (!opened && !inner.innerHTML) inner.innerHTML = answerTable(rs[i]);
+                            detail.hidden = opened;
+                            inner.hidden = opened;
+                            btn.setAttribute('aria-expanded', String(!opened));
+                            btn.textContent = (opened ? 'View answer' : 'Hide answer') + ' (' + rs[i]
+                                .count + ')';
+                        });
+                    });
+                    return;
+                }
                 if (source === 'sm') {
                     const td = v => '<td style="white-space:pre-wrap;overflow-wrap:anywhere">' + esc(v) + '</td>';
                     erp.innerHTML = '<div class="summary">' + [
@@ -1789,23 +1961,20 @@
                     const rs = (data.rows || []).filter(r => r.status !== 'pending').sort((a, b) => dateKey(a.received)
                             .localeCompare(dateKey(b.received)) || Number(a.id) - Number(b.id)),
                         headers = ['No', 'No SPK', 'PO', 'Supplier', 'Kategori', 'Tgl Terima', 'Deadline', 'Qty SPK',
-                            'Qty IN', 'Sisa', 'Status', 'Bobot'
+                            'Qty IN', 'Sisa', 'Last IN', 'Status', 'Bobot'
                         ];
-                    const widths = [3, 11, 8, 11, 8, 9, 9, 6, 6, 5, 16, 8];
+                    const widths = [3, 10, 7, 10, 7, 9, 9, 5, 5, 4, 10, 14, 7];
                     const td = (v, c = '') => '<td class="' + c + '" title="' + esc(v) + '">' + esc(v) + '</td>';
                     const pct = v => v == null ? 'N/A' : v + '%';
                     const avg = pct(data.percentage);
+                    const lastIn = r => {
+                        const date = r.completed_date || r.last_incoming_date || '—';
+                        const hint = r.completed_date ? 'Full incoming: ' + r.completed_date :
+                            (r.last_incoming_date ? 'Last credited incoming: ' + r.last_incoming_date +
+                                ' (not full)' : 'No credited incoming');
+                        return '<td title="' + esc(hint) + '">' + esc(date) + '</td>';
+                    };
                     formula.hidden = true;
-                    const calculation = kpiInfoTable('Calculation Information', [
-                        ['Bobot per SPK', 'Weighted Incoming QTY / SPK QTY × 100%'],
-                        ['Final KPI Formula', 'Total Bobot (SUM) / Total Evaluated SPK'],
-                        ['Total Bobot (SUM)', data.total_points ?? 0],
-                        ['Total Evaluated SPK', data.eligible],
-                        ['Calculation', (data.total_points ?? 0) + ' / ' + data.eligible + ' = ' + avg],
-                        ['Average Score', avg],
-                        ['Tolerance', 'Deadline + 14 days'],
-                        ['Excluded', 'On Progress and Invalid Date']
-                    ]);
                     const records = '<div class="ppic-records spk-records"><table class="sheet"><colgroup>' + widths
                         .map(w => '<col style="width:' + w + '%">').join('') + '</colgroup><thead><tr>' + headers.map(
                             h => '<th>' + esc(h) + '</th>').join('') + '</tr></thead><tbody>' + (rs.length ? rs.map((r,
@@ -1813,34 +1982,43 @@
                                 '"><a target="_blank" rel="noopener noreferrer" href="' + esc(r.href) + '">' + esc(r
                                     .no_spk) + '</a></td>' + [r.po, r.supplier, r.kategori, r.received, r.deadline, r
                                     .qty, r.qty_in, r.remaining
-                                ].map(v => td(v)).join('') + td(({
+                                ].map(v => td(v)).join('') + lastIn(r) + td(({
                                         completed: 'On-time',
                                         late: 'Late ' + r.late_days + ' days',
                                         pending: 'On Progress',
                                         invalid: 'Invalid'
                                     })[r.status] ?? r.status, r.status === 'completed' ? 'good' : r.status === 'late' ?
-                                    'late' : 'spk-progress') + td(pct(r.score)) + '</tr>').join('') :
-                            '<tr><td colspan="12">No SPK in selected period.</td></tr>') +
-                        '</tbody><tfoot><tr><td colspan="12">Total Bobot (SUM): ' + esc(data.total_points ?? 0) +
+                                    'late' : 'spk-progress') + '<td title="' + esc(r.raw_score == null ? pct(r.score) :
+                                    'Weighted incoming before tier: ' + pct(r.raw_score)) + '">' + esc(pct(r.score)) +
+                                '</td></tr>').join('') :
+                            '<tr><td colspan="13">No SPK in selected period.</td></tr>') +
+                        '</tbody><tfoot><tr><td colspan="13">Total Bobot (SUM): ' + esc(data.total_points ?? 0) +
                         ' / Evaluated SPK: ' + esc(data.eligible) + ' = ' + esc(avg) +
                         '</td></tr></tfoot></table></div>';
                     erp.innerHTML =
                         '<p><b>Source data by: SPK &amp; Production Timeline Incoming</b></p><div class="ppic-info">' +
                         kpiInfoTable('Scoring Information', [
-                            ['Incoming on-time', '100%'],
-                            ['Late within deadline + 14 days', '75%'],
-                            ['Late beyond tolerance', '50%'],
-                            ['Outstanding QTY', '0%'],
-                            ['On Progress before deadline', 'Excluded'],
-                            ['Bobot per SPK', 'Weighted Incoming QTY / SPK QTY × 100%']
+                            ['Incoming on-time (by deadline)', '100%'],
+                            ['Late 1–7 days (Tolerance)', '100%'],
+                            ['Late 8–14 days', '75%'],
+                            ['Late 15–21 days', '50%'],
+                            ['Late 22 days or more', '25%'],
+                            ['Outstanding QTY / No incoming', '0%'],
+                            ['On Progress / Invalid Date', 'Excluded'],
+                            ['Raw score', 'Weighted Incoming QTY / SPK QTY × 100%'],
+                            ['Bobot per SPK', '0 / 25 / 50 / 75 / 100% (min. 25% if any incoming)'],
+                            ['Late days', 'Until full incoming; otherwise today'],
+                            ['Final KPI', 'Total Bobot / Evaluated SPK']
                         ]) + kpiInfoTable('Result Summary', [
+                            ['Incoming as of', data.incoming_as_of ?? '—'],
                             ['Total SPK', data.total],
                             ['On-time', data.actual],
                             ['Late', data.late],
                             ['Invalid Date', data.invalid],
+                            ['Evaluated SPK', data.eligible],
                             ['Total Bobot (SUM)', data.total_points ?? 0],
                             ['Average Score', avg]
-                        ]) + '</div>' + calculation +
+                        ]) + '</div>' +
                         '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin:12px 0 8px"><h6 style="margin:0">SPK Evidence Records</h6><a class="btn btn-sm btn-outline-primary" href="{{ url('/spk') }}" target="_blank" rel="noopener noreferrer">Go to SPK ↗</a></div>' +
                         records;
                     return;
@@ -1922,24 +2100,28 @@
                 if (source === 'mom') {
                     erp.innerHTML =
                         '<div class="mom-top"><div class="mom-context"></div><div><p><b>Source data by: Minute of Meeting</b><br><small>' +
-                        esc(data.scope || 'MOM with Mr Ley / Stanley / Stanley Tans') + ' · No target</small></p>' +
+                        esc(data.scope || 'MOM with Mr Ley / Stanley / Stanley Tans') + ' · Monthly target: ' + esc(data
+                            .target ?? 4) + ' MOM</small></p>' +
                         kpiInfoTable('Scoring Information', [
-                            ['Attendance + Description + Notes', '100%'],
-                            ['Attendance + Description', '75%'],
-                            ['Attendance + Notes (without Description)', '50%'],
-                            ['Attendance only', '25%'],
-                            ['Not listed as attendee', 'Excluded']
+                            ['4 MOM or more', '100%'],
+                            ['3 MOM', '75%'],
+                            ['2 MOM', '50%'],
+                            ['1 MOM', '25%'],
+                            ['0 MOM', '0%'],
+                            ['Not listed as target attendee', 'Excluded']
                         ]) + kpiInfoTable('Result Summary', [
                             ['Total MOM', data.total],
-                            ['Total points', data.total_points ?? (data.rows || []).reduce((sum, r) => sum + Number(
-                                r.score || 0), 0)],
-                            ['Average score', data.percentage == null ? 'N/A' : data.percentage + '%']
+                            ['Monthly Target', data.target ?? 4],
+                            ['Calculation', data.total + ' / ' + (data.target ?? 4) + ' × 100% (max. 100%)'],
+                            ['Final score', data.percentage == null ? 'N/A' : data.percentage + '%']
                         ]) +
                         '</div></div><div class="mom-records"><h6 class="kpi-evidence-heading">MOM Evidence Records</h6>' +
-                        table(['Date', 'Subject', 'Attendees', 'Description / Uraian', 'Notes', 'Score'], data.rows.map(
-                            r => cells([r.date, r.subject, r.attendees, (r.discussion || []).map(d => d.description)
-                                .join(' | '), (r.discussion || []).map(d => d.notes).join(' | '), r.score + '%'
-                            ]))) + '</div>';
+                        table(['Date', 'Subject', 'Attendees', 'Description / Uraian', 'Notes', 'Points*'], data.rows
+                            .map(
+                                r => cells([r.date, r.subject, r.attendees, (r.discussion || []).map(d => d.description)
+                                    .join(' | '), (r.discussion || []).map(d => d.notes).join(' | '), r.score + '%'
+                                ]))) +
+                        '<small>*25 points per eligible MOM; final score is capped at 100%.</small></div>';
                     const context = document.getElementById('context');
                     erp.querySelector('.mom-context').append(context, formula);
                     return;
@@ -1995,14 +2177,115 @@
                     ]) + '</div><h6 class="kpi-evidence-heading">Submission Evidence Records</h6>' + records;
             }
 
+            function savedPercent(value) {
+                if (value == null || value === '' || !Number.isFinite(Number(value))) return '—';
+                return Number(value).toFixed(2) + '%';
+            }
+
+            function applySavedEvidence(row) {
+                const snapshot = savedErpSnapshots[row.dataset.id];
+                const data = snapshot && typeof snapshot === 'object' && !Array.isArray(snapshot) &&
+                    Object.keys(snapshot).length ? snapshot : null;
+                const btn = row.querySelector('.ev');
+                const qty = row.querySelector('.qty');
+                if (data) {
+                    cache.set(row.dataset.id, data);
+                    const source = row.dataset.source;
+                    qty.textContent = data.total == null ? '—' : source === 'mom' ?
+                        data.total + ' / ' + (data.target ?? 4) :
+                        ['cad', 'bom', 'spk', 'sm'].includes(source) && data.actual != null ?
+                        data.actual + ' / ' + data.total : data.total;
+                    btn.textContent = data.total == null ? 'View saved evidence' : data.total +
+                        ' records • View saved evidence';
+                } else {
+                    // A legacy assessment without an ERP snapshot can still have a valid saved score.
+                    // Never request current ERP data to represent historical evidence.
+                    qty.textContent = '—';
+                    btn.textContent = 'No saved ERP evidence';
+                }
+                refreshOverride(row);
+                return data;
+            }
+
+            function renderLegacySnapshot(data) {
+                const ctx = document.getElementById('context');
+                const formula = document.getElementById('formula');
+                erp.before(ctx, formula);
+                const rs = Array.isArray(data.rows) ? data.rows : (Array.isArray(data.data) ? data.data : []);
+                const format = value => value != null && typeof value === 'object' ? JSON.stringify(value) : value;
+                const labels = [...new Set(rs.flatMap(r => r && typeof r === 'object' ? Object.keys(r) : []))];
+                const summary = [
+                    ['ERP snapshot result', savedPercent(data.percentage)],
+                    ['Total records', data.total ?? rs.length],
+                    ['Historical scoring', 'Original saved data; not recalculated']
+                ];
+                if (data.target != null) summary.push(['Saved target', data.target]);
+                if (data.tolerance_days != null) summary.push(['Saved tolerance (days)', data.tolerance_days]);
+                erp.innerHTML = kpiInfoTable('Saved ERP Evidence', summary) +
+                    '<h6 class="kpi-evidence-heading">Saved evidence records</h6>' +
+                    (labels.length ? table(['No', ...labels.map(k => k.replace(/_/g, ' '))],
+                            rs.map((r, i) => cells([i + 1, ...labels.map(k => format(r?.[k]))]))) :
+                        '<p>No record detail is stored in this snapshot.</p>');
+            }
+
+            function renderSavedEvidence(data, source, row) {
+                const formula = document.getElementById('formula');
+                const saved = row.querySelector('.score').value;
+                const manualOverride = row.dataset.override === '1';
+                if (!data) {
+                    formula.hidden = false;
+                    formula.textContent = 'Saved KPI result: ' + savedPercent(saved);
+                    erp.textContent =
+                        'No ERP evidence snapshot was saved for this assessment. The saved KPI result has not been changed.';
+                    return;
+                }
+
+                // Older rule versions may not match the current explanatory tables.
+                const historicalMom = source === 'mom' && (
+                    data.total == null || data.target == null || Number(data.target) !== 4 ||
+                    (data.percentage != null && Math.abs(Number(data.percentage) -
+                        Math.min(100, Number(data.total) / Number(data.target) * 100)) > 0.011)
+                );
+                const historicalSpk = source === 'spk' && Number(data.tolerance_days) !== 7;
+                try {
+                    if (historicalMom || historicalSpk || !Array.isArray(data.rows)) renderLegacySnapshot(data);
+                    else render({
+                        ...data,
+                        is_snapshot: true
+                    }, source);
+                } catch (e) {
+                    renderLegacySnapshot(data);
+                }
+
+                // Always identify the persisted final score; manual overrides and legacy
+                // differences are not silently rewritten to match the raw ERP score.
+                const savedText = savedPercent(saved);
+                const erpText = savedPercent(data.percentage);
+                const differs = savedText !== erpText;
+                const note = document.createElement('div');
+                note.className = 'border p-2 mb-2';
+                note.textContent = 'Saved assessment snapshot • Final KPI: ' + savedText +
+                    (manualOverride ? ' (manual override)' : '') +
+                    (differs ? ' • Original ERP snapshot: ' + erpText :
+                        ' • No live ERP recalculation');
+                erp.prepend(note);
+                formula.hidden = false;
+                formula.textContent = 'Saved KPI: ' + savedText +
+                    (differs ? ' | Original ERP snapshot: ' + erpText : ' | Saved ERP evidence');
+            }
+
             function refreshOverride(row) {
                 const label = row.querySelector('.erp-score-label'),
                     reset = row.querySelector('.erp-reset');
                 if (!label) return;
-                const data = cache.get(row.dataset.id);
-                label.textContent = (row.dataset.override === '1' ? 'Manual • ' : '') + 'ERP: ' + (data?.percentage ==
-                    null ? '—' : data.percentage + '%');
-                reset.style.display = row.dataset.override === '1' ? 'inline-block' : 'none';
+                const isManual = row.dataset.override === '1';
+
+                // The score input is the only percentage shown in the assessment table.
+                // A different raw ERP value is available in View Evidence, never under the input.
+                label.textContent = isManual ? 'Manual override' : '';
+                label.hidden = !isManual;
+                label.style.display = isManual ? 'block' : 'none';
+                if (reset) reset.style.display = !useSavedEvidence && isManual ? 'inline-block' : 'none';
             }
             rows.forEach(row => {
                 refreshOverride(row);
@@ -2020,7 +2303,9 @@
                     }
                     average();
                 });
-                if (urls[row.dataset.source]) load(row).catch(() => {
+                if (useSavedEvidence && row.dataset.source !== 'manual') {
+                    applySavedEvidence(row);
+                } else if (urls[row.dataset.source]) load(row).catch(() => {
                     row.querySelector('.ev').textContent = 'ERP error • Retry';
                     average();
                 });
@@ -2036,7 +2321,7 @@
                     document.getElementById('context').innerHTML = '<p><b>' + esc(row.dataset.kpi) +
                         '</b><br>' + esc(row.dataset.name) +
                         '</p><p class="border p-2">Required evidence: ' + esc(row.dataset
-                        .required) + '</p>';
+                            .required) + '</p>';
                     manual.hidden = source !== 'manual';
                     erp.hidden = source === 'manual';
                     desc.value = row.dataset.evidence;
@@ -2049,13 +2334,27 @@
                             'Penilaian manual: isi evidence dan percentage 0–100 berdasarkan evaluasi.';
                         return;
                     }
+                    if (useSavedEvidence) {
+                        renderSavedEvidence(cache.get(row.dataset.id) ?? null, source, row);
+                        return;
+                    }
                     if (!urls[source]) {
                         erp.textContent = 'ERP source belum diintegrasikan.';
                         return;
                     }
                     try {
                         const data = cache.get(row.dataset.id) ?? await load(row);
-                        if (data && active === row && dialog.open) render(data, source);
+                        if (data && active === row && dialog.open) {
+                            render(data, source);
+                            if (row.dataset.override === '1') {
+                                const notice = document.createElement('div');
+                                notice.className = 'border p-2 mb-2';
+                                notice.textContent = 'Manual override • Final KPI: ' +
+                                    savedPercent(row.querySelector('.score').value) +
+                                    ' • ERP reference: ' + savedPercent(data.percentage);
+                                erp.prepend(notice);
+                            }
+                        }
                     } catch (e) {
                         if (active === row && dialog.open) erp.textContent = e.message;
                     }
@@ -2222,7 +2521,7 @@
                 if (active) {
                     active.dataset.evidence = desc.value;
                     active.querySelector('.ev').textContent = desc.value.trim() ? 'View Evidence' :
-                    'Empty Evidence';
+                        'Empty Evidence';
                 }
                 dialog.close();
             };
@@ -2355,16 +2654,15 @@
                             f));
                         gi++;
                     });
-                    const res = await fetch(<?= \Illuminate\Support\Js::from(
-        route('kpi.saveDraft', $employee->id),
-    )->toHtml() ?>, {
-                        method: 'POST',
-                        headers: {
-                            Accept: 'application/json',
-                            'X-CSRF-TOKEN': <?= \Illuminate\Support\Js::from(csrf_token())->toHtml() ?>
-                        },
-                        body: form
-                    });
+                    const res = await fetch(
+                        <?= \Illuminate\Support\Js::from(route('kpi.saveDraft', $employee->id))->toHtml() ?>, {
+                            method: 'POST',
+                            headers: {
+                                Accept: 'application/json',
+                                'X-CSRF-TOKEN': <?= \Illuminate\Support\Js::from(csrf_token())->toHtml() ?>
+                            },
+                            body: form
+                        });
                     const data = await res.json();
                     if (!res.ok) throw Error(data.message || 'Save failed');
                     notice.textContent = 'Draft tersimpan.';
@@ -2402,16 +2700,15 @@
                     f.append('submission_action', action);
                     if (role) f.append('role', role);
                     f.append('comment', comment);
-                    const res = await fetch(<?= \Illuminate\Support\Js::from(
-        route('kpi.saveDraft', $employee->id),
-    )->toHtml() ?>, {
-                        method: 'POST',
-                        headers: {
-                            Accept: 'application/json',
-                            'X-CSRF-TOKEN': <?= \Illuminate\Support\Js::from(csrf_token())->toHtml() ?>
-                        },
-                        body: f
-                    });
+                    const res = await fetch(
+                        <?= \Illuminate\Support\Js::from(route('kpi.saveDraft', $employee->id))->toHtml() ?>, {
+                            method: 'POST',
+                            headers: {
+                                Accept: 'application/json',
+                                'X-CSRF-TOKEN': <?= \Illuminate\Support\Js::from(csrf_token())->toHtml() ?>
+                            },
+                            body: f
+                        });
                     const data = await res.json();
                     if (!res.ok) throw Error(data.message || 'Failed');
                     leaving = true;
@@ -2429,9 +2726,9 @@
             const canEditMonthly = <?= \Illuminate\Support\Js::from($canEditMonthly)->toHtml() ?>;
             if (!<?= \Illuminate\Support\Js::from($canEdit)->toHtml() ?>) {
                 document.querySelectorAll('#kpiPage .score,#kpiPage .erp-reset,#kpiPage input[type=file]').forEach(
-                el => {
-                    if (!el.closest('#monthlyForm')) el.disabled = true;
-                });
+                    el => {
+                        if (!el.closest('#monthlyForm')) el.disabled = true;
+                    });
             }
             const canEditReview = <?= \Illuminate\Support\Js::from($canEditReview)->toHtml() ?>;
             const reviewButton = document.getElementById('saveMonthlyReview');
@@ -2451,11 +2748,11 @@
             page.addEventListener('input', e => {
                 if (e.target.matches(
                         '.score,#monthlyForm input,#monthlyForm textarea,#monthlyForm select,[form="monthlyForm"]'
-                        )) dirty = true;
+                    )) dirty = true;
             });
             page.addEventListener('click', e => {
                 if (e.target.closest('#applyEvidence,#applyRemark,#applyGroupEvidence,.erp-reset')) dirty =
-                true;
+                    true;
             });
             window.addEventListener('beforeunload', e => {
                 if ((dirty || monthlyDirty) && !leaving) {
