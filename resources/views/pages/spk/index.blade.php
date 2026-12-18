@@ -303,6 +303,7 @@
             if (spkLoadingRubik && document.readyState === 'loading') {
                 start();
                 let initialReleased = false;
+
                 function releaseInitial() {
                     if (initialReleased) return;
                     initialReleased = true;
@@ -312,7 +313,9 @@
                 const initialFallback = setTimeout(releaseInitial, 4000);
                 document.addEventListener('DOMContentLoaded', function() {
                     setTimeout(releaseInitial, 0);
-                }, { once: true });
+                }, {
+                    once: true
+                });
             }
             return async function(...args) {
                 if (!spkLoadingRubik) return window.fetch(...args);
@@ -336,8 +339,8 @@
 
     <style>
         /* =========================================================
-                       DOWNLOAD EXCEL - PREMIUM UI
-                       ========================================================= */
+                           DOWNLOAD EXCEL - PREMIUM UI
+                           ========================================================= */
 
         .btn-download-excel {
             position: relative;
@@ -451,10 +454,10 @@
 
         <
         /* =========================================================
-                                   SPK EXPORT / SCREENSHOT / COPY - A4 LANDSCAPE
-                                   PREMIUM CLEAN DOCUMENT UI
-                                   KHUSUS OUTPUT SCREENSHOT / COPY
-                                   ========================================================= */
+                                       SPK EXPORT / SCREENSHOT / COPY - A4 LANDSCAPE
+                                       PREMIUM CLEAN DOCUMENT UI
+                                       KHUSUS OUTPUT SCREENSHOT / COPY
+                                       ========================================================= */
 
         .bahan-keterangan-spinner {
             width: 16px;
@@ -473,8 +476,8 @@
         }
 
         /* =========================================================
-                               ROOT CANVAS
-                               ========================================================= */
+                                   ROOT CANVAS
+                                   ========================================================= */
 
         .spk-excel-image {
             width: 1123px !important;
@@ -506,8 +509,8 @@
         }
 
         /* =========================================================
-                               HEADER
-                               ========================================================= */
+                                   HEADER
+                                   ========================================================= */
 
         .spk-excel-top {
             width: 100% !important;
@@ -579,8 +582,8 @@
         }
 
         /* =========================================================
-                               INFO SPK
-                               ========================================================= */
+                                   INFO SPK
+                                   ========================================================= */
 
         .spk-excel-info {
             width: 100% !important;
@@ -649,8 +652,8 @@
         }
 
         /* =========================================================
-                               ITEM AREA
-                               ========================================================= */
+                                   ITEM AREA
+                                   ========================================================= */
 
         .spk-excel-item-area {
             width: 100% !important;
@@ -663,8 +666,8 @@
         }
 
         /* =========================================================
-                               ITEM TABLE
-                               ========================================================= */
+                                   ITEM TABLE
+                                   ========================================================= */
 
         .spk-excel-items {
             width: 100% !important;
@@ -795,8 +798,8 @@
         }
 
         /* =========================================================
-                               TEXT
-                               ========================================================= */
+                                   TEXT
+                                   ========================================================= */
 
         .excel-code-text {
             width: 100% !important;
@@ -860,8 +863,8 @@
         }
 
         /* =========================================================
-                               IMAGE
-                               ========================================================= */
+                                   IMAGE
+                                   ========================================================= */
 
         .excel-image-cell {
             width: 100% !important;
@@ -904,8 +907,8 @@
         }
 
         /* =========================================================
-                               EXTRA ROW
-                               ========================================================= */
+                                   EXTRA ROW
+                                   ========================================================= */
 
         .spk-excel-item-row td {
             height: 62px !important;
@@ -916,8 +919,8 @@
         }
 
         /* =========================================================
-                               SPACER
-                               ========================================================= */
+                                   SPACER
+                                   ========================================================= */
 
         .spk-excel-spacer td {
             padding: 0 !important;
@@ -932,8 +935,8 @@
         }
 
         /* =========================================================
-                               GRAND TOTAL
-                               ========================================================= */
+                                   GRAND TOTAL
+                                   ========================================================= */
 
         .ex-grand-total td {
             height: 23px !important;
@@ -971,8 +974,8 @@
         }
 
         /* =========================================================
-                               BOTTOM AREA
-                               ========================================================= */
+                                   BOTTOM AREA
+                                   ========================================================= */
 
         .spk-excel-bottom {
             width: 100% !important;
@@ -992,8 +995,8 @@
         }
 
         /* =========================================================
-                               TERMS
-                               ========================================================= */
+                                   TERMS
+                                   ========================================================= */
 
         .spk-excel-terms {
             padding: 2px 10px 0 2px !important;
@@ -1020,8 +1023,8 @@
         }
 
         /* =========================================================
-                               PAYMENT
-                               ========================================================= */
+                                   PAYMENT
+                                   ========================================================= */
 
         .spk-excel-payment {
             padding-left: 0 !important;
@@ -1099,8 +1102,8 @@
         }
 
         /* =========================================================
-                               SIGNATURE
-                               ========================================================= */
+                                   SIGNATURE
+                                   ========================================================= */
 
         .spk-excel-signature {
             width: 100% !important;
@@ -1178,9 +1181,166 @@
             font-size: 7px !important;
         }
 
+        /* Export-only typography: Salin / Screenshot JPEG */
+        .spk-excel-image {
+            font-size: 11px !important;
+            line-height: 1.3 !important;
+        }
+
+        .spk-excel-image .spk-excel-top {
+            height: auto !important;
+            min-height: 82px !important;
+            padding-bottom: 5px !important;
+        }
+
+        .spk-excel-image .spk-excel-company {
+            font-size: 10px !important;
+            color: #334155 !important;
+        }
+
+        .spk-excel-image .spk-excel-company strong {
+            font-size: 16px !important;
+        }
+
+        .spk-excel-image .spk-excel-info {
+            height: auto !important;
+            margin: 7px 0 !important;
+        }
+
+        .spk-excel-image .spk-excel-info col.label-col {
+            width: 125px !important;
+        }
+
+        .spk-excel-image .spk-excel-info td {
+            height: 23px !important;
+            padding: 4px 9px !important;
+            font-size: 12px !important;
+            line-height: 1.3 !important;
+            font-weight: 700 !important;
+            color: #172033 !important;
+        }
+
+        .spk-excel-image .spk-excel-info td.label {
+            display: table-cell !important;
+            background: #e2e8f0 !important;
+            color: #26374d !important;
+            text-align: left !important;
+            border-radius: 0 !important;
+            font-size: 11px !important;
+        }
+
+        .spk-excel-image .spk-excel-info td.po {
+            background: #26374d !important;
+            color: #fff !important;
+            font-size: 12px !important;
+            white-space: normal !important;
+            overflow-wrap: anywhere !important;
+        }
+
+        .spk-excel-image .spk-excel-items {
+            font-size: 11px !important;
+        }
+
+        .spk-excel-image .spk-excel-items thead th {
+            height: 24px !important;
+            font-size: 11px !important;
+            white-space: normal !important;
+        }
+
+        .spk-excel-image .spk-excel-items thead tr:nth-child(2) th {
+            height: 20px !important;
+            font-size: 10px !important;
+        }
+
+        .spk-excel-image .spk-excel-items tbody td {
+            font-size: 11px !important;
+            color: #172033 !important;
+            line-height: 1.3 !important;
+        }
+
+        .spk-excel-image .excel-code-text,
+        .spk-excel-image .excel-name-text {
+            font-size: 11px !important;
+            font-weight: 700 !important;
+            overflow-wrap: anywhere !important;
+        }
+
+        .spk-excel-image .excel-material-text,
+        .spk-excel-image .excel-note-text {
+            font-size: 11px !important;
+            color: #334155 !important;
+        }
+
+        .spk-excel-image .excel-name-text,
+        .spk-excel-image .excel-material-text,
+        .spk-excel-image .excel-note-text {
+            max-height: none !important;
+            overflow: visible !important;
+        }
+
+        .spk-excel-image .spk-excel-items tbody td.excel-money,
+        .spk-excel-image .spk-excel-items tbody td.excel-number {
+            white-space: normal !important;
+            overflow-wrap: anywhere !important;
+            font-weight: 600 !important;
+        }
+
+        .spk-excel-image .ex-grand-total-label {
+            font-size: 11px !important;
+        }
+
+        .spk-excel-image .ex-grand-total .excel-money {
+            font-size: 13px !important;
+            white-space: normal !important;
+            overflow-wrap: anywhere !important;
+        }
+
+        .spk-excel-image .spk-excel-bottom {
+            grid-template-columns: minmax(0, 58fr) minmax(0, 42fr) !important;
+        }
+
+        .spk-excel-image .spk-excel-terms {
+            font-size: 12px !important;
+            color: #334155 !important;
+        }
+
+        .spk-excel-image .spk-excel-payment table {
+            font-size: 11px !important;
+        }
+
+        .spk-excel-image .spk-excel-payment th,
+        .spk-excel-image .spk-excel-payment td {
+            height: 23px !important;
+            font-size: 11px !important;
+            white-space: normal !important;
+            overflow-wrap: anywhere !important;
+            line-height: 1.25 !important;
+        }
+
+        .spk-excel-image .spk-excel-bahan table,
+        .spk-excel-image .spk-excel-bahan th,
+        .spk-excel-image .spk-excel-bahan td {
+            font-size: 11px !important;
+        }
+
+        .spk-excel-image .spk-excel-signature {
+            height: auto !important;
+            min-height: 96px !important;
+        }
+
+        .spk-excel-image .spk-excel-signature td,
+        .spk-excel-image .spk-excel-signature .ex-sign-title,
+        .spk-excel-image .spk-excel-signature .ex-sign-name,
+        .spk-excel-image .spk-excel-signature .ex-sign-role,
+        .spk-excel-image .spk-excel-signature .ex-sign-date,
+        .spk-excel-image .ex-sign-image div {
+            font-size: 10px !important;
+            line-height: 1.3 !important;
+        }
+
         /* =========================================================
-                                   PUSHER REALTIME MOUSE CURSOR
-                                   ========================================================= */
+                                       PUSHER REALTIME MOUSE CURSOR
+                                       ========================================================= */
         .spk-search-input:empty::before {
             content: attr(data-placeholder);
             color: #94a3b8;
@@ -1251,8 +1411,8 @@
         }
 
         /* =========================================================
-                                                   SPK PRODUKSI - CLEAN MODERN LAYOUT (Matching preview.html)
-                                                   ========================================================= */
+                                                       SPK PRODUKSI - CLEAN MODERN LAYOUT (Matching preview.html)
+                                                       ========================================================= */
         :root {
             --spk-navy: #50b95a;
             --spk-blue: #6f7174;
@@ -1280,8 +1440,8 @@
         }
 
         /* =========================================================
-                                   FLOATING SPK ACTION
-                                   ========================================================= */
+                                       FLOATING SPK ACTION
+                                       ========================================================= */
 
         .spk-floating-actions {
             position: fixed;
@@ -1315,8 +1475,8 @@
 
 
         /* =========================================================
-                                   HEADER / DRAG HANDLE
-                                   ========================================================= */
+                                       HEADER / DRAG HANDLE
+                                       ========================================================= */
 
         .spk-floating-header {
 
@@ -1384,8 +1544,8 @@
 
 
         /* =========================================================
-                                   BODY
-                                   ========================================================= */
+                                       BODY
+                                       ========================================================= */
 
         .spk-floating-body {
 
@@ -1401,8 +1561,8 @@
 
 
         /* =========================================================
-                                   BUTTON
-                                   ========================================================= */
+                                       BUTTON
+                                       ========================================================= */
 
         .spk-floating-btn {
 
@@ -1493,8 +1653,8 @@
 
 
         /* =========================================================
-                                   SIGNATURE
-                                   ========================================================= */
+                                       SIGNATURE
+                                       ========================================================= */
 
         .spk-btn-signature {
 
@@ -1526,8 +1686,8 @@
 
 
         /* =========================================================
-                                   SAVE
-                                   ========================================================= */
+                                       SAVE
+                                       ========================================================= */
 
         .spk-btn-save {
 
@@ -1559,8 +1719,8 @@
 
 
         /* =========================================================
-                                   CLOSE
-                                   ========================================================= */
+                                       CLOSE
+                                       ========================================================= */
 
         .spk-btn-close {
 
@@ -1592,8 +1752,8 @@
 
 
         /* =========================================================
-                                   DRAGGING
-                                   ========================================================= */
+                                       DRAGGING
+                                       ========================================================= */
 
         .spk-floating-actions.is-dragging {
 
@@ -1619,8 +1779,8 @@
 
 
         /* =========================================================
-                                   MOBILE
-                                   ========================================================= */
+                                       MOBILE
+                                       ========================================================= */
 
         @media (max-width: 767px) {
 
@@ -1852,8 +2012,8 @@
         }
 
         /* =========================================================
-                                   SUPPLIER SEARCH LOADING
-                                   ========================================================= */
+                                       SUPPLIER SEARCH LOADING
+                                       ========================================================= */
 
         .supplier-loading {
             display: flex;
@@ -2507,8 +2667,8 @@
         }
 
         /* =========================================================
-                                           JUMP TO SIGNATURE HIGHLIGHT
-                                           ========================================================= */
+                                               JUMP TO SIGNATURE HIGHLIGHT
+                                               ========================================================= */
         .spk-signature-card.spk-jump-highlight {
             animation: spkSignatureFlash 1.4s ease;
         }
@@ -2604,9 +2764,9 @@
 
 
         /* =========================================================
-                                       PUSHER LIVE MESSAGE / COLLABORATION
-                                       Ctrl + Shift + Z
-                                       ========================================================= */
+                                           PUSHER LIVE MESSAGE / COLLABORATION
+                                           Ctrl + Shift + Z
+                                           ========================================================= */
         .spk-live-message-modal {
             position: fixed;
             inset: 0;
@@ -2828,9 +2988,9 @@
     <div id="spkRemoteCursors"></div>
 
     <!-- =========================================================
-                                     PUSHER LIVE MESSAGE MODAL
-                                     Hanya aktif pada SPK yang sedang dibuka.
-                                     ========================================================= -->
+                                         PUSHER LIVE MESSAGE MODAL
+                                         Hanya aktif pada SPK yang sedang dibuka.
+                                         ========================================================= -->
     <div id="spkLiveMessageModal" class="spk-live-message-modal" aria-hidden="true">
         <div class="spk-live-message-card" role="dialog" aria-modal="true" aria-labelledby="spkLiveMessageTitle">
             <div class="spk-live-message-head">
@@ -2866,16 +3026,19 @@
     <div class="box">
         <!-- TOP TOOLBAR -->
         <header class="box-header mt-4">
+           @section('btn')
             <div style="display:flex; align-items:center; gap:8px;">
-                <h3>SPK PRODUKSI</h3>
+                <h3>SPK PRODUKSI/SAMPLES</h3>
                 @if ($spk['mode'] === 'edit')
                     <span class="mode-badge edit">EDIT MODE</span>
                 @else
                     <span class="mode-badge create">CREATE MODE</span>
                 @endif
             </div>
+           
+           @endsection
 
-            <div class="toolbar-actions">
+            <div class="toolbar-actions mt-2">
                 <select name="spk_type" id="spk_type" class="form-control-sm">
                     <option value="">-- Pilih Jenis --</option>
                     @foreach ($jenisSuppliers as $jenis)
@@ -3581,7 +3744,8 @@
                                                 @if ($sign->checked_at && trim((string) ($sign->checked_remark ?? '')) !== '')
                                                     <div
                                                         style="margin:4px auto 0;width:0;min-width:100%;box-sizing:border-box;font-size:10px;line-height:1.4;color:#475569;white-space:pre-line;overflow-wrap:anywhere;word-break:break-word;text-align:center;">
-                                                        <b>Catatan:</b> {{ $sign->checked_remark }}</div>
+                                                        <b>Catatan:</b> {{ $sign->checked_remark }}
+                                                    </div>
                                                 @endif
                                             </div>
                                             <div>
@@ -3592,7 +3756,8 @@
                                                 @if ($sign->checked_at_2 && trim((string) ($sign->checked_2_remark ?? '')) !== '')
                                                     <div
                                                         style="margin:4px auto 0;width:0;min-width:100%;box-sizing:border-box;font-size:10px;line-height:1.4;color:#475569;white-space:pre-line;overflow-wrap:anywhere;word-break:break-word;text-align:center;">
-                                                        <b>Catatan:</b> {{ $sign->checked_2_remark }}</div>
+                                                        <b>Catatan:</b> {{ $sign->checked_2_remark }}
+                                                    </div>
                                                 @endif
                                             </div>
                                         </div>
@@ -3603,12 +3768,13 @@
                                         <small
                                             style="color:#64748b;">{{ $sign->approved_at
                                                 ? $sign->approved_at->format('d/m/Y
-                                                                                                                                                                                                                                                                                                                                                                                        H:i')
+                                                                                                                                                                                                                                                                                                                                                                                                                                    H:i')
                                                 : 'Pending' }}</small>
                                         @if ($sign->approved_at && trim((string) ($sign->approved_remark ?? '')) !== '')
                                             <div
                                                 style="margin:4px auto 0;width:0;min-width:100%;box-sizing:border-box;font-size:10px;line-height:1.4;color:#475569;white-space:pre-line;overflow-wrap:anywhere;word-break:break-word;text-align:center;">
-                                                <b>Catatan:</b> {{ $sign->approved_remark }}</div>
+                                                <b>Catatan:</b> {{ $sign->approved_remark }}
+                                            </div>
                                         @endif
                                     </td>
                                     <td>
@@ -3637,8 +3803,8 @@
         </div>
     </div>
     <!-- =========================================================
-                         FLOATING ACTION PANEL
-                         ========================================================= -->
+                             FLOATING ACTION PANEL
+                             ========================================================= -->
     <div id="spkFloatingActions" class="spk-floating-actions">
 
         <div class="spk-floating-header" id="spkFloatingDrag">
@@ -6305,11 +6471,11 @@
         ${(item.images && item.images.length)
                     ? item.images.map(function (img) {
                         return `
-                                            <img
-                                                src="${escapeHtml(img)}"
-                                                class="preview-img"
-                                                onerror="this.style.display='none'">
-                                        `;
+                                                <img
+                                                    src="${escapeHtml(img)}"
+                                                    class="preview-img"
+                                                    onerror="this.style.display='none'">
+                                            `;
                     }).join('')
                     : (
                         item.photo
@@ -7005,7 +7171,8 @@
                 .reduce((sum, row) => sum + (Number(row.dataset.allocatedAmount) || 0), 0);
             let bahanBersih = Math.max(0, totalBahan - totalReturnBahan);
             let grandTotalSetelahPpn = grandTotal + totalPpn;
-            let sisaPelunasan = grandTotalSetelahPpn - totalDp - bahanBersih - totalKasbon - totalPelunasan - totalAngsuran - totalAllocatedFinance;
+            let sisaPelunasan = grandTotalSetelahPpn - totalDp - bahanBersih - totalKasbon - totalPelunasan -
+                totalAngsuran - totalAllocatedFinance;
 
             let summary = `
                 <div style="display:flex; justify-content:space-between; margin-bottom:4px;">
@@ -7049,9 +7216,10 @@
             }
             const isLunas = grandTotalSetelahPpn > 0 && Math.abs(sisaPelunasan) < 0.01;
             if (isLunas) {
-                summary += `<div style="margin-top:8px; padding:6px 10px; border-radius:4px; background:#f0fdf4; border:1px solid #bbf7d0; display:flex; justify-content:space-between; align-items:center; color:#15803d; font-weight:700;"><span>\u2713 LUNAS</span><span>Rp 0</span></div>`;
+                summary +=
+                    `<div style="margin-top:8px; padding:6px 10px; border-radius:4px; background:#f0fdf4; border:1px solid #bbf7d0; display:flex; justify-content:space-between; align-items:center; color:#15803d; font-weight:700;"><span>\u2713 LUNAS</span><span>Rp 0</span></div>`;
             } else {
-            summary += `
+                summary += `
                 <div style="margin-top:8px; padding:6px 10px; border-radius:4px; background:#fff0f0; border:1px solid #fecaca; display:flex; justify-content:space-between; align-items:center;">
                     <span style="font-weight:700; color:#dc2626; font-size:11px;">⚠ Sisa Pelunasan :</span>
                     <span style="font-weight:700; color:#dc2626; font-size:12px;">Rp ${formatRupiah(sisaPelunasan)}</span>
@@ -7402,7 +7570,7 @@
         </th>
     `;
             });
-            data.items.forEach(item => {
+            data.items.forEach((item, itemIndex) => {
                 item.rows.forEach((detail, index) => {
                     let customCols = '';
                     data.headers.forEach(h => {
@@ -7416,35 +7584,36 @@
             <tr>
                 ${index === 0
                         ? `
-                                        <td rowspan="${item.rows.length}">
-                                            ${item.kode}
-                                        </td>
-                                        `
+                                            <td class="spk-print-number" rowspan="${item.rows.length}">${itemIndex + 1}</td>
+                                            <td rowspan="${item.rows.length}">
+                                                ${item.kode}
+                                            </td>
+                                            `
                         : ''
                     }
                 ${index === 0
                         ? `
-                                        <td rowspan="${item.rows.length}">
-                                            ${item.images.length
-                                                ? `<img src="${item.images[0]}" style="max-width:90px">`
-                                                : ''
-                                            }
-                                        </td>
-                                        `
+                                            <td rowspan="${item.rows.length}">
+                                                ${item.images.length
+                                                    ? `<img src="${item.images[0]}" style="max-width:90px">`
+                                                    : ''
+                                                }
+                                            </td>
+                                            `
                         : ''
                     }
                 ${index === 0
                         ? `
-                                        <td rowspan="${item.rows.length}">
-                                            ${item.nama}
-                                        </td>
-                                        `
+                                            <td rowspan="${item.rows.length}">
+                                                ${item.nama}
+                                            </td>
+                                            `
                         : ''
                     }
                 ${customCols}
-                <td>${detail.p}</td>
-                <td>${detail.l}</td>
-                <td>${detail.t}</td>
+                <td class="spk-print-dimension">${detail.p}</td>
+                <td class="spk-print-dimension">${detail.l}</td>
+                <td class="spk-print-dimension">${detail.t}</td>
                 <td style="white-space:pre-line">
                     ${detail.material}
                 </td>
@@ -7455,10 +7624,10 @@
                 <td>${detail.total}</td>
                 ${index === 0
                         ? `
-                                        <td rowspan="${item.rows.length}">
-                                            ${item.catatan}
-                                        </td>
-                                        `
+                                            <td rowspan="${item.rows.length}">
+                                                ${item.catatan}
+                                            </td>
+                                            `
                         : ''
                     }
             </tr>
@@ -7476,13 +7645,19 @@
         </tr>
         `;
             });
+            const printedDate = new Date().toLocaleDateString('en-GB', {
+                timeZone: 'Asia/Jakarta'
+            });
             const html = `
     <html>
     <head>
-        <title>Preview SPK</title>
+        <title> </title>
         <style>
-            @page { size: landscape; margin: 10mm; }
-            *{ box-sizing:border-box; }
+            @@page { size: A4 landscape; margin: 10mm 10mm 15mm;
+                @@top-center { content: " "; }
+                @@bottom-center { content: "Printed on ${printedDate} | newwicker.id"; font: 9px Arial, sans-serif; color: #111; }
+            }
+            *{ box-sizing:border-box; -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
             body{
                 font-family:Arial, sans-serif;
                 padding:0;
@@ -7500,12 +7675,14 @@
                 vertical-align:middle;
             }
             th{
-                background:#2f437f;
-                color:#fff;
+                background:#fff;
+                color:#000;
+                font-weight:700;
             }
             .spk-print-table{ table-layout:auto; }
+            .spk-print-table .spk-print-number { width:30px; min-width:24px; text-align:center !important; vertical-align:middle !important; white-space:nowrap; }
             .spk-print-table th,
-            .spk-print-table td{ font-size:10px; }
+            .spk-print-table td{ font-size:13px; line-height:1.25; }
             .spk-print-table td{ word-break:break-word; }
             .print-bottom-grid{ display:flex; gap:18px; align-items:flex-start; margin-top:20px; }
             .print-agreement-column{ flex:1 1 auto; min-width:0; font-size:11px; line-height:1.6; }
@@ -7801,13 +7978,65 @@
             font-size: 11px !important;
             box-sizing: border-box !important;
         }
+
+            .spk-print-table thead th, .print-payment-column th {
+                color:#fff !important; background:#26374d !important; font-weight:700 !important;
+                -webkit-print-color-adjust:exact !important; print-color-adjust:exact !important;
+            }
+            .spk-print-table thead tr:nth-child(2) th { background:#34485f !important; }
+            /* Print-only typography: keep original data and export renderer intact. */
+            .spk-print-table th, .spk-print-table td { font-size:13px !important; padding:4px 3px; }
+            .spk-print-table th { font-weight:700 !important; }
+            .spk-print-table td { overflow-wrap:anywhere; }
+            .spk-print-table td.spk-print-dimension { text-align:center !important; vertical-align:middle !important; }
+            .spk-print-meta { font-size:16px; line-height:1.4; color:#111; }
+            .spk-print-meta > div:first-child > div > span:first-child { font-weight:700; width:125px !important; }
+            .spk-print-meta > div:first-child > div:nth-child(-n+2) { font-weight:700; }
+            .spk-print-meta > div:last-child { font-size:16px; font-weight:700; }
+            .spk-print-signature { break-inside:avoid; page-break-inside:avoid; margin-top:18px; }
+            .spk-print-signature table { table-layout:fixed; margin-bottom:0; break-inside:avoid; page-break-inside:avoid; }
+            .spk-print-signature tr { break-inside:avoid; page-break-inside:avoid; }
+            .spk-print-signature td { font-size:11px; padding:5px; text-align:center; vertical-align:middle; overflow-wrap:anywhere; }
+            .spk-print-signature tr:nth-child(2) td { height:70px !important; }
+            .spk-print-signature img { width:auto !important; height:auto !important; max-width:95% !important; max-height:55px !important; object-fit:contain; margin:auto; }
+            .spk-print-footer { text-align:center; font:10px Arial,sans-serif; margin-top:12px; color:#111; }
+            @@media print { .spk-print-footer { display:none; } }
+            /* One or two items: compact spacing, unchanged table font. */
+            .spk-print-compact { margin:0; }
+            .spk-print-compact .spk-print-kop > div:first-child { margin-bottom:6px !important; }
+            .spk-print-compact .spk-print-kop > div:first-child > div:last-child { line-height:1.2 !important; }
+            .spk-print-compact .spk-print-kop > div:first-child > div:last-child > div:first-child { font-size:24px !important; }
+            .spk-print-compact .spk-print-kop > div:first-child br + br { display:none; }
+            .spk-print-compact .spk-print-kop > div:nth-child(2) { margin-bottom:5px !important; }
+            .spk-print-compact .spk-print-meta { margin-bottom:8px !important; line-height:1.2; }
+            .spk-print-compact .spk-print-meta > div:first-child > div { margin-bottom:2px !important; }
+            .spk-print-compact .spk-print-table { margin-bottom:6px; }
+            .spk-print-compact .spk-print-table th, .spk-print-compact .spk-print-table td { padding:2px 3px; }
+            .spk-print-compact .spk-print-table img { max-height:65px; object-fit:contain; }
+            .spk-print-compact .print-bottom-grid { margin-top:6px !important; gap:10px; }
+            .spk-print-compact .print-agreement-column { line-height:1.35 !important; padding-right:8px !important; }
+            .spk-print-compact .print-agreement-column > div > div { margin-top:5px !important; }
+            .spk-print-compact .print-payment-column table { margin-bottom:3px !important; }
+            .spk-print-compact .print-payment-column td, .spk-print-compact .print-payment-column th { padding:2px 3px; }
+            .spk-print-compact .spk-print-signature { margin-top:6px; }
+            .spk-print-compact .spk-print-signature td { padding:2px 3px; }
+            .spk-print-compact .spk-print-signature tr:nth-child(2) td { height:48px !important; }
+            .spk-print-compact .spk-print-signature img { max-height:38px !important; }
+            .spk-print-compact .spk-print-kop > div:first-child img { width:180px !important; }
+            .spk-print-compact .spk-print-table img { max-height:48px !important; }
+            .spk-print-compact .print-agreement-column { line-height:1.2 !important; }
+            .spk-print-compact .print-payment-column td, .spk-print-compact .print-payment-column th { padding:1px 3px !important; }
+            .spk-print-compact .spk-print-signature tr:nth-child(2) td { height:40px !important; }
+            .spk-print-compact .spk-print-signature img { max-height:32px !important; }
+
 </style>
     </head>
-    <body>
-       ${getKopHtml(data)}
+    <body class="${data.items.length >= 1 && data.items.length <= 2 ? 'spk-print-compact' : ''}">
+       <div class="spk-print-kop">${getKopHtml(data)}</div>
         <table class="spk-print-table">
     <thead>
 <tr>
+    <th class="spk-print-number" rowspan="2">No.</th>
     <th rowspan="2">Article Nr</th>
     <th rowspan="2">Gambar</th>
     <th rowspan="2">Nama Barang</th>
@@ -7868,7 +8097,8 @@
         ${renderPaymentSection(data)}
     </div>
 </div>
- ${renderSignaturePreview(data)}
+ <div class="spk-print-signature">${renderSignaturePreview(data)}</div>
+ <div class="spk-print-footer">Printed on ${printedDate} | newwicker.id</div>
         <script>
             window.onload = function(){
                 window.print();
@@ -9038,7 +9268,7 @@
     width:100%;
     margin-bottom:10px;
 "></div>
-    <div style="
+    <div class="spk-print-meta" style="
         display:flex;
         justify-content:space-between;
         align-items:flex-start;
@@ -9125,9 +9355,10 @@
                 html = `
                 <div style="margin-top:40px;width:100%;">
                     <table style="width:100%;border-collapse:collapse;text-align:center;font-size:12px;">
+                        <colgroup><col style="width:20%"><col style="width:20%"><col style="width:20%"><col style="width:20%"><col style="width:20%"></colgroup>
                         <tr>
                             <td style="border:1px solid #000;"><b>Made By</b></td>
-                            <td style="border:1px solid #000;"><b>Checked By</b></td>
+                            <td colspan="2" style="border:1px solid #000;"><b>Checked By</b></td>
                             <td style="border:1px solid #000;"><b>Approved By</b></td>
                             <td style="border:1px solid #000;"><b>Supplier</b></td>
                         </tr>
@@ -9141,20 +9372,16 @@
                                 @endif
                             </td>
                             <td style="height:90px;border:1px solid #000;">
-                                <div style="display:flex;justify-content:space-around;align-items:center;height:90px;">
-                                    <div style="flex:1;">
                                         @if (!$isNwsNwd && $spk['signature']->checked_at)
                                             <img src="{{ asset('assets/signature/' . $spk['signature']->checked_by . '.png') }}"
                                                  style="max-height:70px;max-width:120px;">
                                         @endif
-                                    </div>
-                                    <div style="flex:1;">
+                            </td>
+                            <td style="height:90px;border:1px solid #000;">
                                         @if ($spk['signature']->checked_at_2)
                                             <img src="{{ asset('assets/signature/' . $spk['signature']->checked_by_2 . '.png') }}"
                                                  style="max-height:70px;max-width:120px;">
                                         @endif
-                                    </div>
-                                </div>
                             </td>
                             <td style="height:90px;border:1px solid #000;">
                                 @if ($spk['signature']->approved_at)
@@ -9176,7 +9403,6 @@
                                 @endif
                             </td>
                             <td style="border:1px solid #000;">
-                                <div style="display:flex;justify-content:space-around;gap:20px;">
                                     <div @if ($isNwsNwd) hidden @endif>
                                         <b>{{ $spk['signature']->checkedBy->name ?? '-' }}</b><br>
                                         @if ($spk['signature']->checked_at)
@@ -9185,7 +9411,9 @@
                                             Pending
                                         @endif
                                     </div>
-                                    <div style="flex:1;">
+                            </td>
+                            <td style="border:1px solid #000;">
+                                    <div>
                                         <b>{{ $spk['signature']->checkedBy2->name ?? '-' }}</b><br>
                                         @if ($spk['signature']->checked_at_2)
                                             Approved On<br>{{ $spk['signature']->checked_at_2->format('d/m/Y H:i') }}
@@ -9193,7 +9421,6 @@
                                             Pending
                                         @endif
                                     </div>
-                                </div>
                             </td>
                             <td style="border:1px solid #000;">
                                 <b>{{ $spk['signature']->approvedBy->name ?? '-' }}</b><br>

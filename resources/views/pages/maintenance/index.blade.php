@@ -268,7 +268,7 @@
              ===================================================== --}}
 
         <h1 class="maintenance-title">
-            Page Under Maintenance
+            Page Under Maintenance & Revise
         </h1>
 
 
